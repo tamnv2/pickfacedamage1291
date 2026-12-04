@@ -46,3 +46,17 @@ pub fn load()->R<Value>{
 }
 pub fn clear()->R<()>{match std::fs::remove_file(path()?){Ok(())=>Ok(()),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(_)=>Err("Không xóa được phiên đã lưu".into())}}
 #[cfg(all(test,windows))]mod tests{use super::*;#[test]fn dpapi_roundtrip(){let p=b"synthetic-test-only";let e=crypt(p,true).unwrap();assert_ne!(p.as_slice(),e.as_slice());assert_eq!(crypt(&e,false).unwrap(),p);}}
+
+pub fn preferences()->(bool,bool){
+ let Ok(root)=crate::storage::root()else{return (false,false)};let path=root.join("login-prefs.json");
+ let Ok(raw)=std::fs::read(path)else{return (false,false)};if raw.len()>4096{return (false,false)}
+ let Ok(v)=serde_json::from_slice::<Value>(&raw)else{return (false,false)};(v["allow_offline"]==true,v["keep_signed_in"]==true)
+}
+pub fn save_preferences(allow_offline:bool,keep_signed_in:bool)->R<()>{
+ use std::io::Write;
+ let p=crate::storage::root()?.join("login-prefs.json");let temp=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));
+ let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&temp).map_err(|e|e.to_string())?;
+ let bytes=serde_json::to_vec(&serde_json::json!({"allow_offline":allow_offline,"keep_signed_in":keep_signed_in})).map_err(|e|e.to_string())?;
+ f.write_all(&bytes).map_err(|e|e.to_string())?;f.sync_all().map_err(|e|e.to_string())?;drop(f);replace(&temp,&p)?;
+ Ok(())
+}

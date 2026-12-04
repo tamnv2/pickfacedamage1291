@@ -24,17 +24,17 @@ fn main() -> eframe::Result<()> {
  }
  let _instance=match storage::instance_lock(){Ok(f)=>f,Err(e)=>{let _=rfd::MessageDialog::new().set_title("Không mở được phần mềm").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}};
  if let Err(e)=storage::root(){let _=rfd::MessageDialog::new().set_title("Không mở được dữ liệu local").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}
- let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1280.,860.]).with_min_inner_size([980.,680.]),..Default::default()};
+ let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([540.,520.]).with_min_inner_size([520.,500.]),..Default::default()};
  eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(|cc|{
   let mut fonts=egui::FontDefinitions::default();
   if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\segoeui.ttf"){
    fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"segoe".into());
   }
-  cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(egui::Visuals::light());let mut style=(*cc.egui_ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);cc.egui_ctx.set_style(style);
+  cc.egui_ctx.set_fonts(fonts);let mut visuals=egui::Visuals::light();visuals.panel_fill=egui::Color32::from_rgb(245,245,245);visuals.window_fill=egui::Color32::from_rgb(245,245,245);visuals.extreme_bg_color=egui::Color32::WHITE;visuals.selection.bg_fill=egui::Color32::from_rgb(190,220,249);cc.egui_ctx.set_visuals(visuals);let mut style=(*cc.egui_ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Heading,egui::FontId::proportional(21.));cc.egui_ctx.set_style(style);
   let (tx,rx)=mpsc::channel();let ctx=cc.egui_ctx.clone();
   std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});
-  Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None,move_rx:None,move_target:None,move_status:String::new()}))
+  Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None,move_rx:None,move_target:None,move_status:String::new(),was_logged_in:false}))
  }))
 }
 fn probe()->Result<String,String>{
@@ -49,7 +49,7 @@ fn probe()->Result<String,String>{
  let j:serde_json::Value=r.json().map_err(|_|"Phản hồi Gateway không hợp lệ")?;if j["ok"]!=true{return Err("Gateway trả lỗi".into())}
  Ok(format!("Gateway {} | {} ms",j["version"].as_str().unwrap_or("?"),start.elapsed().as_millis()))
 }
-struct App{live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String}
+struct App{live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String,was_logged_in:bool}
 impl eframe::App for App{
  fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
   if let Some(rx)=&self.legacy_rx{match rx.try_recv(){Ok(r)=>{self.legacy=Some(r);self.legacy_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.legacy=Some(Err("Kiểm tra CSDL bị gián đoạn".into()));self.legacy_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
@@ -60,6 +60,7 @@ impl eframe::App for App{
   if let Some(rx)=&self.move_rx{match rx.try_recv(){Ok(Ok(path))=>{self.move_status=format!("Đã sao chép và xác minh dữ liệu tại {}. Mở lại ứng dụng để sử dụng nơi mới; dữ liệu cũ vẫn giữ nguyên.",path.display());let _=rfd::MessageDialog::new().set_title("Đã thay đổi nơi lưu trữ").set_description(&self.move_status).show();ctx.send_viewport_cmd(egui::ViewportCommand::Close);return;},Ok(Err(e))=>{self.move_status=e;self.move_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.move_status="Sao chép gián đoạn; nơi cũ không đổi".into();self.move_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if self.move_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang sao chép và xác minh nơi lưu trữ...");});return;}
   self.live.tick(ctx);
+  let logged=self.live.logged_in();if logged!=self.was_logged_in{self.was_logged_in=logged;self.tab=false;if logged{ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(egui::vec2(980.,680.)));ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(1280.,860.)));}else{ctx.send_viewport_cmd(egui::ViewportCommand::MinInnerSize(egui::vec2(520.,500.)));ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(540.,520.)));}}
   if self.install_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang tải và xác minh gói cập nhật...");});return;}
   egui::TopBottomPanel::top("header").show(ctx,|ui|{
    if self.live.logged_in(){
