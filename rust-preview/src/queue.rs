@@ -19,12 +19,18 @@ impl Queue{
   Self::at(base.join("outbox-v2.db"))
  }
  fn at(path:PathBuf)->R<Self>{let db=Connection::open(path).map_err(err)?;db.busy_timeout(Duration::from_secs(5)).map_err(err)?;
- db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', receipt TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS pending_uid ON pending(uid,status);").map_err(err)?;Ok(Self{db})}
+ db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', receipt TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS pending_uid ON pending(uid,status);CREATE TABLE IF NOT EXISTS audit_pending(uid TEXT NOT NULL,event_id TEXT PRIMARY KEY,payload TEXT NOT NULL,sent INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS audit_pending_uid ON audit_pending(uid,sent);").map_err(err)?;Ok(Self{db})}
  pub fn save(&self,uid:&str,payload:&Value)->R<String>{let id=payload["report"]["report_id"].as_str().ok_or("Thiếu ID")?;
  self.db.execute("INSERT INTO pending(id,uid,payload,status) VALUES (?1,?2,?3,'PENDING')",params![id,uid,payload.to_string()]).map_err(err)?;Ok(id.into())}
  pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0) FROM pending WHERE uid=?1 ORDER BY created DESC LIMIT 500").map_err(err)?;
  let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize})}).map_err(err)?;
  rows.collect::<Result<Vec<_>,_>>().map_err(err)}
+ pub fn audit_add(&self,uid:&str,action:&str,details:Value)->R<()>{
+  let id=uuid::Uuid::new_v4().simple().to_string();let p=json!({"event_id":id,"device_id":"rust-v2","session_id":"","action":action,"client_time":chrono::Utc::now().to_rfc3339(),"details":details});
+  self.db.execute("INSERT INTO audit_pending(uid,event_id,payload) VALUES(?1,?2,?3)",params![uid,id,p.to_string()]).map_err(err)?;Ok(())
+ }
+ pub fn audit_pending(&self,uid:&str)->R<Vec<Value>>{let mut s=self.db.prepare("SELECT payload FROM audit_pending WHERE uid=?1 AND sent=0 ORDER BY created,event_id LIMIT 20").map_err(err)?;let rows=s.query_map([uid],|r|r.get::<_,String>(0)).map_err(err)?;let mut out=vec![];for r in rows{out.push(serde_json::from_str(&r.map_err(err)?).map_err(err)?);}Ok(out)}
+ pub fn audit_ack(&self,uid:&str,id:&str)->R<()>{self.db.execute("UPDATE audit_pending SET sent=1 WHERE uid=?1 AND event_id=?2",params![uid,id]).map_err(err)?;Ok(())}
  pub fn unsent_count(&self)->R<u64>{self.db.query_row("SELECT COUNT(*) FROM pending WHERE status IN ('PENDING','ERROR')",[],|r|r.get(0)).map_err(err)}
  pub fn pending_ids(&self,uid:&str)->R<Vec<String>>{
  let mut stmt=self.db.prepare("SELECT id FROM pending WHERE uid=?1 AND status IN ('PENDING','ERROR') ORDER BY created,id LIMIT 10").map_err(err)?;
@@ -88,6 +94,7 @@ pub fn validate_receipt(payload:&Value,result:&Value)->R<&'static str>{
 }
 #[cfg(test)]
 mod tests{use super::*;
+ #[test]fn audit_is_scoped_and_retryable(){let d=tempfile::tempdir().unwrap();let q=Queue::at(d.path().join("a.db")).unwrap();q.audit_add("a","LOGIN_SUCCESS",json!({})).unwrap();assert!(q.audit_pending("b").unwrap().is_empty());let rows=q.audit_pending("a").unwrap();assert_eq!(rows.len(),1);let id=rows[0]["event_id"].as_str().unwrap();q.audit_ack("b",id).unwrap();assert_eq!(q.audit_pending("a").unwrap().len(),1);q.audit_ack("a",id).unwrap();assert!(q.audit_pending("a").unwrap().is_empty());}
  #[test] fn legacy_location(){assert_eq!(normalize_location("1 . 2").unwrap(),"LTA 01.02");assert_eq!(normalize_location("shelving 1.2.3").unwrap(),"Shelving 01.02.03");for x in ["","A01","1..2","100.1","1.2.3.4"]{assert!(normalize_location(x).is_err());}}
  #[test] fn pending_scope(){let dir=tempfile::tempdir().unwrap();let q=Queue::at(dir.path().join("q.db")).unwrap();for (u,id) in [("a","1"),("b","2"),("a","3")]{q.save(u,&json!({"report":{"report_id":id},"images":[]})).unwrap();}assert_eq!(q.pending_ids("a").unwrap(),vec!["1","3"]);q.mark("a","1","SYNCED","",&Value::Null).unwrap();assert_eq!(q.pending_ids("a").unwrap(),vec!["3"]);}
  #[test]fn uid_isolation_and_retry(){let dir=tempfile::tempdir().unwrap();let q=Queue::at(dir.path().join("q.db")).unwrap();let p=json!({"report":{"report_id":"id","sku":"10000001"},"images":[]});q.save("a",&p).unwrap();assert!(q.payload("b","id").is_err());assert_eq!(q.payload("a","id").unwrap(),p);q.mark("a","id","ERROR","timeout",&Value::Null).unwrap();assert_eq!(q.payload("a","id").unwrap(),p);q.mark("a","id","SYNCED","",&json!({})).unwrap();assert!(q.payload("a","id").is_err());}

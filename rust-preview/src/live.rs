@@ -28,14 +28,14 @@ fn post(c:&Client,body:Value)->R<Value>{
  Ok(j)
 }
 #[derive(Clone,Debug,PartialEq,Eq)]
-struct Profile{username:String,role:String,read:bool,entry:bool,import:bool}
+struct Profile{username:String,role:String,read:bool,entry:bool,import:bool,display:String,email:String}
 fn profile(v:&Value,uid:&str,requested:&str)->R<Profile>{
  let name=string(v,"username");
  if !enabled(v,"active")||!name.eq_ignore_ascii_case(requested)||name.is_empty()||v["uid"].as_str().is_some_and(|u|u!=uid){return Err("Tài khoản không hoạt động hoặc hồ sơ không khớp".into());}
  let role=string(v,"role");let admin=role.eq_ignore_ascii_case("admin");
  if !admin&&!role.eq_ignore_ascii_case("user"){return Err("Vai trò không hợp lệ".into());}
  let p=&v["permissions"];
- Ok(Profile{username:name,role,read:admin||enabled(p,"view_reports"),entry:admin||enabled(p,"damage_entry"),import:admin||enabled(p,"import_sku")})
+ Ok(Profile{username:name,role,read:admin||enabled(p,"view_reports"),entry:admin||enabled(p,"damage_entry"),import:admin||enabled(p,"import_sku"),display:string(v,"display_name"),email:string(v,"email")})
 }
 struct Session{uid:String,token:String,refresh:String,profile:Profile,expires:Instant,last_verified:Instant,capability:Option<(Instant,bool)>,offline:bool,remember:bool}
 fn visible(s:&Session)->Profile{let mut p=s.profile.clone();if s.offline{p.role="user".into();p.read=false;p.import=false;}p}
@@ -72,7 +72,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
 const OFFLINE_LIMIT:u64=8*3600;
 fn save_session(s:&Session)->R<()>{
  let now=chrono::Utc::now().timestamp();let verified=now.saturating_sub(s.last_verified.elapsed().as_secs() as i64);
- crate::secure::save(&json!({"uid":s.uid,"refresh":s.refresh,"verified":verified,"profile":{"uid":s.uid,"username":s.profile.username,"role":s.profile.role,"active":true,"permissions":{"view_reports":s.profile.read,"damage_entry":s.profile.entry,"import_sku":s.profile.import}}}))
+ crate::secure::save(&json!({"uid":s.uid,"refresh":s.refresh,"verified":verified,"profile":{"uid":s.uid,"username":s.profile.username,"role":s.profile.role,"display_name":s.profile.display,"email":s.profile.email,"active":true,"permissions":{"view_reports":s.profile.read,"damage_entry":s.profile.entry,"import_sku":s.profile.import}}}))
 }
 fn cached_age(v:&Value,now:i64)->R<u64>{
  let verified=v["verified"].as_i64().ok_or("Thiếu thời gian xác minh")?;
@@ -84,6 +84,42 @@ fn load_session()->R<Session>{
  let uid=string(&v,"uid");let refresh=string(&v,"refresh");if uid.is_empty()||refresh.is_empty(){return Err("Phiên offline không hợp lệ".into())}
  let p=profile(&v["profile"],&uid,&string(&v["profile"],"username"))?;
  Ok(Session{uid,refresh,token:String::new(),profile:p,expires:Instant::now(),last_verified:Instant::now().checked_sub(Duration::from_secs(age)).ok_or("Không xác định được tuổi phiên")?,capability:None,offline:true,remember:true})
+}
+fn audit(s:&Session,action:&str,details:Value)->R<()>{Queue::open()?.audit_add(&s.uid,action,details)}
+fn flush_audit(c:&Client,s:&Session)->R<()>{
+ if s.offline{return Ok(())}
+ let q=Queue::open()?;
+ for event in q.audit_pending(&s.uid)?{
+  let r=post(c,json!({"action":"append_audit","id_token":s.token,"payload":event}))?;
+  let id=string(&event,"event_id");if r["event_id"]!=id||!(r["stored"]==true||r["duplicate"]==true){return Err("Nhật ký chưa được xác nhận".into())}
+  q.audit_ack(&s.uid,&id)?;
+ }
+ Ok(())
+}
+fn reauth(c:&Client,s:&Session,password:&str)->R<Value>{
+ if password.is_empty(){return Err("Chưa nhập mật khẩu hiện tại".into())}
+ let r=post(c,json!({"action":"login_by_username","username":s.profile.username,"password":password}))?;
+ if string(&r,"local_id")!=s.uid||string(&r,"id_token").is_empty(){return Err("Không xác minh được tài khoản".into())}
+ Ok(r)
+}
+fn apply_session(s:&mut Session,c:&Client,token:String,refresh:String,expires:u64)->R<()>{
+ if token.is_empty()||refresh.is_empty(){return Err("Phiên mới không đầy đủ; cần đăng nhập lại".into())}
+ let p=direct_profile(c,&s.uid,&token,&s.profile.username)?;
+ s.token=token;s.refresh=refresh;s.profile=p;s.offline=false;s.last_verified=Instant::now();s.expires=Instant::now()+Duration::from_secs(expires.clamp(60,3600).saturating_sub(30));
+ if s.remember{save_session(s)?;}Ok(())
+}
+#[derive(Clone,Default)]
+struct UserDraft{old:Option<Value>,username:String,display:String,email:String,active:bool,permissions:[bool;4]}
+const PERMS:[(&str,&str);4]=[("damage_entry","Nhập hư hỏng"),("view_reports","Xem danh sách"),("import_sku","Cập nhật SKU"),("sync_google","Đồng bộ Google")];
+impl UserDraft{
+ fn new()->Self{Self{active:true,..Default::default()}}
+ fn edit(v:&Value)->Self{let mut d=Self{old:Some(v.clone()),username:string(v,"username"),display:string(v,"display_name"),email:string(v,"email"),active:enabled(v,"active"),..Default::default()};for (i,(key,_)) in PERMS.iter().enumerate(){d.permissions[i]=enabled(&v["permissions"],key);}d}
+ fn validate(&self)->R<Value>{
+  let user=self.username.trim();let display=self.display.trim();let email=self.email.trim();
+  if user.is_empty()||user.len()>80||user.chars().any(char::is_whitespace)||display.is_empty()||display.chars().count()>120||email.len()>200||email.split_once('@').is_none_or(|(a,b)|a.is_empty()||!b.contains('.')||b.ends_with('.')||b.starts_with('.')){return Err("Tên tài khoản, họ tên hoặc email không hợp lệ".into())}
+  let mut perms=serde_json::Map::new();for (i,(key,_)) in PERMS.iter().enumerate(){perms.insert((*key).into(),json!(self.permissions[i]));}
+  Ok(json!({"username":user,"display_name":display,"email":email,"role":"user","active":self.active,"permissions":perms}))
+ }
 }
 fn supports_create(c:&Client,s:&mut Session)->R<bool>{
  if let Some((at,yes))=s.capability{if at.elapsed()<Duration::from_secs(if yes{300}else{60}){return Ok(yes);}}
@@ -112,8 +148,8 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
  // Never advance to latest_seq on an empty/short page: server may have concurrently appended a record.
  Ok(Page{changes:rows.clone(),cursor,more})
 }
-enum Job{Login(String,String,bool),LoginCached,Reconnect,Pull(bool,u64),Logout,QueueList,Save(Input),Send(String),SyncPending,Export(bool,std::path::PathBuf,Vec<Value>,String,String,String),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String)}
-enum Event{Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String)}
+enum Job{Login(String,String,bool),LoginCached,Reconnect,Pull(bool,u64),Logout,QueueList,Save(Input),Send(String),SyncPending,Export(bool,std::path::PathBuf,Vec<Value>,String,String,String),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit}
+enum Event{Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed}
 fn sync_one(c:&Client,s:&mut Session,q:&Queue,id:&str)->R<String>{
  let payload=q.payload(&s.uid,id)?;if !supports_create(c,s)?{return Err("Gateway chưa hỗ trợ ghi Rust v2; phiếu vẫn ở local.".into());}
  match post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload})){
@@ -125,7 +161,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  let gas=client(true);let direct=client(false);
  while let Ok(job)=rx.recv(){
   let result: R<Event>=(|| match job{
-   Job::Logout=>{session=None;crate::secure::clear()?;Ok(Event::Logout)}
+   Job::Logout=>{if let Some(s)=session.as_ref(){let _=audit(s,"LOGOUT",json!({}));if let Ok(c)=gas.as_ref(){let _=flush_audit(c,s);}}session=None;crate::secure::clear()?;Ok(Event::Logout)}
    Job::Login(user,password,remember)=>{
     session=None;
     let c=gas.as_ref().map_err(Clone::clone)?;
@@ -137,10 +173,11 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     session=Some(Session{uid,token,refresh,profile:p.clone(),expires:Instant::now()+Duration::from_secs(expires.saturating_sub(30)),last_verified:Instant::now(),capability:None,offline:false,remember});
     let snapshot=crate::cache::Cache::open()?.snapshot(&session.as_ref().unwrap().uid,p.read)?;
     if remember{save_session(session.as_ref().unwrap())?;}else{crate::secure::clear()?;}
+    audit(session.as_ref().unwrap(),"LOGIN_SUCCESS",json!({}))?;
     Ok(Event::Login(p,snapshot,false))
    }
    Job::LoginCached=>{
-    let s=load_session()?;let p=visible(&s);let snapshot=crate::cache::Cache::open()?.snapshot(&s.uid,false)?;session=Some(s);Ok(Event::Login(p,snapshot,true))
+    let s=load_session()?;let p=visible(&s);let snapshot=crate::cache::Cache::open()?.snapshot(&s.uid,false)?;audit(&s,"LOGIN_OFFLINE",json!({}))?;session=Some(s);Ok(Event::Login(p,snapshot,true))
    }
    Job::Reconnect=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;
@@ -187,6 +224,61 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      let rows=j.as_object().ok_or("Thiếu dữ liệu tài khoản")?.values().cloned().collect();
      Ok(Event::AdminData(false,rows,None))
     }
+   }
+   Job::FlushAudit=>{
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần online để đồng bộ nhật ký".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;flush_audit(gas.as_ref().map_err(Clone::clone)?,s)?;Ok(Event::AuditFlushed)
+   }
+   Job::Account(kind,value,password)=>{
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần online để chỉnh tài khoản".into())}
+    let direct=direct.as_ref().map_err(Clone::clone)?;let c=gas.as_ref().map_err(Clone::clone)?;fresh(direct,s,true)?;
+    let signed=reauth(c,s,&password)?;let token=string(&signed,"id_token");
+    let action=match kind{0=>"DISPLAY_NAME_UPDATED",1=>"ACCOUNT_PASSWORD_CHANGED",2=>"ACCOUNT_EMAIL_CHANGED",_=>return Err("Thao tác không hợp lệ".into())};
+    audit(s,&format!("{action}_REQUESTED"),json!({}))?;
+    match kind{
+     0=>{let name=value.trim();if name.is_empty()||name.chars().count()>120{return Err("Họ tên từ 1 đến 120 ký tự".into())}
+      let r=direct.put(format!("{RTDB}/users/{}/display_name.json",s.uid)).query(&[("auth",token.as_str())]).json(name).send().map_err(|_|"Không cập nhật được họ tên")?;if !r.status().is_success(){return Err("Firebase từ chối họ tên".into())}
+      apply_session(s,direct,token,string(&signed,"refresh_token"),3600)?;
+     }
+     1=>{if value.chars().count()<6||value==password{return Err("Mật khẩu mới phải khác mật khẩu cũ và ít nhất 6 ký tự".into())}
+      let r=direct.post("https://identitytoolkit.googleapis.com/v1/accounts:update").query(&[("key",firebase_key()?)]).json(&json!({"idToken":token,"password":value,"returnSecureToken":true})).send().map_err(|_|"Không nhận xác nhận đổi mật khẩu")?;
+      if !r.status().is_success(){return Err("Firebase từ chối đổi mật khẩu".into())}let j:Value=r.json().map_err(|_|"Phản hồi đổi mật khẩu không hợp lệ")?;
+      if string(&j,"localId")!=s.uid{return Err("UID phản hồi sai".into())}apply_session(s,direct,string(&j,"idToken"),string(&j,"refreshToken"),j["expiresIn"].as_str().and_then(|x|x.parse().ok()).unwrap_or(3600))?;
+     }
+     2=>{let email=value.trim();if email.eq_ignore_ascii_case(&s.profile.email)||email.len()>200||email.split_once('@').is_none_or(|(a,b)|a.is_empty()||!b.contains('.')){return Err("Email mới không hợp lệ hoặc trùng email cũ".into())}
+      let r=post(c,json!({"action":"change_own_email","id_token":token,"payload":{"current_password":password,"new_email":email}}))?;
+      if string(&r,"local_id")!=s.uid{return Err("UID phản hồi sai".into())}apply_session(s,direct,string(&r,"id_token"),string(&r,"refresh_token"),r["expires_in"].as_str().and_then(|x|x.parse().ok()).unwrap_or(3600))?;
+     }
+     _=>unreachable!()
+    }
+    audit(s,action,json!({}))?;let pending=flush_audit(c,s).is_err();
+    Ok(Event::AccountChanged(if pending{"Đã cập nhật tài khoản; nhật ký còn chờ đồng bộ".into()}else{"Đã cập nhật tài khoản".into()}))
+   }
+   Job::SaveUser(d,password)=>{
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần online".into())}
+    let direct=direct.as_ref().map_err(Clone::clone)?;let c=gas.as_ref().map_err(Clone::clone)?;fresh(direct,s,true)?;
+    if !s.profile.role.eq_ignore_ascii_case("admin"){return Err("Chỉ ADMIN".into())}
+    let signed=reauth(c,s,&password)?;let token=string(&signed,"id_token");let mut v=d.validate()?;
+    if let Some(old)=d.old{
+     let uid=string(&old,"uid");if uid.is_empty()||uid==s.uid||!uid.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'||x==b'_')||!string(&old,"role").eq_ignore_ascii_case("user"){return Err("Không thay đổi tài khoản ADMIN hoặc UID không hợp lệ".into())}
+     let url=format!("{RTDB}/users/{uid}.json");
+     let r=direct.get(&url).query(&[("auth",token.as_str())]).header("X-Firebase-ETag","true").send().map_err(|_|"Không xác minh được USER")?;
+     if !r.status().is_success(){return Err("Không đọc được USER".into())}
+     let etag=r.headers().get("etag").and_then(|x|x.to_str().ok()).ok_or("Thiếu ETag")?.to_owned();
+     let current:Value=r.json().map_err(|_|"Hồ sơ USER sai")?;if current!=old{return Err("USER đã thay đổi; tải lại danh sách trước khi sửa".into())}
+     if v["username"]!=old["username"]||v["email"]!=old["email"]{return Err("Không đổi username/email của USER tại quản trị".into())}
+     // Preserve unknown fields and permissions outside this UI.
+     let mut merged=current.clone();for k in ["display_name","active"]{merged[k]=v[k].clone();}for (k,_) in PERMS{merged["permissions"][k]=v["permissions"][k].clone();}
+     audit(s,"USER_PROFILE_UPDATE_REQUESTED",json!({"target_uid":uid}))?;
+     let r=direct.put(&url).query(&[("auth",token.as_str())]).header("if-match",etag).json(&merged).send().map_err(|_|"Chưa nhận xác nhận cập nhật USER")?;
+     if !r.status().is_success(){return Err("USER đã thay đổi hoặc Firebase từ chối cập nhật".into())}
+     audit(s,"USER_PROFILE_UPDATED",json!({"target_uid":uid,"active":merged["active"],"permissions":merged["permissions"]}))?;
+    }else{
+     v["active"]=true.into();audit(s,"USER_CREATE_REQUESTED",json!({"username":v["username"]}))?;
+     let r=post(c,json!({"action":"firebase_admin_create_user","id_token":token,"payload":v}))?;
+     let uid=string(&r["profile"],"uid");if uid.is_empty()||string(&r["profile"],"role")!="user"{return Err("Thiếu xác nhận tạo USER".into())}
+     audit(s,"USER_CREATED",json!({"target_uid":uid}))?;
+    }
+    let pending=flush_audit(c,s).is_err();Ok(Event::UserSaved(if pending{"Đã cập nhật USER; nhật ký còn chờ đồng bộ".into()}else{"Đã cập nhật USER".into()}))
    }
    Job::Delete(report,password)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
@@ -264,19 +356,19 @@ pub struct LiveUi{
  worker:Option<(mpsc::Sender<Job>,mpsc::Receiver<Event>)>,busy:bool,
  products:BTreeMap<String,Value>,reports:BTreeMap<String,Value>,
  product_cursor:u64,report_cursor:u64,product_more:bool,report_more:bool,
- requests:u64,filter:String,show_products:bool,entry_view:bool,input:Input,pending:Vec<Pending>,confirm:Option<String>,auto_sync:bool,next_sync:Instant,export_from:String,export_to:String,export_shift:String,report_loaded:bool,import_preview:Option<crate::import::Preview>,import_choices:std::collections::BTreeSet<String>,import_confirm:bool,import_batch:String,edit:Option<EditDraft>,edit_confirm:bool,admin_view:bool,admin_rows:Vec<Value>,audit_next:Option<u64>,audit_view:bool,reset_confirm:bool,delete_target:Option<Value>,delete_password:String,offline:bool,remember:bool,
+ requests:u64,filter:String,show_products:bool,entry_view:bool,input:Input,pending:Vec<Pending>,confirm:Option<String>,auto_sync:bool,next_sync:Instant,export_from:String,export_to:String,export_shift:String,report_loaded:bool,import_preview:Option<crate::import::Preview>,import_choices:std::collections::BTreeSet<String>,import_confirm:bool,import_batch:String,edit:Option<EditDraft>,edit_confirm:bool,admin_view:bool,admin_rows:Vec<Value>,audit_next:Option<u64>,audit_view:bool,reset_confirm:bool,delete_target:Option<Value>,delete_password:String,offline:bool,remember:bool,account_view:bool,account_kind:u8,account_value:String,account_password:String,account_confirm:bool,user_draft:Option<UserDraft>,admin_password:String,admin_confirm:bool,
 }
 impl LiveUi{
  pub fn ready_for_update(&self)->bool{!self.busy&&self.profile.is_none()}
- pub fn new()->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),worker:None,busy:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember:false}}
- fn clear(&mut self){self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}
+ pub fn new()->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),worker:None,busy:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember:false,account_view:false,account_kind:0,account_value:String::new(),account_password:String::new(),account_confirm:false,user_draft:None,admin_password:String::new(),admin_confirm:false}}
+ fn clear(&mut self){self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.account_view=false;self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}
  fn send(&mut self,job:Job,ctx:&egui::Context){
   if self.busy{return;}
   if self.worker.is_none(){
    let (a,b)=mpsc::channel();let (c,d)=mpsc::channel();let ctx=ctx.clone();
    std::thread::spawn(move||run_worker(b,c,ctx));self.worker=Some((a,d));
   }
-  let count=match &job{Job::Login(..)=>2,Job::LoginCached=>0,Job::Reconnect=>2,Job::Pull(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)=>3,Job::ResetPassword(..)|Job::AdminRead(..)=>1};
+  let count=match &job{Job::Login(..)=>2,Job::LoginCached=>0,Job::Reconnect=>2,Job::Pull(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit=>0,Job::ResetPassword(..)|Job::AdminRead(..)=>1};
   if self.worker.as_ref().unwrap().0.send(job).is_ok(){self.busy=true;self.requests+=count;self.status="Đang xử lý...".into();}else{self.worker=None;self.clear();self.status="Luồng kết nối đã dừng".into();}
  }
  fn receive(&mut self,ctx:&egui::Context){
@@ -290,6 +382,9 @@ impl LiveUi{
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
     Event::Error(e)=>{self.report_loaded=false;self.status=e;},
     Event::Exported(e)=>self.status=e,
+    Event::AccountChanged(msg)=>{self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.status=msg;},
+    Event::UserSaved(msg)=>{self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.admin_rows.clear();self.status=msg;},
+    Event::AuditFlushed=>self.status="Đã đồng bộ nhật ký chờ".into(),
     Event::Deleted(msg)=>{self.delete_target=None;self.delete_password.clear();self.report_loaded=false;self.status=msg;},
     Event::Edited(msg)=>{self.edit=None;self.edit_confirm=false;self.report_loaded=false;self.status=msg;},
     Event::ResetSent=>{self.reset_confirm=false;self.status="Nếu tài khoản hợp lệ, email đặt lại mật khẩu sẽ được gửi.".into();},
@@ -375,14 +470,43 @@ impl LiveUi{
  fn admin_panel(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
   ui.heading("Quản trị");
   ui.horizontal(|ui|{
+   if ui.add_enabled(!self.busy,egui::Button::new("Tạo USER")).clicked(){self.user_draft=Some(UserDraft::new());self.admin_confirm=false;self.admin_password.clear();}
    if ui.add_enabled(!self.busy,egui::Button::new("Danh sách tài khoản")).clicked(){self.send(Job::AdminRead(false,None),ctx);}
    if ui.add_enabled(!self.busy,egui::Button::new("Nhật ký hoạt động")).clicked(){self.send(Job::AdminRead(true,None),ctx);}
    if self.audit_view{if let Some(next)=self.audit_next{if ui.add_enabled(!self.busy,egui::Button::new("Trang cũ hơn")).clicked(){self.send(Job::AdminRead(true,Some(next)),ctx);}}}
   });
   let keys=if self.audit_view{vec!["client_time","username","action","details"]}else{vec!["username","display_name","email","role","active","permissions"]};
+  let mut chosen=None;
   egui::ScrollArea::both().id_salt("admin_list").show_rows(ui,25.0,self.admin_rows.len(),|ui,range|{
-   for i in range{let r=&self.admin_rows[i];ui.horizontal(|ui|{for k in &keys{let v=&r[*k];ui.label(v.as_str().map(str::to_owned).unwrap_or_else(||v.to_string()));}});}
+   for i in range{let r=&self.admin_rows[i];ui.horizontal(|ui|{for k in &keys{let v=&r[*k];ui.label(v.as_str().map(str::to_owned).unwrap_or_else(||v.to_string()));}if !self.audit_view&&string(r,"role").eq_ignore_ascii_case("user")&&ui.add_enabled(!self.busy,egui::Button::new("Sửa USER")).clicked(){chosen=Some(UserDraft::edit(r));}});}
   });
+  if let Some(d)=chosen{self.user_draft=Some(d);self.admin_confirm=false;self.admin_password.clear();}
+  if let Some(d)=self.user_draft.as_mut(){
+   ui.separator();ui.heading(if d.old.is_some(){"Sửa USER"}else{"Tạo USER"});
+   ui.add_enabled_ui(!self.busy&&!self.admin_confirm,|ui|{
+    egui::Grid::new("user_editor").num_columns(2).show(ui,|ui|{
+     ui.label("Tài khoản");ui.add_enabled(d.old.is_none(),egui::TextEdit::singleline(&mut d.username));ui.end_row();
+     ui.label("Họ tên");ui.text_edit_singleline(&mut d.display);ui.end_row();
+     ui.label("Email");ui.add_enabled(d.old.is_none(),egui::TextEdit::singleline(&mut d.email));ui.end_row();
+    });for (i,(_,label)) in PERMS.iter().enumerate(){ui.checkbox(&mut d.permissions[i],*label);}if d.old.is_some(){ui.checkbox(&mut d.active,"Hoạt động");}
+    if ui.button("Lưu").clicked(){self.admin_confirm=true;}
+   });
+   let mut send=false;let mut cancel=false;
+   if self.admin_confirm{ui.label("Xác nhận cập nhật tài khoản/quyền USER. Không sửa ADMIN.");ui.add(egui::TextEdit::singleline(&mut self.admin_password).password(true).hint_text("Mật khẩu ADMIN"));if ui.add_enabled(!self.busy&&!self.admin_password.is_empty(),egui::Button::new("Xác nhận")).clicked(){send=true;}}
+   if ui.add_enabled(!self.busy,egui::Button::new("Hủy")).clicked(){cancel=true;}
+   if cancel{self.user_draft=None;self.admin_confirm=false;self.admin_password.clear();}else if send{let draft=d.clone();let pw=std::mem::take(&mut self.admin_password);self.admin_confirm=false;self.send(Job::SaveUser(draft,pw),ctx);}
+  }
+ }
+ fn account_panel(&mut self,ui:&mut egui::Ui,ctx:&egui::Context,p:&Profile){
+  ui.heading("Tài khoản");ui.label(format!("{} | {} | {}",p.username,p.display,p.email));
+  ui.add_enabled_ui(!self.busy&&!self.offline&&!self.account_confirm,|ui|{
+   for (i,label) in ["Đổi họ tên","Đổi mật khẩu","Đổi email"].iter().enumerate(){if ui.selectable_label(self.account_kind==i as u8,*label).clicked(){self.account_kind=i as u8;self.account_value.clear();self.account_password.clear();}}
+   ui.add(egui::TextEdit::singleline(&mut self.account_value).password(self.account_kind==1).hint_text("Giá trị mới"));
+   ui.add(egui::TextEdit::singleline(&mut self.account_password).password(true).hint_text("Mật khẩu hiện tại"));
+   if ui.button("Xác nhận thay đổi").clicked()&&!self.account_value.is_empty()&&!self.account_password.is_empty(){self.account_confirm=true;}
+  });
+  if self.account_confirm{ui.horizontal(|ui|{ui.label("Cập nhật tài khoản hiện tại?");if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Xác nhận")).clicked(){let value=std::mem::take(&mut self.account_value);let pw=std::mem::take(&mut self.account_password);self.account_confirm=false;self.send(Job::Account(self.account_kind,value,pw),ctx);}if ui.button("Hủy").clicked(){self.account_confirm=false;self.account_password.clear();}});}
+  if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Đồng bộ nhật ký chờ")).clicked(){self.send(Job::FlushAudit,ctx);}
  }
  pub fn show(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
   self.receive(ctx);ui.heading("Dữ liệu Google");
@@ -406,11 +530,11 @@ impl LiveUi{
    if self.profile.is_some(){
     if self.offline{ui.colored_label(egui::Color32::from_rgb(180,105,30),"OFFLINE — lưu local, chưa gửi Google");if ui.add_enabled(!self.busy,egui::Button::new("Kết nối lại và xác minh")).clicked(){self.send(Job::Reconnect,ctx);}}
     ui.horizontal(|ui|{
-     if ui.selectable_label(!self.entry_view&&!self.admin_view,"Danh mục / lịch sử").clicked(){self.entry_view=false;self.admin_view=false;}
-     if p.entry&&ui.selectable_label(self.entry_view&&!self.admin_view,"Nhập phiếu").clicked(){self.entry_view=true;self.admin_view=false;}
-     if p.role.eq_ignore_ascii_case("admin")&&ui.selectable_label(self.admin_view,"Quản trị").clicked(){self.admin_view=true;self.entry_view=false;}
+     if ui.selectable_label(!self.entry_view&&!self.admin_view&&!self.account_view,"Danh mục / lịch sử").clicked(){self.entry_view=false;self.admin_view=false;self.account_view=false;}
+     if p.entry&&ui.selectable_label(self.entry_view&&!self.admin_view&&!self.account_view,"Nhập phiếu").clicked(){self.entry_view=true;self.admin_view=false;self.account_view=false;}
+     if p.role.eq_ignore_ascii_case("admin")&&ui.selectable_label(self.admin_view,"Quản trị").clicked(){self.admin_view=true;self.entry_view=false;self.account_view=false;}if ui.selectable_label(self.account_view,"Tài khoản").clicked(){self.account_view=true;self.admin_view=false;self.entry_view=false;}
     });
-    if self.admin_view&&p.role.eq_ignore_ascii_case("admin"){self.admin_panel(ui,ctx);}else if self.entry_view&&p.entry{self.entry(ui,ctx);}else{
+    if self.account_view{self.account_panel(ui,ctx,&p);}else if self.admin_view&&p.role.eq_ignore_ascii_case("admin"){self.admin_panel(ui,ctx);}else if self.entry_view&&p.entry{self.entry(ui,ctx);}else{
     ui.horizontal(|ui|{ui.selectable_value(&mut self.show_products,true,"Danh mục SKU");ui.selectable_value(&mut self.show_products,false,"Lịch sử");});
     let products=self.show_products;
     if ui.add_enabled(!self.busy&&!self.offline&&(products||p.read),egui::Button::new(if if products{self.product_more}else{self.report_more}{"Tải tiếp"}else{"Tải thay đổi"})).clicked(){if !products{self.report_loaded=false;}self.send(Job::Pull(products,if products{self.product_cursor}else{self.report_cursor}),ctx);}
@@ -479,6 +603,7 @@ impl LiveUi{
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[test]fn user_draft_preserves_role(){let mut d=UserDraft::new();d.username="u".into();d.display="User".into();d.email="u@example.invalid".into();d.permissions[0]=true;let v=d.validate().unwrap();assert_eq!(v["role"],"user");assert_eq!(v["permissions"]["damage_entry"],true);d.username="bad user".into();assert!(d.validate().is_err());}
  #[test] fn offline_expiry_fail_closed(){assert_eq!(cached_age(&json!({"verified":100}),101).unwrap(),1);assert!(cached_age(&json!({"verified":100}),99).is_err());assert!(cached_age(&json!({"verified":100}),100+8*3600).is_err());}
  #[test] fn cursor_never_skips_to_latest(){let p=parse_page(&json!({"changes":[{"change_seq":5}],"latest_seq":99,"has_more":false}),2).unwrap();assert_eq!(p.cursor,5);}
  #[test] fn rejects_duplicate_cursor(){assert!(parse_page(&json!({"changes":[{"change_seq":5},{"change_seq":5}],"has_more":true}),2).is_err());}
