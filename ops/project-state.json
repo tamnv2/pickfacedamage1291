@@ -16,9 +16,9 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GUARDED_ADDITIVE_GATEWAY_PENDING",
+    "deploy": "ROLLED_BACK_V19_THEN_GUARDED_RETRY_PENDING",
     "ci": "ALPHA3_CI_PASS_47338562863_GATEWAY_MOCK_PASS_47338871859",
-    "runtime": "NOT_VERIFIED",
+    "runtime": "V19_READONLY_DIAGNOSTIC_PASS",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
@@ -32,13 +32,13 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "No new cloud infrastructure or permission changes; preserve v1.4.33 stable; additive deployment only on exact existing Gateway target.",
-    "last_checkpoint": "PFD-001-E018"
+    "last_checkpoint": "PFD-001-E019"
   },
   "blockers": [
     "Production concurrency/field testing and full feature parity not complete"
   ],
   "next_actions": [
-    "Verify exact deployment and live capability",
-    "Complete missing legacy features and stable acceptance"
+    "Verify guarded retry deployment",
+    "Complete remaining Rust parity and field acceptance"
   ]
 }

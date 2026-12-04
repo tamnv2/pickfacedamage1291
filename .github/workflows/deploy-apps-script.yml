@@ -147,24 +147,23 @@ jobs:
           REMOTE="$REMOTE" python3 - <<'PY'
           import os, pathlib, subprocess, json
           root=pathlib.Path(os.environ['REMOTE'])/'source'
-          old='60d99b23d510005225e6c8798742adfaf0b6bd7f'
-          expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
+          approved=['60d99b23d510005225e6c8798742adfaf0b6bd7f','609515458d085b61172590a8762e7b289daa1dfe']
           files={p.name:p for p in root.iterdir() if p.is_file()}
-          allowed=set()
-          for p in expected:
-              name=pathlib.Path(p).name
-              alternatives=[name,name[:-3]+'.js'] if name.endswith('.gs') else [name]
-              remote=next((files[n] for n in alternatives if n in files),None)
-              if not remote: raise SystemExit('Missing remote baseline file: '+name)
-              allowed.add(remote.name)
-              a=remote.read_text(encoding='utf8').strip()
-              b=subprocess.check_output(['git','show',old+':'+p],text=True).strip()
-              if name.endswith('.json'):
-                  equal=json.loads(a)==json.loads(b)
-              else:
-                  equal=a==b
-              if not equal: raise SystemExit('Remote source drift: '+name)
-          if set(files)!=allowed: raise SystemExit('Unexpected remote source file(s)')
+          def matches(old):
+              expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
+              allowed=set()
+              for p in expected:
+                  name=pathlib.Path(p).name
+                  alternatives=[name,name[:-3]+'.js'] if name.endswith('.gs') else [name]
+                  remote=next((files[n] for n in alternatives if n in files),None)
+                  if not remote: return False
+                  allowed.add(remote.name)
+                  x=remote.read_text(encoding='utf8').strip()
+                  y=subprocess.check_output(['git','show',old+':'+p],text=True).strip()
+                  equal=json.loads(x)==json.loads(y) if name.endswith('.json') else x==y
+                  if not equal: return False
+              return set(files)==allowed
+          if not any(matches(old) for old in approved): raise SystemExit('Remote source drift: not an approved exact baseline')
           print('Remote source matches fixed project baseline.')
           PY
 
@@ -239,16 +238,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          RESPONSE="$(curl -sSL             -H 'Content-Type: application/json'             --data '{"action":"release_metadata","payload":{}}'             "$GATEWAY_URL")"
-
-          RESPONSE="$RESPONSE" node <<'NODE'
-          const data = JSON.parse(process.env.RESPONSE || '{}');
-          if (data.ok !== true) process.exit(2);
-          if (data.download_transport !== 'github_only') process.exit(3);
-          if (data.drive_mirror !== false) process.exit(4);
-          if (!/^v\d+\.\d+\.\d+/.test(String(data.tag || ''))) process.exit(5);
-          if (!/^https:\/\/github\.com\/tamnv2\/pickfacedamage1291\/releases\/download\//i.test(String(data.asset_url || ''))) process.exit(6);
+          for attempt in $(seq 1 6); do
+            RESPONSE="$(curl --max-time 30 -sSL -H 'Content-Type: application/json' --data '{"action":"release_metadata","payload":{}}' "$GATEWAY_URL" || true)"
+            if RESPONSE="$RESPONSE" node <<'NODE'
+          let j={};try{j=JSON.parse(process.env.RESPONSE||'{}');}catch{}
+          if(j.ok!==true){
+            const m=String(j.error||'');const c=/HTTP (\d{3})/.exec(m)?.[1];
+            console.log('Metadata upstream unavailable'+(c?' HTTP '+c:''));
+            process.exit(2);
+          }
+          if(j.download_transport!=='github_only'||j.drive_mirror!==false)process.exit(3);
+          if(!/^v\d+\.\d+\.\d+$/.test(String(j.tag||'')))process.exit(4);
+          if(!String(j.asset_url||'').startsWith('https://github.com/tamnv2/pickfacedamage1291/releases/download/'+j.tag+'/'))process.exit(5);
+          if(!(Number(j.size)>0))process.exit(6);
+          console.log('Stable metadata PASS: '+j.tag);
           NODE
+            then
+              exit 0
+            fi
+            if [[ "$attempt" != "6" ]]; then sleep 5; fi
+          done
+          echo "::error::Stable release metadata verification failed after retries."
+          exit 1
 
       - name: Restore existing deployment version on failed post-deploy verification
         if: failure() && (steps.redeploy.outcome == 'success' || steps.redeploy.outcome == 'failure')

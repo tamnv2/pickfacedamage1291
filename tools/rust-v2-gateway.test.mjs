@@ -69,3 +69,12 @@ test('reject deleted IDs and busy lock',()=>{
  const {state,create}=fakeBackend();state.deleted.add(report.report_id);assert.throws(()=>create());assert.equal(state.locked,false);
  state.locked=true;assert.throws(()=>create());assert.equal(state.release,1);assert.equal(state.rows.size,0);
 });
+
+test('stable release metadata validates project asset and caches repeated requests',()=>{
+ let n=0;const cache=new Map();const good={tag_name:'v1.4.33',draft:false,prerelease:false,assets:[{name:'PickfaceDamage1291-win-x64-v1.4.33.zip',size:100,browser_download_url:'https://github.com/tamnv2/pickfacedamage1291/releases/download/v1.4.33/PickfaceDamage1291-win-x64-v1.4.33.zip'}]};
+ const c=vm.createContext({CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)})},UrlFetchApp:{fetch:()=>{n++;return{getResponseCode:()=>200,getContentText:()=>JSON.stringify(good)};}}});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/ReleaseMetadataV1432.gs','utf8'),c);
+ assert.equal(c.releaseMetadataV1432_().tag,'v1.4.33');assert.equal(c.releaseMetadataV1432_().tag,'v1.4.33');assert.equal(n,1);
+ assert.throws(()=>c.validatedStableReleaseV1432_({...good,prerelease:true}));
+ assert.throws(()=>c.validatedStableReleaseV1432_({...good,assets:[{...good.assets[0],browser_download_url:'https://other.invalid/asset.zip'}]}));
+});

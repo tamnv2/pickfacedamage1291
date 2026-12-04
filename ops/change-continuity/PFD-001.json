@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E018",
+  "last_checkpoint": "PFD-001-E019",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -377,6 +377,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.0-alpha.3",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47338562863",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47338871859"
+      ]
+    },
+    {
+      "id": "PFD-001-E019",
+      "date_vn": "2026-12-04",
+      "topic": "Gateway v20 capability passed; metadata transient failure rolled back; guarded retry and metadata cache",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Deploy run 47339866753 passed target and exact remote source checks; pushed version20, new capability live verified; release_metadata failed with ok:false; rollback to version19 succeeded",
+        "Read-only diagnostic 47340155352 confirmed old Gateway alive, create_v2 absent, stable release metadata v1.4.33 working again; transient cause not established",
+        "Retry workflow accepts only exact approved remote baselines (old source or already-pushed candidate), retries metadata verification, adds 10-minute validated stable GitHub metadata cache and tests",
+        "No data writes, permission changes or new services"
+      ],
+      "next_action": "Verify retry deploy and live stable metadata + v2 capability; then complete feature parity and field tests",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47339866753",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47340155352"
       ]
     }
   ],
