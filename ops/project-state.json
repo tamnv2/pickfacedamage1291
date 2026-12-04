@@ -16,14 +16,14 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V21_UNCHANGED_NEW_EDIT_CATALOG_STAGED_NOT_DEPLOYED",
-    "ci": "EXPORT_AND_CACHE_PASS_GATEWAY_STAGED_TESTS_PASS_LATEST_IN_PROGRESS",
-    "runtime": "LIVE_CAPABILITY_AND_STABLE_METADATA_PASS_NO_AUTHENTICATED_WRITE_TEST",
+    "deploy": "GAS_V23_VERIFIED_47369835228",
+    "ci": "LATEST_RUST_TESTS_PASS_FINAL_BUILD_PENDING",
+    "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_STABLE_METADATA_PASS_NO_AUTHENTICATED_WRITE_TEST",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "RUST_PARITY_CACHE_IMPORT_EDIT_MIGRATION_SOURCE"
+    "rewrite": "EXTENDED_RUST_FEATURE_SOURCE_STABLE_NOT_RELEASED"
   },
   "change_control": {
     "serial_order": [
@@ -31,13 +31,13 @@
       "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "No public intermediate release. v1.4.33 remains latest stable; Gateway v21 remains deployed; no production data mutations, permission changes or new cloud services.",
-    "last_checkpoint": "PFD-001-E022"
+    "release_boundary": "No new public intermediate release. v1.4.33 remains latest stable; existing Gateway v23 verified. No production test mutations, permission changes or new cloud services.",
+    "last_checkpoint": "PFD-001-E025"
   },
   "blockers": [
-    "Complete feature parity, latest CI, deployed edit/catalog contracts and real-device authenticated concurrent field tests not all verified"
+    "Authenticated Windows multi-user field test, exact legacy parity, remaining migration gaps and final exact Windows CI"
   ],
   "next_actions": [
-    "Resolve any latest CI failure; complete edit image/offline/conflict and durable audit, existing admin/account management, authorized delete controls, bulk catalog import, local pending preservation, automatic updater and field tests; only then publish stable."
+    "Finish exact Windows CI if pending; validate authenticated two-account concurrent create/edit/image sync, offline reconnect, legacy migration and exports on authorized Windows devices; resolve remaining parity differences, then package canonical EXE and publish v2.0.0 Stable."
   ]
 }
