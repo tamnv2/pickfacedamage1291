@@ -17,13 +17,13 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "EXISTING_GAS_V21_DEPLOYED_CI_PASS_47340470979",
-    "ci": "ALPHA3_CI_PASS_47338562863_GATEWAY_DEPLOY_PASS_47340470979_ALPHA4_IN_PROGRESS",
+    "ci": "ALPHA4_PASS_47340821689_LOCATION_QUEUE_PASS_47357539170_EXPORT_IN_PROGRESS",
     "runtime": "LIVE_CAPABILITY_AND_STABLE_METADATA_PASS_NO_AUTHENTICATED_WRITE_TEST",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "ALPHA3_PRERELEASE_VERIFIED_ALPHA4_CANDIDATE_IN_PROGRESS"
+    "rewrite": "RUST_PARITY_IN_PROGRESS_OFFICIAL_ONLY"
   },
   "change_control": {
     "serial_order": [
@@ -31,13 +31,13 @@
       "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "No new cloud services or access changes; keep v1.4.33 stable and alpha.3 prerelease; Gateway v21 additive deployed.",
-    "last_checkpoint": "PFD-001-E020"
+    "release_boundary": "Official release only when full feature parity and verification met; keep v1.4.33 stable until then. No new cloud or permission changes.",
+    "last_checkpoint": "PFD-001-E021"
   },
   "blockers": [
-    "No authenticated production write or actual ten-device concurrency field result; exact legacy feature parity incomplete"
+    "Full feature parity and live authenticated multi-device/Windows field verification incomplete"
   ],
   "next_actions": [
-    "Finish full legacy parity and verify exact CI/Windows field results before stable"
+    "Complete remaining parity and verify CI/export formats and live operation, then publish official release"
   ]
 }

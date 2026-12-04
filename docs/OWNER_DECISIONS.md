@@ -48,3 +48,8 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 - Viết lại desktop bằng Rust, thiết kế lại toàn bộ UI, giữ đầy đủ nghiệp vụ cũ. Tauri/Svelte/TypeScript là phương án đề xuất cần benchmark.
 - Cho nhiều tài khoản có quyền nhập đồng thời; không khóa nhập toàn hệ thống bằng active_operator. Giữ RBAC, audit, chống ghi trùng, xử lý xung đột cùng phiếu và kiểm soát offline.
 - Quyết định này tạm dừng kế hoạch B/C Cloud Run trước đây, không cho phép merge/deploy PR22 hoặc thay đổi quyền/xóa tài nguyên. Giữ bản stable hiện tại tới khi bản mới được kiểm thử và duyệt.
+
+## 2026-12-04 — OWNER yêu cầu chỉ phát hành chính thức
+
+- Hoàn thiện bản Rust đầy đủ nghiệp vụ v1.4.33, kết nối Internet thường, đa người nhập trên hạ tầng Google hiện tại.
+- Không tiếp tục phát hành công khai các alpha/beta thiếu chức năng; chỉ phát hành Stable khi đạt điều kiện nghiệm thu. CI nội bộ vẫn cần để kiểm chứng.
