@@ -3,7 +3,7 @@
   "project_key": "pickface-damage-1291",
   "timezone": "Asia/Ho_Chi_Minh",
   "repository": "tamnv2/pickfacedamage1291",
-  "updated_vn": "2026-10-14",
+  "updated_vn": "2026-12-04",
   "current_change": "PFD-001",
   "accepted_base": {
     "version": "v1.4.33",
@@ -11,35 +11,35 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "work/pfd-001-cloud-run-migration",
-    "pr": 22,
+    "branch": "work/pfd-002-rust-rewrite",
+    "pr": 23,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
-    "cloud_run_b": "PARTIAL_READ_ONLY_SOURCE_CI_PASS_IN_DRAFT_PR_22_NOT_DEPLOYED",
-    "usage_dashboard_c": "APPROVED_PENDING_B",
+    "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
+    "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "NOT_PERFORMED",
-    "ci": "PR_22_READ_ONLY_SOURCE_NODE_AND_MEMORY_GUARD_PASS_EXACT_SHA_41537fb5; DRAFT_HEAD_NOW_6e6cd5ea",
+    "ci": "RUST_PREVIEW_RUN_47336107349_IN_PROGRESS_EXACT_SHA_94aaa400",
     "runtime": "NOT_VERIFIED",
-    "field": "NOT_VERIFIED"
+    "field": "NOT_VERIFIED",
+    "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
+    "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
+    "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
+    "rewrite": "ALPHA_SOURCE_IN_PROGRESS"
   },
   "change_control": {
     "serial_order": [
-      "A_PROJECT_MEMORY",
-      "B_CLOUD_RUN_GATEWAY_MIGRATION",
-      "C_CLOUD_RUN_USAGE_DASHBOARD"
+      "A_PROJECT_MEMORY_DONE",
+      "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "Owner authorized migration and rollout in this workstream; no destructive deletion or permission grants without explicit separate OWNER direction",
-    "last_checkpoint": "PFD-001-E010"
+    "release_boundary": "No Cloud Run/Cloudflare migration, provider change or stable release in this checkpoint; prior Cloud Run trial approvals suspended.",
+    "last_checkpoint": "PFD-001-E016"
   },
   "blockers": [
-    "No connected Google Cloud Run project-scoped tool/deployment identity available",
-    "Owner-only permission changes for Drive Sheets/Drive from Cloud Run service identity pending",
-    "Full Gateway mutation/auth alias/Windows parity not implemented; Draft PR must remain unmerged"
+    "Windows CI and field testing pending",
+    "Missing auth, production sync, exports, photos and full feature parity"
   ],
   "next_actions": [
-    "Read working Draft PR #22 at current HEAD before any next response",
-    "Continue write-action/idempotency/auth migration under PFD-001 B",
-    "Verify exact-head CI and Cloud Run project/Drive access before live deploy",
-    "C usage dashboard remains blocked until B deployed and validated"
+    "Verify alpha CI/artifact",
+    "Implement and test missing feature parity, server concurrency and auth; benchmark before beta"
   ]
 }

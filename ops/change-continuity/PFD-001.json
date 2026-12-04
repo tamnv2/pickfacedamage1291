@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "work/pfd-001-cloud-run-migration",
-  "pr": 22,
+  "working_branch": "work/pfd-002-rust-rewrite",
+  "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E010",
+  "last_checkpoint": "PFD-001-E016",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -132,22 +132,209 @@
       ]
     },
     {
-      "id": "PFD-001-E010",
+      "id": "PFD-001-E008",
       "date_vn": "2026-10-14",
-      "topic": "MAIN accepted-base pointer to active B Draft PR",
+      "topic": "Cloud Run staging backend source after A done",
       "kind": "STATUS",
-      "status": "ACTIVE_DRAFT_PR22__A_DONE__B_PARTIAL_CI_PASS__C_PENDING",
+      "status": "SOURCE_STAGED_READ_ONLY_UNTESTED_NOT_DEPLOYED",
       "owner_approval": null,
       "facts": [
-        "A governance files committed and read back to main",
-        "B started on work/pfd-001-cloud-run-migration Draft PR #22; source-only read-only Gateway stage",
-        "CI on initial B source commit successful but working branch later has state-only receipt commit; exact newest SHA CI needs recheck",
-        "B is not deployed; old Apps Script still operational; C not started"
+        "Started B after A successful commit/readback",
+        "Added Node 22 Cloud Run service project-pinned, JWT crypto verification, in-scope Google Sheets/Drive read adapters, read-only release metadata and health checks",
+        "Gateway mutation actions intentionally reject; legacy traffic not redirected; no Cloud Run infrastructure deployed",
+        "New Node test GitHub Actions workflow added, execution not yet verified"
       ],
-      "next_action": "Bootstrap main then PR #22 and exact HEAD at next project continuation",
+      "next_action": "Run tests/check CI and implement remaining B write contract safely; GCP tool and authorized Drive service identity remain blockers",
+      "evidence": [
+        "cloud-run/server.mjs",
+        "cloud-run/model.mjs",
+        "cloud-run/model.test.mjs"
+      ]
+    },
+    {
+      "id": "PFD-001-E009",
+      "date_vn": "2026-10-14",
+      "topic": "Source CI read-only migration verified on Draft PR #22",
+      "kind": "TEST",
+      "status": "READ_ONLY_CI_PASS__FULL_GATEWAY_NOT_IMPLEMENTED__NO_DEPLOY",
+      "owner_approval": null,
+      "facts": [
+        "Draft PR #22 open, unmerged; source commit 41537fb5a9508372d171a68df6b941714682f1b6",
+        "GitHub Actions Pickface Project Memory Guard run 38490902760 completed success",
+        "GitHub Actions Pickface Cloud Run Migration Source Tests run 38490902757 completed success",
+        "These tests are pure source/contract structural tests, not Cloud Run provider runtime, Drive authorization or Windows field tests"
+      ],
+      "next_action": "Implement write parity safely, username alias migration, Windows networking and Cloud Run provider deployment only within authorized project; no C until B done",
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/pull/22",
-        "https://github.com/tamnv2/pickfacedamage1291/commit/41537fb5a9508372d171a68df6b941714682f1b6"
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/38490902760",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/38490902757"
+      ]
+    },
+    {
+      "id": "PFD-001-E011",
+      "date_vn": "2026-10-14",
+      "topic": "Owner requested old Apps Script Gateway and Cloud Run coexist during trial",
+      "kind": "OWNER_COMMAND",
+      "status": "APPROVED_REQUIREMENT",
+      "owner_approval": true,
+      "facts": [
+        "Legacy Windows clients and Apps Script Gateway must remain available while quota allows",
+        "New Cloud Run client may operate concurrently; possible duplicate records accepted",
+        "Do not disable legacy Gateway or force old clients to upgrade before a future explicit OWNER retirement command",
+        "Old and new models may conflict if sharing Sheet write rows, independent change counters or Firebase active_operator; data corruption is not authorized"
+      ],
+      "alternatives": [
+        "Isolate v2 test writes, lease and sequence from legacy production",
+        "Shared live write paths require explicit cross-backend synchronization"
+      ],
+      "open_questions": [
+        "Whether trial v2 reads legacy history or is entirely isolated; detailed namespace design"
+      ],
+      "next_action": "Implement new source with legacy stability guard; no old Gateway, runtime-config or stable release change",
+      "evidence": [
+        "apps-script/GoogleGateway/Code.gs",
+        "src/PickfaceDamage1291/OperatorLeaseManager.cs",
+        "src/PickfaceDamage1291/RuntimeConfigService.cs"
+      ]
+    },
+    {
+      "id": "PFD-001-E012",
+      "date_vn": "2026-10-14",
+      "topic": "OWNER confirms V2 own writes + read-only old history and requests GCP bootstrap access audit",
+      "kind": "DECISION",
+      "status": "APPROVED_DESIGN__OWNER_ONLY_CLOUD_GRANTS_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "Cloud Run V2 can read but not alter old Sheets/Drive history; V2 writes new separate test records; old Windows clients must only use old data until future explicit retirement",
+        "Verified scoped Drive root is My Drive (driveId null) with one user owner; service account cannot own/upload new files in My Drive without end-user OAuth or shared-drive ownership; owner OAuth within this project is proposed",
+        "No GCP connector available to this session; recommended GitHub OIDC Workload Identity Federation restricted to this exact repo and trial deployment branch; no shared service-account keys or public repo secrets",
+        "Billing, IAM, API enables, OAuth consent, Cloud Run public transport setting all require explicit OWNER permission or execution; no such change has yet been applied",
+        "Stage B source/code only after permissions are ready; complete and present CODE_READY for OWNER before deployment; no stable auto-upgrade or disabling legacy GAS"
+      ],
+      "alternatives": [
+        "User-owned My Drive OAuth via project-bound Secret Manager; preferred",
+        "A new project-local cloud-storage test data backend after explicit Owner approval; not approved and not equivalent to existing Drive model",
+        "Moving to Shared Drive would change resource scope; not approved"
+      ],
+      "open_questions": [
+        "Is Cloud Billing active in project pickface-damage-1291?",
+        "Can OWNER create service accounts, exact-repo WIF and project-only container repo?",
+        "Can OWNER authorize My Drive user OAuth and approve secret storage in this GCP project?",
+        "Will OWNER permit public HTTPS Cloud Run transport for test service secured by Firebase auth?"
+      ],
+      "next_action": "OWNER grants/reports project-only bootstrap checks without posting any secrets; then code B and obtain CODE_READY/approval prior to actual deployment",
+      "evidence": [
+        "docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md",
+        "docs/OWNER_DECISIONS.md",
+        "Google Drive metadata scoped to root and its direct children"
+      ]
+    },
+    {
+      "id": "PFD-001-E013",
+      "date_vn": "2026-12-04",
+      "topic": "Owner requests lightweight Windows rewrite and normal Internet only",
+      "kind": "PROPOSAL",
+      "status": "PROPOSED",
+      "owner_approval": null,
+      "facts": [
+        "Owner requests review of rewrite for responsiveness, low footprint, no flickering, retaining Google Sheets history; Office connectivity no longer required",
+        "Main v1.4.33 C# WinForms release ZIP 71,656,075 bytes; Program applies multiple runtime patches; grid/control rebuild and blocking startup/session calls are source-level performance risk candidates, not profiled proof",
+        "Recommend benchmark Rust/Tauri desktop with local SQLite durable outbox, incremental UI updates and background sync; preserve business contracts, exports, permissions and history",
+        "Prefer existing project Cloud Run Singapore and direct Firebase where appropriate; Cloudflare only evaluated conceptually and remains out of authorized scope",
+        "Draft PR22 is not production ready; prior approval for V2 isolated test writes and legacy read-only history remains intact; My Drive OAuth and scoped deployment access remain blockers"
+      ],
+      "alternatives": [
+        "Rust native UI if WebView2 baseline fails",
+        "Go/Wails or refactored C# if parity or performance benchmark favors them",
+        "Cloudflare Workers not recommended within existing scope"
+      ],
+      "next_action": "OWNER reviews proposed architecture; benchmark prototype on real Windows hardware; finish scoped Cloud Run gateway parity and access gates before deployment; no production cutover or legacy deletion",
+      "evidence": [
+        "src/PickfaceDamage1291/Program.cs",
+        "src/PickfaceDamage1291/MainFormV3.cs",
+        "src/PickfaceDamage1291/UiRuntimeFixesV2.cs",
+        "src/PickfaceDamage1291/NetworkHttpClientFactory.cs",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/22"
+      ]
+    },
+    {
+      "id": "PFD-001-E014",
+      "date_vn": "2026-12-04",
+      "topic": "Cloudflare primary storage and Google historical mirror proposal",
+      "kind": "PROPOSAL",
+      "status": "PROPOSED",
+      "owner_approval": null,
+      "facts": [
+        "OWNER confirms existing Workers Paid $5 monthly subscription and asks about cloud storage plus hourly or realtime Google Sheets/Drive replication",
+        "Propose D1 as operational source of truth, private R2 for images, local SQLite outbox, server-side durable replication outbox with retries and hourly reconciliation; near-realtime asynchronous batched replication preferred, hourly-only remains viable",
+        "Use immutable report IDs, revision IDs, idempotent retry, destination checkpoints, audit and explicit sync status; retain Firebase Auth and prior legacy/V2 separation during trial",
+        "R2/D1 usage limits and charges shared at account level; actual remaining allowance unknown; Google OAuth for My Drive still requires project-scoped approval",
+        "Cloudflare provider scope expansion and resource access not authorized by plan confirmation; no Cloudflare actions or GCP permissions/deploy performed"
+      ],
+      "alternatives": [
+        "Hourly-only batch replication",
+        "Realtime asynchronous replication with hourly reconciliation",
+        "Retain existing Google Cloud Run plan if scope expansion not approved"
+      ],
+      "next_action": "Owner decides architecture, retention and isolated Cloudflare resource scope explicitly before provider access; benchmark and design parity before implementation",
+      "evidence": [
+        "https://developers.cloudflare.com/workers/configuration/cron-triggers/",
+        "https://developers.cloudflare.com/workers/platform/pricing/",
+        "https://developers.cloudflare.com/r2/pricing/",
+        "https://developers.google.com/workspace/sheets/api/guides/batch"
+      ]
+    },
+    {
+      "id": "PFD-001-E015",
+      "date_vn": "2026-12-04",
+      "topic": "OWNER locks Rust rewrite with existing Google infrastructure and simultaneous multi-user entry",
+      "kind": "DECISION",
+      "status": "APPROVED",
+      "owner_approval": true,
+      "supersedes": [
+        "PFD-001-E003",
+        "PFD-001-E005",
+        "PFD-001-E013",
+        "PFD-001-E014"
+      ],
+      "facts": [
+        "Pause Cloud Run and Cloudflare migration; do not introduce new cloud services, storage or migrate historical data",
+        "Keep current Google Apps Script gateway, Firebase Auth/RTDB, Google Sheets/Drive and GitHub release workflow; optimize standard Internet direct routes, no requirement to support internal Office relay",
+        "Rewrite desktop in Rust with redesigned smooth lightweight UI and full legacy feature parity; Tauri/Svelte/TypeScript is proposed, benchmark before locking framework",
+        "Allow multiple authorized people to create reports concurrently, without global active_operator exclusion or takeover; preserve RBAC, audit and conflict handling",
+        "Source findings: legacy global active_operator Firebase rules and OperatorLeaseManager/SessionUiBinder gates; Gateway sync_report uses ScriptLock and report_id/version/change_seq logic, which must be retained/verified for concurrent writes"
+      ],
+      "next_action": "Create isolated rewrite development branch from stable main when implementation begins; inventory features/contracts, benchmark UI, optimize direct transport and incremental sync, implement V2 concurrent-write safety, test legacy coexistence and same-report conflicts before release. No provider deploy or rules/permission changes without required approval.",
+      "evidence": [
+        "src/PickfaceDamage1291/OperatorLeaseManager.cs",
+        "src/PickfaceDamage1291/SessionUiBinder.cs",
+        "firebase/database.rules.json",
+        "apps-script/GoogleGateway/Code.gs",
+        "docs/SPEC_V2_MULTIUSER.md"
+      ]
+    },
+    {
+      "id": "PFD-001-E016",
+      "date_vn": "2026-12-04",
+      "topic": "Owner requests implementation and test build; native Rust alpha source",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Isolated branch from stable main; preserve earlier Cloud Run draft and production data",
+        "Native Rust egui alpha for low-footprint comparison, not final UI decision; isolated SQLite test entry/list and one-shot direct gateway probe only",
+        "Local transaction/outbox and idempotency/concurrent test code; no real auth, write sync, images, exports, full feature parity or production concurrency verification",
+        "Windows workflow builds test artifact, not stable release; CI and field performance pending"
+      ],
+      "next_action": "Verify CI artifact; test on Windows; complete API/RBAC parity and concurrent Gateway writes before any production release",
+      "evidence": [
+        "rust-preview/Cargo.toml",
+        "rust-preview/src/lib.rs",
+        "rust-preview/src/main.rs",
+        ".github/workflows/rust-preview-windows.yml",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/23",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47336107349"
       ]
     }
   ],
@@ -155,30 +342,30 @@
     "approved": [
       "A repo-first memory and read-only reference",
       "B Cloud Run full Gateway replacement",
-      "C Cloud Run usage dashboard"
+      "C Cloud Run usage dashboard",
+      "Legacy and Cloud Run coexist; retire legacy only after an explicit future Owner command",
+      "OWNER explicitly approved V2 read-only legacy history and V2 separate own writes (old PCs see legacy only)",
+      "2026-12-04: Rust desktop rewrite, new UI, existing Google backend only, standard Internet, multi-user concurrent entry"
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
-      "A complete and read back; accepted baseline remains v1.4.33"
+      "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "B Draft PR22 staged READ-ONLY source tests PASS, full parity/deployment pending"
+      "Rust alpha source and Windows build workflow; full rewrite not complete",
+      "Cloud Run draft paused"
     ],
     "pending_approval": [
-      "Permission grants / OAuth credential changes before live Drive access",
-      "Any destructive deletion of old Apps Script, data or services"
+      "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "No connected Google Cloud Run project-scoped tool/deployment identity available",
-      "Owner-only permission changes for Drive Sheets/Drive from Cloud Run service identity pending",
-      "Full Gateway mutation/auth alias/Windows parity not implemented; Draft PR must remain unmerged"
+      "Windows CI and field testing pending",
+      "Missing auth, production sync, exports, photos and full feature parity"
     ],
     "next_actions": [
-      "Read working Draft PR #22 at current HEAD before any next response",
-      "Continue write-action/idempotency/auth migration under PFD-001 B",
-      "Verify exact-head CI and Cloud Run project/Drive access before live deploy",
-      "C usage dashboard remains blocked until B deployed and validated"
+      "Verify alpha CI/artifact",
+      "Implement and test missing feature parity, server concurrency and auth; benchmark before beta"
     ],
-    "release_boundary": "No production release evidence and no unauthorized resource/permission changes"
+    "release_boundary": "No Cloud Run/Cloudflare migration, provider change or stable release in this checkpoint; prior Cloud Run trial approvals suspended."
   }
 }
