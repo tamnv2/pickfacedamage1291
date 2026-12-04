@@ -7,8 +7,8 @@ use std::{path::PathBuf,time::Duration,io::Cursor};
 type R<T>=Result<T,String>;
 fn err<T:std::fmt::Display>(e:T)->String{e.to_string()}
 #[derive(Clone)]
-pub struct Input{pub sku:String,pub date:String,pub hour:String,pub minute:String,pub shift:String,pub location:String,pub qty:String,pub paths:Vec<PathBuf>}
-impl Default for Input{fn default()->Self{let now=chrono::Local::now();Self{sku:String::new(),date:now.format("%Y-%m-%d").to_string(),hour:now.format("%H").to_string(),minute:now.format("%M").to_string(),shift:"Ca 1".into(),location:String::new(),qty:"1".into(),paths:vec![]}}}
+pub struct Input{pub sku:String,pub date:String,pub hour:String,pub minute:String,pub shift:String,pub location:String,pub qty:String,pub base_override:Option<String>,pub paths:Vec<PathBuf>}
+impl Default for Input{fn default()->Self{let now=chrono::Local::now();Self{sku:String::new(),date:now.format("%Y-%m-%d").to_string(),hour:now.format("%H").to_string(),minute:now.format("%M").to_string(),shift:"Ca 1".into(),location:String::new(),qty:"1".into(),base_override:None,paths:vec![]}}}
 #[derive(Clone)]
 pub struct Pending{pub id:String,pub sku:String,pub status:String,pub message:String,pub images:usize}
 pub struct Queue{db:Connection}
@@ -138,7 +138,7 @@ pub fn prepare(i:Input)->R<Value>{
    let sha=format!("{:x}",Sha256::digest(&bytes));if !hashes.insert(sha.clone()){return Err("Có ảnh trùng trong phiếu.".into());}
    images.push(json!({"sequence":idx+1,"mime_type":mime,"sha256":sha,"original_sha256":original_sha,"data_base64":STANDARD.encode(&bytes)}));
  }
- Ok(json!({"report":{"report_id":uuid::Uuid::new_v4().simple().to_string(),"sku":sku,"occurred_date":i.date,"hour":h,"minute":m,"shift":i.shift,"location":loc,"quantity":q,"version":1,"created_at":chrono::Utc::now().to_rfc3339()},"images":images}))
+ Ok(json!({"report":{"report_id":uuid::Uuid::new_v4().simple().to_string(),"sku":sku,"occurred_date":i.date,"hour":h,"minute":m,"shift":i.shift,"location":loc,"quantity":q,"base_override":i.base_override,"version":1,"created_at":chrono::Utc::now().to_rfc3339()},"images":images}))
 }
 pub fn validate_receipt(payload:&Value,result:&Value)->R<&'static str>{
  if result["report_id"]!=payload["report"]["report_id"]{return Err("ID phản hồi không khớp".into());}

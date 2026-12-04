@@ -124,13 +124,13 @@ impl UserDraft{
 fn supports_create(c:&Client,s:&mut Session)->R<bool>{
  if let Some((at,yes))=s.capability{if at.elapsed()<Duration::from_secs(if yes{300}else{60}){return Ok(yes);}}
  let info=post(c,json!({"action":"gateway_info","payload":{}}))?;
- let yes=info["capabilities"].as_array().is_some_and(|a|["rust_create_report_v2","rust_created_at_v2","rust_image_fallback_v2","rust_edit_retry_v2","rust_consistent_pull_v2"].iter().all(|cap|a.iter().any(|x|x==*cap)));
+ let yes=info["capabilities"].as_array().is_some_and(|a|["rust_create_report_v2","rust_created_at_v2","rust_image_fallback_v2","rust_edit_retry_v2","rust_consistent_pull_v2","rust_base_override_v2"].iter().all(|cap|a.iter().any(|x|x==*cap)));
  s.capability=Some((Instant::now(),yes));Ok(yes)
 }
 #[derive(Clone)]
 struct EditDraft{original:Value,input:Input,operation_id:String,retained:Vec<u64>}
 impl EditDraft{
- fn from_report(r:&Value)->Self{let mut input=Input::default();input.sku=string(r,"sku");input.date=string(r,"occurred_date");input.hour=r["hour"].to_string();input.minute=r["minute"].to_string();input.shift=string(r,"shift");input.location=string(r,"location");input.qty=r["quantity"].as_f64().map(|n|n.to_string()).unwrap_or_default();Self{original:r.clone(),input,operation_id:uuid::Uuid::new_v4().simple().to_string(),retained:r["_images"].as_array().into_iter().flatten().filter_map(|x|x["sequence"].as_u64()).collect()}}
+ fn from_report(r:&Value)->Self{let mut input=Input::default();input.sku=string(r,"sku");input.date=string(r,"occurred_date");input.hour=r["hour"].to_string();input.minute=r["minute"].to_string();input.shift=string(r,"shift");input.location=string(r,"location");input.base_override=Some(string(r,"base_unit")).filter(|s|!s.is_empty());input.qty=r["quantity"].as_f64().map(|n|n.to_string()).unwrap_or_default();Self{original:r.clone(),input,operation_id:uuid::Uuid::new_v4().simple().to_string(),retained:r["_images"].as_array().into_iter().flatten().filter_map(|x|x["sequence"].as_u64()).collect()}}
  fn payload(&self)->R<Value>{let mut payload=queue::prepare(self.input.clone())?;let mut plan:Vec<Value>=self.retained.iter().map(|s|{let sha=self.original["_images"].as_array().into_iter().flatten().find(|x|x["sequence"].as_u64()==Some(*s)).map(|x|string(x,"sha256")).unwrap_or_default();json!({"retain_sequence":s,"retain_sha256":sha})}).collect();plan.extend(payload["images"].as_array().ok_or("Thiếu ảnh")?.iter().cloned());if plan.len()>5{return Err("Tối đa 5 ảnh".into())}let r=&mut payload["report"];r["report_id"]=self.original["report_id"].clone();Ok(json!({"report":r,"image_plan":plan,"expected_version":self.original["version"],"operation_id":self.operation_id}))}
 }
 fn may_edit(p:&Profile,r:&Value)->bool{p.read&&(p.role.eq_ignore_ascii_case("admin")||!string(r,"created_by").is_empty()&&string(r,"created_by").eq_ignore_ascii_case(&p.username))}
@@ -564,15 +564,18 @@ impl LiveUi{
    ui.allocate_ui_with_layout(egui::vec2(left,0.),egui::Layout::top_down(egui::Align::Min),|ui|{
     ui.set_width(left);ui.set_max_width(left);
     ui.add_enabled_ui(!self.saving,|ui|{
+     let units:std::collections::BTreeSet<String>=self.products.values().map(|v|string(v,"base_unit")).filter(|x|!x.is_empty()).collect();
      let product=self.products.get(self.input.sku.trim());
      let name=product.map(|v|string(v,"product_name")).unwrap_or_default();
      let base=product.map(|v|string(v,"base_unit")).unwrap_or_default();
      ui.group(|ui|{ui.set_width(left-18.);ui.strong("1. Thông tin sản phẩm");
       let field=(left-185.).max(95.);
       egui::Grid::new("product_input").num_columns(2).min_col_width(140.).show(ui,|ui|{
-       ui.label("SKU *");ui.add(egui::TextEdit::singleline(&mut self.input.sku).desired_width(field));ui.end_row();
+       ui.label("SKU *");if ui.add(egui::TextEdit::singleline(&mut self.input.sku).desired_width(field)).changed(){self.input.base_override=None;}ui.end_row();
        ui.label("Tên sản phẩm");let mut text=name.clone();ui.add(egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(field).interactive(false));ui.end_row();
-       ui.label("Base Units");let mut text=base.clone();ui.add(egui::TextEdit::singleline(&mut text).desired_width(field).interactive(false));ui.end_row();
+       ui.label("Base Units");let mut text=self.input.base_override.as_ref().filter(|x|!x.is_empty()).cloned().unwrap_or_else(||base.clone());ui.add(egui::TextEdit::singleline(&mut text).desired_width(field).interactive(false));ui.end_row();
+       ui.label("Điều chỉnh Base Units");let mut on=self.input.base_override.is_some();if ui.checkbox(&mut on,"Thay đổi Base Units thực tế hư hỏng").changed(){self.input.base_override=if on{Some(String::new())}else{None};}ui.end_row();
+       if let Some(v)=self.input.base_override.as_mut(){ui.label("Base Units thực tế");egui::ComboBox::from_id_salt("actual_base").selected_text(if v.is_empty(){"Chọn Base Units"}else{v.as_str()}).show_ui(ui,|ui|{for unit in &units{ui.selectable_value(v,unit.clone(),unit);}});ui.end_row();}
       });
       if !self.input.sku.is_empty()&&name.is_empty(){ui.colored_label(egui::Color32::from_rgb(160,35,35),"Sản phẩm không có trong cơ sở dữ liệu, hãy kiểm tra lại.");}
      });
@@ -589,7 +592,7 @@ impl LiveUi{
      });
      ui.add_space(8.);
      ui.group(|ui|{ui.set_width(left-18.);ui.strong("4. Lưu và đồng bộ");
-      let valid=self.products.contains_key(self.input.sku.trim())&&queue::normalize_location(&self.input.location).is_ok()&&chrono::NaiveDate::parse_from_str(&self.input.date,"%Y-%m-%d").is_ok()&&self.input.hour.parse::<u32>().is_ok_and(|n|n<24)&&self.input.minute.parse::<u32>().is_ok_and(|n|n<60)&&self.input.qty.parse::<u32>().is_ok_and(|n|n>0&&n<=999999999)&&matches!(self.input.shift.as_str(),"Ca 1"|"Ca 2");
+      let valid=self.products.get(self.input.sku.trim()).is_some_and(|p|!string(p,"base_unit").is_empty())&&self.input.base_override.as_ref().is_none_or(|x|!x.is_empty())&&queue::normalize_location(&self.input.location).is_ok()&&chrono::NaiveDate::parse_from_str(&self.input.date,"%Y-%m-%d").is_ok()&&self.input.hour.parse::<u32>().is_ok_and(|n|n<24)&&self.input.minute.parse::<u32>().is_ok_and(|n|n<60)&&self.input.qty.parse::<u32>().is_ok_and(|n|n>0&&n<=999999999)&&matches!(self.input.shift.as_str(),"Ca 1"|"Ca 2");
       if ui.add_enabled(valid&&!self.busy,egui::Button::new("Gửi thông tin hư hỏng").min_size(egui::vec2((left-38.).max(90.),42.))).clicked(){self.send(Job::Save(self.input.clone()),ctx);}
       if !valid{ui.colored_label(egui::Color32::from_rgb(160,35,35),"Vui lòng nhập đầy đủ thông tin bắt buộc (*).");}
       ui.label(&self.status);
@@ -639,7 +642,9 @@ impl LiveUi{
    ui.separator();ui.heading(format!("Sửa phiếu {} | Ver {}",string(&d.original,"sku"),d.original["version"]));ui.label("Giữ nguyên người/ngày tạo. Ảnh bỏ khỏi phiếu không bị xóa vật lý trên Drive.");
    ui.add_enabled_ui(!self.busy&&!self.edit_confirm,|ui|{
     egui::Grid::new("edit_fields").num_columns(2).show(ui,|ui|{
-     ui.label("SKU");ui.text_edit_singleline(&mut d.input.sku);ui.end_row();
+     ui.label("SKU");if ui.text_edit_singleline(&mut d.input.sku).changed(){d.input.base_override=None;}ui.end_row();
+     ui.label("Base Units");let master=self.products.get(d.input.sku.trim()).map(|v|string(v,"base_unit")).unwrap_or_default();let mut on=d.input.base_override.is_some();if ui.checkbox(&mut on,"Thay đổi Base Units thực tế").changed(){d.input.base_override=if on{Some(master.clone())}else{None};}ui.end_row();
+     if let Some(v)=d.input.base_override.as_mut(){ui.label("Base Units thực tế");let units:std::collections::BTreeSet<_>=self.products.values().map(|x|string(x,"base_unit")).chain(std::iter::once(v.clone())).filter(|x|!x.is_empty()).collect();egui::ComboBox::from_id_salt("edit_base").selected_text(v.as_str()).show_ui(ui,|ui|{for unit in units{ui.selectable_value(v,unit.clone(),unit);}});ui.end_row();}
      ui.label("Ngày");ui.text_edit_singleline(&mut d.input.date);ui.end_row();
      ui.label("Giờ / phút");ui.horizontal(|ui|{ui.add_sized([60.,24.],egui::TextEdit::singleline(&mut d.input.hour));ui.add_sized([60.,24.],egui::TextEdit::singleline(&mut d.input.minute));});ui.end_row();
      ui.label("Ca");ui.horizontal(|ui|{for sh in ["Ca 1","Ca 2"]{ui.selectable_value(&mut d.input.shift,sh.into(),sh);}});ui.end_row();

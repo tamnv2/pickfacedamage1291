@@ -27,6 +27,7 @@ function rustV2Validate_(auth, payload) {
   if (!username || /^[=+@-]/.test(username)) throw new Error('Tên tài khoản không hợp lệ.');
   const created = src.created_at === undefined ? new Date() : new Date(String(src.created_at));
   if (isNaN(created.getTime()) || created.getTime()>Date.now()+5*60000 || created.getUTCFullYear()<2000) throw new Error('Thời gian nhập không hợp lệ.');
+  const base_override=rustBaseOverrideV2_(src.base_override);
   const images = payload.images || [];
   if (!Array.isArray(images) || images.length > 5) throw new Error('Tối đa 5 ảnh.');
   let total = 0;
@@ -46,7 +47,7 @@ function rustV2Validate_(auth, payload) {
     return {sequence:i+1,mime,bytes,sha};
   });
   return {report:{report_id:id,sku,occurred_date:date,hour,minute,shift,location,quantity,
-      version:1,created_by:username,created_at:created.toISOString()},images:prepared};
+      version:1,created_by:username,created_at:created.toISOString(),base_override},images:prepared};
 }
 function rustV2Catalog_(sku) {
   const catalog = SpreadsheetApp.openById(CFG.SPREADSHEET_ID).getSheetByName('SKU_Catalog');
@@ -72,6 +73,7 @@ function rustV2Create_(auth,payload) {
       if (old[21] === true || String(old[4]) === '__DELETED__' || String(old[16]) !== r.created_by || Number(old[17]||1) !== 1)
         throw new Error('ID phiếu đã tồn tại hoặc đã thay đổi.');
       r.product_name = String(old[5]); r.base_unit = String(old[8]);
+      if(r.base_override!==null&&r.base_override!==r.base_unit)throw new Error('Xung đột Base Units của ID phiếu.');
       const fp = buildFingerprintV140_(r,input.images.map(i=>i.sha));
       if (String(old[22]||'') !== fp) throw new Error('Xung đột ID phiếu, không ghi đè.');
       rustV2Audit_(auth,r);
@@ -79,6 +81,7 @@ function rustV2Create_(auth,payload) {
     }
     if (findHardDeleteAuditV1410_(r.report_id)) throw new Error('Phiếu đã bị xóa trước đó, không tự khôi phục.');
     Object.assign(r,rustV2Catalog_(r.sku));
+    r.base_unit=rustEffectiveBaseV2_(r.base_unit,r.base_override,null);
     const fp = buildFingerprintV140_(r,input.images.map(i=>i.sha));
     const duplicate = findFingerprintRowV140_(sheet,fp,r.report_id);
     if (duplicate) return {report_id:r.report_id,duplicate:true,duplicate_report_id:duplicate.reportId,images:[]};
@@ -115,4 +118,19 @@ function rustImageSignature_(mime,bytes){
  if(mime==='image/webp')return bytes.length>=12&&text(0,4)==='RIFF'&&text(8,4)==='WEBP';
  if(mime==='image/heic'||mime==='image/heif')return bytes.length>=12&&text(4,4)==='ftyp'&&['heic','heix','hevc','hevx','mif1','msf1','heim','heis'].includes(text(8,4));
  return false;
+}
+
+function rustBaseOverrideV2_(raw){
+ if(raw===undefined||raw===null)return null;
+ if(typeof raw!=='string'||!raw.trim()||raw!==raw.trim()||raw.length>100||/^[=+@-]|[\x00-\x1f\x7f]/.test(raw))throw new Error('Base Units không hợp lệ.');
+ return raw;
+}
+function rustEffectiveBaseV2_(master,override,old){
+ if(override===null)return master;
+ if(override===master||override===old)return override;
+ const sheet=SpreadsheetApp.openById(CFG.SPREADSHEET_ID).getSheetByName('SKU_Catalog');
+ if(!sheet||sheet.getLastRow()<2)throw new Error('Danh mục chưa sẵn sàng.');
+ const hit=sheet.getRange(2,3,sheet.getLastRow()-1,1).createTextFinder(override).matchEntireCell(true).matchCase(true).findNext();
+ if(!hit)throw new Error('Base Units không còn trong danh mục.');
+ return override;
 }
