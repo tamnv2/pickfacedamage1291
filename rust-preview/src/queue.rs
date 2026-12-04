@@ -10,7 +10,7 @@ fn err<T:std::fmt::Display>(e:T)->String{e.to_string()}
 pub struct Input{pub sku:String,pub date:String,pub hour:String,pub minute:String,pub shift:String,pub location:String,pub qty:String,pub base_override:Option<String>,pub paths:Vec<PathBuf>}
 impl Default for Input{fn default()->Self{let now=chrono::Local::now();Self{sku:String::new(),date:now.format("%Y-%m-%d").to_string(),hour:now.format("%H").to_string(),minute:now.format("%M").to_string(),shift:"Ca 1".into(),location:String::new(),qty:"1".into(),base_override:None,paths:vec![]}}}
 #[derive(Clone)]
-pub struct Pending{pub id:String,pub sku:String,pub status:String,pub message:String,pub images:usize}
+pub struct Pending{pub id:String,pub sku:String,pub status:String,pub message:String,pub images:usize,pub report:Value}
 pub struct Queue{db:Connection}
 impl Queue{
  pub fn open()->R<Self>{
@@ -53,8 +53,8 @@ impl Queue{
   let old:Value=serde_json::from_str(&existing).map_err(err)?;
   if old["report"]!=p["report"]||old["images"]!=p["images"]{return Err("Phiếu cũ xung đột với phiếu đã nhập; không ghi đè".into())}Ok(false)
  }
- pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0) FROM pending WHERE uid=?1 ORDER BY CASE WHEN status IN ('PENDING','ERROR') THEN 0 ELSE 1 END, created DESC LIMIT 500").map_err(err)?;
- let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize})}).map_err(err)?;
+ pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0),json_extract(payload,'$.report') FROM pending WHERE uid=?1 AND status!='SYNCED' ORDER BY created DESC").map_err(err)?;
+ let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize,report:serde_json::from_str(&r.get::<_,String>(5)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(5,rusqlite::types::Type::Text,Box::new(e)))?})}).map_err(err)?;
  rows.collect::<Result<Vec<_>,_>>().map_err(err)}
  pub fn audit_add(&self,uid:&str,action:&str,details:Value)->R<()>{
   let id=uuid::Uuid::new_v4().simple().to_string();let p=json!({"event_id":id,"device_id":"rust-v2","session_id":"","action":action,"client_time":chrono::Utc::now().to_rfc3339(),"details":details});
