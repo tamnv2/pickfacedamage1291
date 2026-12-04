@@ -6,7 +6,7 @@
   "pr": 22,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E012",
+  "last_checkpoint": "PFD-001-E013",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -228,6 +228,34 @@
         "docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md",
         "docs/OWNER_DECISIONS.md",
         "Google Drive metadata scoped to root and its direct children"
+      ]
+    },
+    {
+      "id": "PFD-001-E013",
+      "date_vn": "2026-12-04",
+      "topic": "Owner requests lightweight Windows rewrite and normal Internet only",
+      "kind": "PROPOSAL",
+      "status": "PROPOSED",
+      "owner_approval": null,
+      "facts": [
+        "Owner requests review of rewrite for responsiveness, low footprint, no flickering, retaining Google Sheets history; Office connectivity no longer required",
+        "Main v1.4.33 C# WinForms release ZIP 71,656,075 bytes; Program applies multiple runtime patches; grid/control rebuild and blocking startup/session calls are source-level performance risk candidates, not profiled proof",
+        "Recommend benchmark Rust/Tauri desktop with local SQLite durable outbox, incremental UI updates and background sync; preserve business contracts, exports, permissions and history",
+        "Prefer existing project Cloud Run Singapore and direct Firebase where appropriate; Cloudflare only evaluated conceptually and remains out of authorized scope",
+        "Draft PR22 is not production ready; prior approval for V2 isolated test writes and legacy read-only history remains intact; My Drive OAuth and scoped deployment access remain blockers"
+      ],
+      "alternatives": [
+        "Rust native UI if WebView2 baseline fails",
+        "Go/Wails or refactored C# if parity or performance benchmark favors them",
+        "Cloudflare Workers not recommended within existing scope"
+      ],
+      "next_action": "OWNER reviews proposed architecture; benchmark prototype on real Windows hardware; finish scoped Cloud Run gateway parity and access gates before deployment; no production cutover or legacy deletion",
+      "evidence": [
+        "src/PickfaceDamage1291/Program.cs",
+        "src/PickfaceDamage1291/MainFormV3.cs",
+        "src/PickfaceDamage1291/UiRuntimeFixesV2.cs",
+        "src/PickfaceDamage1291/NetworkHttpClientFactory.cs",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/22"
       ]
     }
   ],
