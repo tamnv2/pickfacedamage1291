@@ -1,4 +1,5 @@
 use eframe::egui;
+use crate::queue::{self,Input,Pending,Queue};
 use reqwest::blocking::Client;
 use serde_json::{json,Value};
 use std::{collections::BTreeMap,sync::mpsc,time::{Duration,Instant}};
@@ -36,7 +37,7 @@ fn profile(v:&Value,uid:&str,requested:&str)->R<Profile>{
  let p=&v["permissions"];
  Ok(Profile{username:name,role,read:admin||enabled(p,"view_reports")||enabled(p,"damage_entry")||enabled(p,"sync_google"),entry:admin||enabled(p,"damage_entry")})
 }
-struct Session{token:String,profile:Profile,expires:Instant}
+struct Session{uid:String,token:String,profile:Profile,expires:Instant}
 struct Page{changes:Vec<Value>,cursor:u64,more:bool}
 fn parse_page(v:&Value,after:u64)->R<Page>{
  let rows=v["changes"].as_array().ok_or("Thiếu danh sách thay đổi")?;
@@ -51,8 +52,8 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
  // Never advance to latest_seq on an empty/short page: server may have concurrently appended a record.
  Ok(Page{changes:rows.clone(),cursor,more})
 }
-enum Job{Login(String,String),Pull(bool,u64),Logout}
-enum Event{Login(Profile),Page(bool,Page),Logout,Error(String)}
+enum Job{Login(String,String),Pull(bool,u64),Logout,QueueList,Save(Input),Send(String)}
+enum Event{Login(Profile),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String)}
 fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  let mut session:Option<Session>=None;
  let gas=client(true);let direct=client(false);
@@ -69,8 +70,33 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     if !p.status().is_success(){return Err("Firebase từ chối hồ sơ".into());}
     let p=profile(&p.json::<Value>().map_err(|_|"Hồ sơ Firebase không hợp lệ")?,&uid,&user)?;
     let expires=j["expires_in"].as_u64().or_else(||j["expires_in"].as_str().and_then(|x|x.parse().ok())).unwrap_or(3600).clamp(60,3600);
-    session=Some(Session{token,profile:p.clone(),expires:Instant::now()+Duration::from_secs(expires.saturating_sub(30))});
+    session=Some(Session{uid,token,profile:p.clone(),expires:Instant::now()+Duration::from_secs(expires.saturating_sub(30))});
     Ok(Event::Login(p))
+   }
+   Job::QueueList=>{let s=session.as_ref().ok_or("Chưa đăng nhập")?;Ok(Event::Queue(Queue::open()?.list(&s.uid)?,"Đã tải hàng đợi local".into()))}
+   Job::Save(input)=>{
+    let s=session.as_ref().ok_or("Chưa đăng nhập")?;
+    if !s.profile.entry||Instant::now()>=s.expires{return Err("Không có quyền nhập hoặc phiên hết hạn".into());}
+    let q=Queue::open()?;let p=queue::prepare(input)?;let id=q.save(&s.uid,&p)?;
+    Ok(Event::Queue(q.list(&s.uid)?,format!("Đã lưu local: {id}. Chưa gửi Google.")))
+   }
+   Job::Send(id)=>{
+    let s=session.as_ref().ok_or("Chưa đăng nhập")?;
+    if !s.profile.entry||Instant::now()>=s.expires{return Err("Không có quyền nhập hoặc phiên hết hạn".into());}
+    let q=Queue::open()?;let payload=q.payload(&s.uid,&id)?;let c=gas.as_ref().map_err(Clone::clone)?;
+    let info=post(c,json!({"action":"gateway_info","payload":{}}))?;
+    if !info["capabilities"].as_array().is_some_and(|a|a.iter().any(|x|x=="rust_create_report_v2")){
+      return Err("Gateway hiện tại chưa hỗ trợ ghi Rust v2. Phiếu vẫn ở local.".into());
+    }
+    let result=post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload}));
+    let msg=match result{
+      Ok(r)=>match queue::validate_receipt(&payload,&r){
+        Ok(status)=>{q.mark(&s.uid,&id,status,"",&r)?;format!("Kết quả: {status}")}
+        Err(e)=>{q.mark(&s.uid,&id,"ERROR",&e,&Value::Null)?;e}
+      },
+      Err(e)=>{q.mark(&s.uid,&id,"ERROR",&e,&Value::Null)?;e}
+    };
+    Ok(Event::Queue(q.list(&s.uid)?,msg))
    }
    Job::Pull(products,after)=>{
     let s=session.as_ref().ok_or("Chưa đăng nhập")?;
@@ -89,18 +115,18 @@ pub struct LiveUi{
  worker:Option<(mpsc::Sender<Job>,mpsc::Receiver<Event>)>,busy:bool,
  products:BTreeMap<String,Value>,reports:BTreeMap<String,Value>,
  product_cursor:u64,report_cursor:u64,product_more:bool,report_more:bool,
- requests:u64,filter:String,show_products:bool,
+ requests:u64,filter:String,show_products:bool,entry_view:bool,input:Input,pending:Vec<Pending>,confirm:Option<String>,
 }
 impl LiveUi{
- pub fn new()->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),worker:None,busy:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true}}
- fn clear(&mut self){self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.profile=None;self.filter.clear();}
+ pub fn new()->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),worker:None,busy:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None}}
+ fn clear(&mut self){self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.profile=None;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;}
  fn send(&mut self,job:Job,ctx:&egui::Context){
   if self.busy{return;}
   if self.worker.is_none(){
    let (a,b)=mpsc::channel();let (c,d)=mpsc::channel();let ctx=ctx.clone();
    std::thread::spawn(move||run_worker(b,c,ctx));self.worker=Some((a,d));
   }
-  let count=match &job{Job::Login(..)=>2,Job::Pull(..)=>1,Job::Logout=>0};
+  let count=match &job{Job::Login(..)=>2,Job::Pull(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2};
   if self.worker.as_ref().unwrap().0.send(job).is_ok(){self.busy=true;self.requests+=count;self.status="Đang xử lý...".into();}else{self.worker=None;self.clear();self.status="Luồng kết nối đã dừng".into();}
  }
  fn receive(&mut self,ctx:&egui::Context){
@@ -110,6 +136,7 @@ impl LiveUi{
     Event::Login(p)=>{self.clear();self.status=format!("Đăng nhập thành công: {}",p.username);self.profile=Some(p);}
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
     Event::Error(e)=>self.status=e,
+    Event::Queue(items,msg)=>{self.pending=items;self.status=msg;},
     Event::Page(products,page)=>{
      if products{
       for r in page.changes{let id=string(&r,"sku");if !id.is_empty(){self.products.insert(id,r);}}
@@ -125,9 +152,40 @@ impl LiveUi{
    _=>{if self.busy{ctx.request_repaint_after(Duration::from_millis(200));}}
   }
  }
+ fn entry(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
+  ui.label("Bản thử nghiệm: kiểm tra thông tin kỹ trước khi gửi. Nút gửi chỉ hoạt động với Gateway v2.");
+  ui.add_enabled_ui(!self.busy,|ui|{
+   egui::Grid::new("real_entry").num_columns(2).show(ui,|ui|{
+    ui.label("SKU");ui.text_edit_singleline(&mut self.input.sku);ui.end_row();
+    ui.label("Ngày (YYYY-MM-DD)");ui.text_edit_singleline(&mut self.input.date);ui.end_row();
+    ui.label("Giờ / phút");ui.horizontal(|ui|{ui.add_sized([55.,24.],egui::TextEdit::singleline(&mut self.input.hour));ui.add_sized([55.,24.],egui::TextEdit::singleline(&mut self.input.minute));});ui.end_row();
+    ui.label("Ca");ui.horizontal(|ui|{ui.selectable_value(&mut self.input.shift,"Ca 1".into(),"Ca 1");ui.selectable_value(&mut self.input.shift,"Ca 2".into(),"Ca 2");});ui.end_row();
+    ui.label("Vị trí");ui.text_edit_singleline(&mut self.input.location);ui.end_row();
+    ui.label("Số lượng");ui.text_edit_singleline(&mut self.input.qty);ui.end_row();
+   });
+   if let Some(p)=self.products.get(self.input.sku.trim()){ui.label(format!("{} | {}",string(p,"product_name"),string(p,"base_unit")));}
+   if ui.button("Chọn ảnh JPEG/PNG (tối đa 5)").clicked(){
+    if let Some(paths)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png"]).pick_files(){self.input.paths=paths.into_iter().take(5).collect();}
+   }
+   ui.label(format!("{} ảnh đã chọn",self.input.paths.len()));
+   if ui.button("Lưu phiếu vào hàng đợi").clicked(){self.send(Job::Save(self.input.clone()),ctx);}
+   if ui.button("Tải hàng đợi local").clicked(){self.send(Job::QueueList,ctx);}
+  });
+  ui.separator();ui.heading("Hàng đợi theo tài khoản");
+  let mut choose=None;
+  egui::ScrollArea::vertical().max_height(240.).show(ui,|ui|{
+   for item in &self.pending{ui.horizontal(|ui|{ui.label(format!("{} | {} | {} ảnh | {}",item.sku,item.status,item.images,item.message));
+   if ui.add_enabled(!self.busy&&matches!(item.status.as_str(),"PENDING"|"ERROR"),egui::Button::new("Gửi Google")).clicked(){choose=Some(item.id.clone());}});}
+  });
+  if choose.is_some(){self.confirm=choose;}
+  if let Some(id)=self.confirm.clone(){ui.separator();ui.label(format!("Xác nhận ghi phiếu thật lên Google: {id}"));ui.horizontal(|ui|{
+   if ui.add_enabled(!self.busy,egui::Button::new("Xác nhận gửi")).clicked(){self.confirm=None;self.send(Job::Send(id),ctx);}
+   if ui.button("Hủy").clicked(){self.confirm=None;}
+  });}
+ }
  pub fn show(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
-  self.receive(ctx);ui.heading("Dữ liệu Google — chỉ đọc");
-  ui.label("Đăng nhập bằng tài khoản hiện tại. Không sử dụng active_operator, không ghi phiếu thật, không lưu token hoặc dữ liệu Google xuống ổ đĩa.");
+  self.receive(ctx);ui.heading("Dữ liệu Google");
+  ui.label("Đăng nhập tài khoản hiện tại, không tranh quyền nhập. Phiếu mới được lưu local trước; chỉ gửi khi Gateway hỗ trợ và người dùng xác nhận.");
   ui.separator();
   if self.profile.is_none(){
    ui.add_enabled_ui(!self.busy,|ui|{
@@ -141,6 +199,8 @@ impl LiveUi{
    let p=self.profile.clone().unwrap();
    ui.horizontal(|ui|{ui.strong(format!("{} | {}",p.username,p.role));ui.label(if p.entry{"Có quyền nhập"}else{"Không có quyền nhập"});if ui.add_enabled(!self.busy,egui::Button::new("Đăng xuất")).clicked(){self.clear();self.send(Job::Logout,ctx);}});
    if self.profile.is_some(){
+    ui.horizontal(|ui|{ui.selectable_value(&mut self.entry_view,false,"Danh mục / lịch sử");if p.entry{ui.selectable_value(&mut self.entry_view,true,"Nhập phiếu v2");}});
+    if self.entry_view&&p.entry{self.entry(ui,ctx);}else{
     ui.horizontal(|ui|{ui.selectable_value(&mut self.show_products,true,"Danh mục SKU");ui.selectable_value(&mut self.show_products,false,"Lịch sử");});
     let products=self.show_products;
     if ui.add_enabled(!self.busy&&(products||p.read),egui::Button::new(if if products{self.product_more}else{self.report_more}{"Tải tiếp"}else{"Tải thay đổi"})).clicked(){self.send(Job::Pull(products,if products{self.product_cursor}else{self.report_cursor}),ctx);}
@@ -153,6 +213,7 @@ impl LiveUi{
     egui::ScrollArea::vertical().show_rows(ui,23.0,selected.len(),|ui,range|{
       for i in range{let v=selected[i];ui.horizontal(|ui|{for k in &keys{let val=&v[*k];ui.label(val.as_str().map(str::to_owned).unwrap_or_else(||val.to_string()));}});}
     });
+    }
    }
   }
   ui.separator();ui.label(&self.status);if self.busy{ui.spinner();}

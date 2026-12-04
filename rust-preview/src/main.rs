@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod live;
+mod queue;
 use eframe::egui;
 use pickface_damage_preview::{open, recent, save, Report};
 use rusqlite::Connection;
@@ -8,7 +9,7 @@ use chrono::Local;
 
 fn main() -> eframe::Result<()> {
     let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1100.0,700.0]).with_min_inner_size([760.0,500.0]),..Default::default()};
-    eframe::run_native("PICKFACE DAMAGE 1291 | 2.0.0-alpha.2",options,Box::new(|cc|{
+    eframe::run_native("PICKFACE DAMAGE 1291 | 2.0.0-alpha.3",options,Box::new(|cc|{
         let mut fonts=egui::FontDefinitions::default();
         if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") {
             fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
@@ -61,8 +62,8 @@ impl eframe::App for App{
         match rx.try_recv(){Ok(res)=>{self.probe_status=res.unwrap_or_else(|e|e);self.receiver=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.probe_status="Kiểm tra bị gián đoạn".into();self.receiver=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}
     }
     egui::TopBottomPanel::top("top").show(ctx,|ui|{
-        ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label("2.0.0-alpha.2");ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
-        ui.colored_label(egui::Color32::from_rgb(190,115,20),"BẢN THỬ NGHIỆM — chỉ đọc Google, phiếu TEST chỉ lưu local");
+        ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label("2.0.0-alpha.3");ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
+        ui.colored_label(egui::Color32::from_rgb(190,115,20),"BẢN THỬ NGHIỆM — gửi Google cần xác nhận và Gateway v2");
     });
     egui::SidePanel::left("nav").resizable(false).default_width(190.0).show(ctx,|ui|{
       ui.add_space(12.0);for (i,t) in ["Nhập hư hỏng","Danh sách phiếu TEST","Kết nối","Dữ liệu Google"].iter().enumerate(){ui.selectable_value(&mut self.tab,i as u8,*t);}

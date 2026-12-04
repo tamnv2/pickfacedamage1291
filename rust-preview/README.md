@@ -1,6 +1,2 @@
-# v2.0.0-alpha.2 — Rust technical preview
-Use v1.4.33 for production. No real report writes.
-This native Rust egui preview adds username login via existing Gateway, direct Firebase profile permission check, incremental read of Google SKU and reports, and session-only caches. No polling, no active_operator requests. Local test entry remains isolated.
-No persistent Firebase tokens, no automatic Google writes, no new cloud infrastructure.
-Missing real report sync, images, Excel/Word parity, user admin, audit UI, conflict resolution, and stable updater. Windows CI tests are not live Google tests.
-Run with existing account to verify read access; use fake data only in TEST entry.
+# v2.0.0-alpha.3
+Rust technical preview, not production replacement. Login and incremental reads, new report form, image optimization for JPEG/PNG, durable per-UID SQLite outbox, explicit send confirmation, receipt/hash validation and retry. New Google writes only when Gateway advertises rust_create_report_v2. Gateway source staged separately, not deployed by this branch. No Office relay or exclusive operator. Keep v1.4.33 for real operations pending full parity and field tests. HEIC/WEBP, edit/delete, exports, user management, audit UI, automatic session refresh and updater not complete.
