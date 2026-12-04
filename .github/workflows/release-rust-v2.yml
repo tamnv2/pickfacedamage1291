@@ -1,0 +1,143 @@
+name: Publish Rust v2.0.0 Windows official
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-rust-v2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pickface-damage-1291-rust-v2-release
+  cancel-in-progress: false
+jobs:
+  gateway:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify scope and test Gateway source
+        run: |
+          python3 - <<'PY'
+          import json
+          s=json.load(open('ops/project-scope.json'))
+          assert s['github_write_repository']=='tamnv2/pickfacedamage1291'
+          assert s['drive']['root_id']=='16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC'
+          assert s['google_cloud']['project_id']=='pickface-damage-1291'
+          PY
+          node --test tools/rust-v2-gateway.test.mjs
+      - name: Verify deployed Gateway capabilities without data mutation
+        run: |
+          URL="$(node -p 'JSON.parse(require("fs").readFileSync("runtime-config.json","utf8")).google_gateway_url')"
+          [[ "$URL" =~ ^https://script.google.com/macros/s/[A-Za-z0-9_-]+/exec$ ]]
+          curl --fail --silent --show-error --max-time 45 -L -H 'Content-Type: application/json' --data '{"action":"gateway_info","payload":{}}' "$URL" > /tmp/pfd-info.json
+          node - <<'NODE'
+          const r=require('/tmp/pfd-info.json');
+          const caps=['rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_created_at_v2','rust_image_fallback_v2','rust_edit_retry_v2','rust_consistent_pull_v2'];
+          if(r.ok!==true||!caps.every(x=>r.capabilities?.includes(x)))throw Error('Gateway capability mismatch');
+          console.log('Live Gateway capability PASS (read-only)');
+          NODE
+  build:
+    needs: gateway
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - name: Test and compile exact stable version
+        working-directory: rust-preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if (-not (Select-String -Path Cargo.toml -Pattern '^version = "2\.0\.0"$' -Quiet)) {throw 'Wrong version'}
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) {throw 'Dependency lock failed'}
+          cargo test --locked --all-targets
+          if ($LASTEXITCODE -ne 0) {throw 'Rust tests failed'}
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) {throw 'Rust build failed'}
+      - name: Stage canonical package and run actual EXE self-test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Path release-v2 | Out-Null
+          Copy-Item rust-preview/target/release/pickface-damage-preview.exe release-v2/PickfaceDamage1291.exe
+          Copy-Item rust-preview/README.md release-v2/README.md
+          $exe=(Resolve-Path release-v2/PickfaceDamage1291.exe).Path
+          $dir=Join-Path $env:RUNNER_TEMP ('pfd-selftest-'+[guid]::NewGuid().ToString('N'))
+          $p=Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'Packaged executable self-test failed'}
+          $result=Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
+          if($result.ok -ne $true -or $result.version -ne '2.0.0' -or $result.live_writes -ne $false){throw 'Wrong executable self-test evidence'}
+          $result | ConvertTo-Json -Depth 4
+          (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() + '  PickfaceDamage1291.exe' | Set-Content release-v2/SHA256.txt
+          Compress-Archive -Path release-v2/* -DestinationPath PickfaceDamage1291-win-x64-v2.0.0.zip -CompressionLevel Optimal
+          $zip=Get-Item PickfaceDamage1291-win-x64-v2.0.0.zip
+          if($zip.Length -le 0){throw 'Empty package'}
+          (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + '  ' + $zip.Name | Set-Content SHA256SUMS.txt
+          Copy-Item (Join-Path $dir 'result.json') self-test-result.json
+          Copy-Item rust-preview/Cargo.lock Cargo.lock.v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-rust-v2-official
+          path: |
+            PickfaceDamage1291-win-x64-v2.0.0.zip
+            SHA256SUMS.txt
+            self-test-result.json
+            Cargo.lock.v2
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: [gateway,build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-rust-v2-official
+          path: verified
+      - name: Publish verified official release without forcing legacy updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          TAG=v2.0.0
+          ZIP=PickfaceDamage1291-win-x64-v2.0.0.zip
+          test "$GITHUB_REPOSITORY" = "$REPO"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo 'Existing release; refusing overwrite'
+            exit 1
+          fi
+          (cd verified && sha256sum -c SHA256SUMS.txt)
+          python3 - <<'PY'
+          import json,zipfile
+          r=json.load(open('verified/self-test-result.json')); assert r['ok'] and r['version']=='2.0.0' and not r['live_writes']
+          with zipfile.ZipFile('verified/PickfaceDamage1291-win-x64-v2.0.0.zip') as z:
+              assert z.namelist().count('PickfaceDamage1291.exe')==1
+              assert z.read('PickfaceDamage1291.exe')[:2]==b'MZ'
+          PY
+          gh release create "$TAG" "verified/$ZIP" verified/SHA256SUMS.txt verified/self-test-result.json --repo "$REPO" --target "$GITHUB_SHA" --title "Pickface Damage 1291 v2.0.0 — Rust Windows" --notes-file rust-preview/README.md --draft --latest=false
+          mkdir readback
+          gh release download "$TAG" --repo "$REPO" --pattern "$ZIP" --dir readback
+          cmp "verified/$ZIP" "readback/$ZIP"
+          gh release edit "$TAG" --repo "$REPO" --draft=false --latest=false
+          gh api "repos/$REPO/releases/tags/$TAG" > release-receipt.json
+          python3 - <<'PY'
+          import json,hashlib
+          r=json.load(open('release-receipt.json'))
+          assert r['tag_name']=='v2.0.0' and not r['draft'] and not r['prerelease']
+          name='PickfaceDamage1291-win-x64-v2.0.0.zip'
+          a=next(x for x in r['assets'] if x['name']==name)
+          data=open('verified/'+name,'rb').read()
+          assert len(data)==a['size']
+          if a.get('digest'): assert a['digest']=='sha256:'+hashlib.sha256(data).hexdigest()
+          print('Official stable release verified:',r['html_url'],len(data),hashlib.sha256(data).hexdigest())
+          PY
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
