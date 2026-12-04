@@ -58,3 +58,9 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 
 - OWNER yêu cầu triển khai và phát hành thật, không chỉ báo cáo tiến độ hoặc public alpha/beta. Quyền phát hành được xác nhận qua yêu cầu này; không suy diễn thành FIELD_PASS hoặc OWNER_PASS.
 - Phương án kỹ thuật do trợ lý chọn: phát hành v2.0.0 chính thức cài song song, giữ v1.4.33 là latest cho updater V1 để bảo toàn dữ liệu tồn đọng. Phải qua kiểm thử tự động, kiểm tra Gateway live chỉ đọc, kiểm tra EXE và xác minh asset. Không tự ép cập nhật hay xóa dữ liệu.
+
+## 2026-12-04 — OWNER đính chính giao diện Rust
+
+- Bản v2.0.0 không đạt yêu cầu giao diện. Lấy giao diện thực tế v1.4.33 sau mọi runtime patch làm chuẩn, giữ bố cục, tab, điều khiển, thao tác và toàn bộ nghiệp vụ; không tự ý đổi giao diện sang dashboard/form rút gọn.
+- Chỉ chuyển Rust, tối ưu kết nối Internet thường và usage, giữ đa người nhập đã chốt. Không đổi Cloud, quyền, dữ liệu. Không công nhận v2.0.0 là bản đã nghiệm thu.
+- Ma trận đối chiếu: `docs/plans/PFD-002_LEGACY_UI_PARITY.md`. Chưa phát hành bản sửa giao diện khi chưa xác minh.
