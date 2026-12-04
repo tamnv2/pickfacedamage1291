@@ -78,3 +78,55 @@ test('stable release metadata validates project asset and caches repeated reques
  assert.throws(()=>c.validatedStableReleaseV1432_({...good,prerelease:true}));
  assert.throws(()=>c.validatedStableReleaseV1432_({...good,assets:[{...good.assets[0],browser_download_url:'https://other.invalid/asset.zip'}]}));
 });
+
+test('catalog commit plans only changed rows; retains unrelated SKU and rejects stale decisions',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustCatalogV2.gs','utf8'),c);
+ const rows=[['10000001','A','EA','','','',5],['10000002','B','EA','','','',6]];
+ const expected={change_seq:5,product_name:'A',base_unit:'EA'};
+ const change={sku:'10000001',product_name:'New',base_unit:'EA',expected};
+ const fresh={sku:'10000003',product_name:'C',base_unit:'EA',expected:null};
+ const p=c.rustCatalogPlan_(rows,[change,fresh]);assert.equal(p.plan.length,2);assert.equal(p.plan[0].index,0);assert.equal(p.plan[1].index,-1);
+ assert.equal(c.rustCatalogPlan_(rows,[{...change,expected:{...expected,change_seq:4}}]).conflicts.length,1);
+ assert.equal(c.rustCatalogPlan_(rows,[{...change,product_name:'A',expected:null}]).plan.length,0);
+ assert.throws(()=>c.rustCatalogPlan_(rows,[{...fresh,product_name:'=1+1'}]));
+ assert.throws(()=>c.rustCatalogPlan_(rows,[fresh,fresh]));
+ assert.equal(rows[1][1],'B');
+});
+
+test('edit checks ownership, view permissions and exact version; rejects malformed changes',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustEditV2.gs','utf8'),c);
+ const owner={role:'user',username:'a',permissions:{view_reports:true}};
+ const old={created_by:'A'};
+ assert.doesNotThrow(()=>c.rustEditAuthorize_(owner,old));
+ assert.throws(()=>c.rustEditAuthorize_({...owner,username:'b'},old));
+ assert.throws(()=>c.rustEditAuthorize_({...owner,permissions:{damage_entry:true}},old));
+ assert.doesNotThrow(()=>c.rustEditAuthorize_({role:'admin'},old));
+ assert.equal(c.rustEditVersion_(2,1),false);assert.equal(c.rustEditVersion_(2,2),true);assert.throws(()=>c.rustEditVersion_(2,0));
+ const p={operation_id:'b'.repeat(32),expected_version:2,report:{...report,location:'LTA 01.02'}};
+ assert.equal(c.rustEditValidate_(p).location,'LTA 01.02');
+ assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,location:'A01'}}));
+ assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,quantity:0}}));
+});
+
+test('edit image plan uses only existing server-owned links and rejects duplicates',()=>{
+ const c=vm.createContext({CFG:{IMAGE_FOLDER_ID:'folder'},DriveApp:{getFileById:()=>({})},assertHasParent_:()=>{}});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustEditV2.gs','utf8'),c);
+ const current={images:[{sequence:1,file_id:'existing',url:'https://drive.google.com/file/d/existing',sha256:'hash'}]};
+ const plan=c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:1}]});
+ assert.equal(plan[0].drive_file_id,'existing');
+ assert.throws(()=>c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:1},{retain_sequence:1}]}));
+ assert.throws(()=>c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:2}]}));
+ assert.throws(()=>c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:1,file_id:'other'}]}));
+ assert.equal(c.rustEditImages_(auth,report,current,{image_plan:[]}).length,0);
+});
+
+test('delete v2 requires admin, explicit confirmation and exact revision; no real mutations',()=>{
+ let calls=0;const c=vm.createContext({requireAdmin_:p=>{if(p.role!=='admin')throw Error('forbidden');},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},verifyFixedResources_:()=>{},getDataSheet_:()=>({getRange:()=>({getValues:()=>[Object.assign(Array(30).fill(''),{17:2})]})}),findReportRow_:()=>2,REPORT_HEADERS_V140:Array(30),hardDeleteReportsV1410_:()=>{calls++;return {results:[{report_id:report.report_id,deleted:true}]};}});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustDeleteV2.gs','utf8'),c);
+ const a={profile:{role:'admin'}},p={report_id:report.report_id,expected_version:2,confirmed:true};
+ assert.throws(()=>c.rustDeleteReportV2_(auth,p));assert.throws(()=>c.rustDeleteReportV2_(a,{...p,confirmed:false}));
+ assert.equal(c.rustDeleteReportV2_(a,{...p,expected_version:3}).conflict,true);assert.equal(calls,0);
+ assert.equal(c.rustDeleteReportV2_(a,p).deleted,true);assert.equal(calls,1);
+});

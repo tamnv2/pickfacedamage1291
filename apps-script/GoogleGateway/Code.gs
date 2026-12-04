@@ -72,7 +72,9 @@ function doPostLegacy_(e) {
 
     if (action === 'push_products') {
       requireAdmin_(auth.profile);
-      return json_({ ok: true, ...pushProductsV140_(auth, payload) });
+      const lock=LockService.getScriptLock();
+      if(!lock.tryLock(10000))throw new Error('Danh mục đang cập nhật, thử lại sau.');
+      try{return json_({ok:true,...pushProductsV140_(auth,payload)});}finally{lock.releaseLock();}
     }
 
     if (action === 'pull_products') {

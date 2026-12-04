@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E021",
+  "last_checkpoint": "PFD-001-E023",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -440,6 +440,53 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/02ed1ce7dac9d20ad37a39c8b384ee3b01ecd598",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47357977015"
       ]
+    },
+    {
+      "id": "PFD-001-E022",
+      "date_vn": "2026-12-04",
+      "topic": "Rust official-only parity work: persistent cache, SKU import, metadata edits and migration preflight",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Export CI 47357977015 succeeded for exact 02ed1ce7; real Excel/Word visual and image parity unverified.",
+        "Cache CI 47363361478 succeeded for exact 306fecc2: per-account SQLite page/cursor transaction, tombstone application, stale cursor checks and persistent read cache.",
+        "Staged SKU import analyzes Excel headers and duplicates, source conflicts, current SKU differences; ADMIN selects changes, server uses optimistic per-SKU comparisons under lock, no silent deletion; limit 1000 changes per request; Gateway source tests 47363787943 passed.",
+        "Staged edit API validates ownership and exact revision, metadata only, keeps all images; old product writes serialized under same lock; Gateway tests 47363971335 passed. Client edit UI, admin account/audit reads, forgot password implemented in source. Audit recovery, complete image edits, and live verification remain incomplete.",
+        "Calamine 0.26/ZIP incompatible in CI 47363551962 and 47363787765; pinned Calamine 0.31.0 and changed UI permission refresh. Latest complete run statuses: {\"47357977015\":{\"sha\":\"02ed1ce7dac9d20ad37a39c8b384ee3b01ecd598\",\"status\":\"completed\",\"conclusion\":\"success\"},\"47363361478\":{\"sha\":\"306fecc2b9fddf63465adfbf8c40a45069fe4c2b\",\"status\":\"completed\",\"conclusion\":\"success\"},\"47363787943\":{\"sha\":\"a54e74377840b06b9352d139b50eacccbf4deaea\",\"status\":\"completed\",\"conclusion\":\"success\"},\"47363971335\":{\"sha\":\"0545e6a86d78367630c2b043fd91a0e3f1f84e22\",\"status\":\"completed\",\"conclusion\":\"success\"},\"47364363735\":{\"sha\":\"73b0c5a5bc075c5ec61ff4e69e3e2fb3ed8db539\",\"status\":\"in_progress\",\"conclusion\":null},\"47364753983\":{\"sha\":\"e242c6b49840768b47bdfcb64431bed60b26235d\",\"status\":\"in_progress\",\"conclusion\":null}}",
+        "Removed fake-entry UI and added read-only preflight for legacy SQLite pending reports, tombstones, audits and dirty SKU catalog. Does not migrate or modify old data. Latest candidate source e242c6b4.",
+        "No new Google deployment, no real test writes, no public prerelease; latest stable v1.4.33."
+      ],
+      "next_action": "Resolve any latest CI failure; complete edit image/offline/conflict and durable audit, existing admin/account management, authorized delete controls, bulk catalog import, local pending preservation, automatic updater and field tests; only then publish stable.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47357977015",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47363361478",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47363787943",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47363971335",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47364363735",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47364753983",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/e242c6b49840768b47bdfcb64431bed60b26235d"
+      ]
+    },
+    {
+      "id": "PFD-001-E023",
+      "date_vn": "2026-12-04",
+      "topic": "Complete staged image editing and confirmed admin deletion; guarded deployment of v2 catalog/edit/delete contracts",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Rust Windows CI for migration preflight e242c6b4 and compatibility fix 73b0c5a5 passed.",
+        "Image edit retains only server-owned links, supports remove from report/add JPEG/PNG, no physical deletion by edit. Server revision check and admin/owner authorization.",
+        "Delete control requires admin, password reauthentication in client, explicit confirmation, exact current revision; source only, no real deletion executed.",
+        "Exact Gateway source CI 47365778048 success; verified Drive root and direct spreadsheet/image folder membership; main deployment guard uses exact previously deployed v21 source baseline and requires new capabilities.",
+        "No new service, no permission changes, no production data test writes; actual new client CI and deployment result pending. Full legacy parity still incomplete."
+      ],
+      "next_action": "Verify deployment, latest Rust CI; complete updater, secure offline/account management, durable edit audit and field verification before stable.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47365778048",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/04c6c543dd28a64ba5c155c980f4cabde909178e"
+      ]
     }
   ],
   "resume": {
@@ -456,17 +503,17 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Rust production parity implementation; no new public prerelease requested"
+      "Official Rust release work; guarded additive Gateway deployment pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Full feature parity and live authenticated multi-device/Windows field verification incomplete"
+      "Complete parity and real-device field verification not established"
     ],
     "next_actions": [
-      "Complete remaining parity and verify CI/export formats and live operation, then publish official release"
+      "Verify deployment, latest Rust CI; complete updater, secure offline/account management, durable edit audit and field verification before stable."
     ],
-    "release_boundary": "Official release only when full feature parity and verification met; keep v1.4.33 stable until then. No new cloud or permission changes."
+    "release_boundary": "No public intermediate release. v1.4.33 remains latest stable; Gateway v21 remains deployed; no production data mutations, permission changes or new cloud services."
   }
 }
