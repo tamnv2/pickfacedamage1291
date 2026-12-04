@@ -121,3 +121,12 @@ test('edit image plan uses only existing server-owned links and rejects duplicat
  assert.throws(()=>c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:1,file_id:'other'}]}));
  assert.equal(c.rustEditImages_(auth,report,current,{image_plan:[]}).length,0);
 });
+
+test('delete v2 requires admin, explicit confirmation and exact revision; no real mutations',()=>{
+ let calls=0;const c=vm.createContext({requireAdmin_:p=>{if(p.role!=='admin')throw Error('forbidden');},LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},verifyFixedResources_:()=>{},getDataSheet_:()=>({getRange:()=>({getValues:()=>[Object.assign(Array(30).fill(''),{17:2})]})}),findReportRow_:()=>2,REPORT_HEADERS_V140:Array(30),hardDeleteReportsV1410_:()=>{calls++;return {results:[{report_id:report.report_id,deleted:true}]};}});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustDeleteV2.gs','utf8'),c);
+ const a={profile:{role:'admin'}},p={report_id:report.report_id,expected_version:2,confirmed:true};
+ assert.throws(()=>c.rustDeleteReportV2_(auth,p));assert.throws(()=>c.rustDeleteReportV2_(a,{...p,confirmed:false}));
+ assert.equal(c.rustDeleteReportV2_(a,{...p,expected_version:3}).conflict,true);assert.equal(calls,0);
+ assert.equal(c.rustDeleteReportV2_(a,p).deleted,true);assert.equal(calls,1);
+});
