@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E023",
+  "last_checkpoint": "PFD-001-E024",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -487,6 +487,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47365778048",
         "https://github.com/tamnv2/pickfacedamage1291/commit/04c6c543dd28a64ba5c155c980f4cabde909178e"
       ]
+    },
+    {
+      "id": "PFD-001-E024",
+      "date_vn": "2026-12-04",
+      "topic": "Deploy verified v22; guarded upgrade for creation timestamps, image fallback and edit retry; expanded Rust parity",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Gateway deploy 47365992300 completed success, Apps Script v22; metadata and live catalog/edit/delete capabilities verified. No real report writes/deletions performed.",
+        "Rust updater exact CI 47366547907 PASS; DPAPI offline session 47366877560 PASS; account and durable audit 47367294042 PASS; durable edit queue 47367854755 PASS; image viewer/background sync 47368172904 PASS.",
+        "New gateway source CI 47369329799 PASS exact b4b5684; created_at, raw WEBP/HEIC signature handling and revision edit retry; client requires new capabilities before create/edit.",
+        "Staged original image preservation, bulk SKU import, read-only v1 pending-create migration, audit deletion UI, local SKU proposals and admin approvals, conflict rebase; latest exact Windows CI pending. No production data test writes or permission changes.",
+        "New deployment checks exact v22 remote source and the new capability flags. Stable remains v1.4.33; full live authenticated workflow and exact parity still not verified."
+      ],
+      "next_action": "Verify latest client CI and new deployment; resolve any remaining feature/field gaps; publish only verified official release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47365992300",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369329799",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369659853"
+      ]
     }
   ],
   "resume": {
@@ -503,16 +524,16 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Official Rust release work; guarded additive Gateway deployment pending"
+      "Rust official parity and guarded Gateway upgrade"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Complete parity and real-device field verification not established"
+      "Latest exact CI, full compatibility and real authenticated Windows/multi-device verification incomplete"
     ],
     "next_actions": [
-      "Verify deployment, latest Rust CI; complete updater, secure offline/account management, durable edit audit and field verification before stable."
+      "Verify latest client CI and new deployment; resolve any remaining feature/field gaps; publish only verified official release."
     ],
     "release_boundary": "No public intermediate release. v1.4.33 remains latest stable; Gateway v21 remains deployed; no production data mutations, permission changes or new cloud services."
   }

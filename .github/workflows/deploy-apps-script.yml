@@ -147,7 +147,7 @@ jobs:
           REMOTE="$REMOTE" python3 - <<'PY'
           import os, pathlib, subprocess, json
           root=pathlib.Path(os.environ['REMOTE'])/'source'
-          approved=['fa72c63647acce7aea7d8f6aaf8fb35c27ed7d9e']
+          approved=['dcf19dfb7775f78fd973fb9b9380253a866eb711']
           files={p.name:p for p in root.iterdir() if p.is_file()}
           def matches(old):
               expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
@@ -217,7 +217,7 @@ jobs:
           if (data.ok !== true) process.exit(2);
           if (data.version !== '1.4.12') process.exit(3);
           const caps = Array.isArray(data.capabilities) ? data.capabilities : [];
-          for (const cap of ['rtdb_proxy','hard_delete_reports','firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2']) {
+          for (const cap of ['rtdb_proxy','hard_delete_reports','firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2']) {
             if (!caps.includes(cap)) process.exit(4);
           }
           NODE

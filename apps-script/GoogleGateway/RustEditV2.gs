@@ -35,7 +35,15 @@ function rustEditReportV2_(auth,payload){
   if(current.deleted)return {conflict:true,reason:'DELETED',report_id:input.report_id};
   rustEditAuthorize_(auth.profile,old);
   const expected=payload.expected_version;
-  if(!rustEditVersion_(old.version,expected))return {conflict:true,reason:'VERSION',remote_version:old.version,report_id:input.report_id};
+  if(!rustEditVersion_(old.version,expected)){
+   if(rustEditMatchesRetry_(auth,input,current,payload)){
+    const receipt={report_id:old.report_id,version:old.version,change_seq:current.change_seq,fingerprint:current.fingerprint,images:current.images};
+    try{appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:old.updated_at,details:{report_id:old.report_id,version:old.version,recovered:true}});}
+    catch(_){return {...receipt,audit_pending:true};}
+    return receipt;
+   }
+   return {conflict:true,reason:'VERSION',remote_version:old.version,report_id:input.report_id};
+  }
   const r=Object.assign({},input,rustV2Catalog_(input.sku),{created_at:old.created_at,created_by:old.created_by,version:expected+1,updated_at:new Date().toISOString(),updated_by:String(auth.profile.username||'')});
   if(!r.updated_by||/^[=+@-]/.test(r.updated_by))throw new Error('Tài khoản không hợp lệ.');
   const plan=rustEditImages_(auth,input,current,payload);
@@ -71,6 +79,7 @@ function rustEditImages_(auth,input,current,payload){
    const im=old.get(item.retain_sequence);if(!im||!im.file_id||!im.url)throw new Error('Ảnh cũ không còn tồn tại.');
    const file=DriveApp.getFileById(im.file_id);assertHasParent_(file,CFG.IMAGE_FOLDER_ID,'Ảnh phiếu');
    const sha=String(im.sha256||sha256BytesV140_(file.getBlob().getBytes()));
+   if(item.retain_sha256&&String(item.retain_sha256).toLowerCase()!==sha.toLowerCase())throw new Error('Ảnh gốc đã thay đổi; tải lại phiếu.');
    next={sequence:n+1,drive_file_id:im.file_id,drive_link:im.url,sha256:sha};
   }else{
    // Reuse validated new-image byte, size, signature and hash checks; server owns IDs.
@@ -88,11 +97,22 @@ function rustEditMaterialize_(r,plan){
  const folder=DriveApp.getFolderById(CFG.IMAGE_FOLDER_ID);
  return plan.map(i=>{
   if(i.drive_file_id)return i;
-  const name='PFDv2_'+r.report_id+'_'+i.sequence+'_'+i.sha256+(i.mime_type==='image/png'?'.png':'.jpg');
+  const name='PFDv2_'+r.report_id+'_'+i.sequence+'_'+i.sha256+rustImageExtension_(i.mime_type);
   const files=folder.getFilesByName(name);let file;
   if(files.hasNext()){file=files.next();if(files.hasNext()||sha256BytesV140_(file.getBlob().getBytes())!==i.sha256)throw new Error('Xung đột ảnh trên Drive.');}
   else{file=folder.createFile(Utilities.newBlob(i.bytes,i.mime_type,name));}
   assertHasParent_(file,CFG.IMAGE_FOLDER_ID,'Ảnh phiếu');
   return {sequence:i.sequence,drive_file_id:file.getId(),drive_link:file.getUrl(),sha256:i.sha256};
+ });
+}
+
+function rustEditMatchesRetry_(auth,input,current,payload){
+ const old=current.report;
+ if(old.version!==payload.expected_version+1||String(old.updated_by||'')!==String(auth.profile.username||''))return false;
+ for(const key of ['sku','occurred_date','hour','minute','quantity','shift','location'])if(String(old[key])!==String(input[key]))return false;
+ if(!Array.isArray(payload.image_plan)||payload.image_plan.length!==current.images.length)return false;
+ return payload.image_plan.every((p,i)=>{
+  const sha=String(p.retain_sequence!==undefined?p.retain_sha256||'':p.sha256||'').toLowerCase();
+  return /^[a-f0-9]{64}$/.test(sha)&&Number(current.images[i].sequence)===i+1&&String(current.images[i].sha256||'').toLowerCase()===sha;
  });
 }

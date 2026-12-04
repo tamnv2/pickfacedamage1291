@@ -16,14 +16,14 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V21_PREVIOUS_NEW_CATALOG_EDIT_DELETE_GUARDED_DEPLOY_PENDING",
-    "ci": "MIGRATION_CI_PASS_GATEWAY_47365778048_PASS_CLIENT_PENDING",
+    "deploy": "GAS_V22_VERIFIED_NEW_CAPABILITIES_DEPLOY_PENDING",
+    "ci": "UPDATER_OFFLINE_ADMIN_EDIT_QUEUE_BACKGROUND_SYNC_PASS_LATEST_PENDING",
     "runtime": "LIVE_CAPABILITY_AND_STABLE_METADATA_PASS_NO_AUTHENTICATED_WRITE_TEST",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "RUST_PARITY_IMAGE_EDIT_DELETE_SOURCE"
+    "rewrite": "RUST_EXTENDED_PARITY_SOURCE"
   },
   "change_control": {
     "serial_order": [
@@ -32,12 +32,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "No public intermediate release. v1.4.33 remains latest stable; Gateway v21 remains deployed; no production data mutations, permission changes or new cloud services.",
-    "last_checkpoint": "PFD-001-E023"
+    "last_checkpoint": "PFD-001-E024"
   },
   "blockers": [
-    "Complete parity and real-device field verification not established"
+    "Latest exact CI, full compatibility and real authenticated Windows/multi-device verification incomplete"
   ],
   "next_actions": [
-    "Verify deployment, latest Rust CI; complete updater, secure offline/account management, durable edit audit and field verification before stable."
+    "Verify latest client CI and new deployment; resolve any remaining feature/field gaps; publish only verified official release."
   ]
 }
