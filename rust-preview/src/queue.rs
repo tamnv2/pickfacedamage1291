@@ -19,10 +19,10 @@ impl Queue{
   Self::at(base.join("outbox-v2.db"))
  }
  fn at(path:PathBuf)->R<Self>{let db=Connection::open(path).map_err(err)?;db.busy_timeout(Duration::from_secs(5)).map_err(err)?;
- db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', receipt TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS pending_uid ON pending(uid,status);CREATE TABLE IF NOT EXISTS audit_pending(uid TEXT NOT NULL,event_id TEXT PRIMARY KEY,payload TEXT NOT NULL,sent INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS audit_pending_uid ON audit_pending(uid,sent);").map_err(err)?;Ok(Self{db})}
+ db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', receipt TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS pending_uid ON pending(uid,status);CREATE TABLE IF NOT EXISTS audit_pending(uid TEXT NOT NULL,event_id TEXT PRIMARY KEY,payload TEXT NOT NULL,sent INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS audit_pending_uid ON audit_pending(uid,sent);CREATE TABLE IF NOT EXISTS edit_pending(uid TEXT NOT NULL,op TEXT PRIMARY KEY,payload TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL DEFAULT '',created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS edit_pending_uid ON edit_pending(uid,status);").map_err(err)?;Ok(Self{db})}
  pub fn save(&self,uid:&str,payload:&Value)->R<String>{let id=payload["report"]["report_id"].as_str().ok_or("Thiếu ID")?;
  self.db.execute("INSERT INTO pending(id,uid,payload,status) VALUES (?1,?2,?3,'PENDING')",params![id,uid,payload.to_string()]).map_err(err)?;Ok(id.into())}
- pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0) FROM pending WHERE uid=?1 ORDER BY created DESC LIMIT 500").map_err(err)?;
+ pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0) FROM pending WHERE uid=?1 ORDER BY CASE WHEN status IN ('PENDING','ERROR') THEN 0 ELSE 1 END, created DESC LIMIT 500").map_err(err)?;
  let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize})}).map_err(err)?;
  rows.collect::<Result<Vec<_>,_>>().map_err(err)}
  pub fn audit_add(&self,uid:&str,action:&str,details:Value)->R<()>{
@@ -31,7 +31,18 @@ impl Queue{
  }
  pub fn audit_pending(&self,uid:&str)->R<Vec<Value>>{let mut s=self.db.prepare("SELECT payload FROM audit_pending WHERE uid=?1 AND sent=0 ORDER BY created,event_id LIMIT 20").map_err(err)?;let rows=s.query_map([uid],|r|r.get::<_,String>(0)).map_err(err)?;let mut out=vec![];for r in rows{out.push(serde_json::from_str(&r.map_err(err)?).map_err(err)?);}Ok(out)}
  pub fn audit_ack(&self,uid:&str,id:&str)->R<()>{self.db.execute("UPDATE audit_pending SET sent=1 WHERE uid=?1 AND event_id=?2",params![uid,id]).map_err(err)?;Ok(())}
- pub fn unsent_count(&self)->R<u64>{self.db.query_row("SELECT COUNT(*) FROM pending WHERE status IN ('PENDING','ERROR')",[],|r|r.get(0)).map_err(err)}
+ pub fn unsent_count(&self)->R<u64>{self.db.query_row("SELECT (SELECT COUNT(*) FROM pending WHERE status IN ('PENDING','ERROR'))+(SELECT COUNT(*) FROM edit_pending WHERE status IN ('PENDING','ERROR','CONFLICT'))+(SELECT COUNT(*) FROM audit_pending WHERE sent=0)",[],|r|r.get(0)).map_err(err)}
+ pub fn save_edit(&self,uid:&str,p:&Value)->R<String>{
+  let op=p["operation_id"].as_str().ok_or("Thiếu ID thao tác")?;
+  let raw=p.to_string();
+  let n=self.db.execute("INSERT INTO edit_pending(uid,op,payload,status) VALUES(?1,?2,?3,'PENDING') ON CONFLICT(op) DO NOTHING",params![uid,op,raw]).map_err(err)?;
+  if n==0{let existing:String=self.db.query_row("SELECT payload FROM edit_pending WHERE uid=?1 AND op=?2",params![uid,op],|r|r.get(0)).map_err(err)?;if existing!=raw{return Err("Thao tác đã lưu với nội dung khác; dùng hàng đợi sửa phiếu.".into())}}
+  Ok(op.into())
+ }
+ pub fn edit_payload(&self,uid:&str,op:&str)->R<Value>{let s:String=self.db.query_row("SELECT payload FROM edit_pending WHERE uid=?1 AND op=?2 AND status IN ('PENDING','ERROR','CONFLICT')",params![uid,op],|r|r.get(0)).map_err(err)?;serde_json::from_str(&s).map_err(err)}
+ pub fn edit_mark(&self,uid:&str,op:&str,status:&str,msg:&str)->R<()>{let n=self.db.execute("UPDATE edit_pending SET status=?1,message=?2 WHERE uid=?3 AND op=?4 AND status IN ('PENDING','ERROR','CONFLICT')",params![status,msg,uid,op]).map_err(err)?;if n!=1{return Err("Thao tác không còn chờ".into())}Ok(())}
+ pub fn edits(&self,uid:&str)->R<Vec<(String,Value,String,String)>>{let mut s=self.db.prepare("SELECT op,payload,status,message FROM edit_pending WHERE uid=?1 AND status IN ('PENDING','ERROR','CONFLICT') ORDER BY created LIMIT 500").map_err(err)?;let rows=s.query_map([uid],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?))).map_err(err)?;let mut out=vec![];for x in rows{let (id,raw,status,msg)=x.map_err(err)?;let mut p:Value=serde_json::from_str(&raw).map_err(err)?;if let Some(a)=p["image_plan"].as_array_mut(){for im in a{if let Some(obj)=im.as_object_mut(){obj.remove("data_base64");}}}out.push((id,p,status,msg));}Ok(out)}
+
  pub fn pending_ids(&self,uid:&str)->R<Vec<String>>{
  let mut stmt=self.db.prepare("SELECT id FROM pending WHERE uid=?1 AND status IN ('PENDING','ERROR') ORDER BY created,id LIMIT 10").map_err(err)?;
  let rows=stmt.query_map([uid],|r|r.get::<_,String>(0)).map_err(err)?;rows.collect::<Result<Vec<_>,_>>().map_err(err)
@@ -78,7 +89,7 @@ pub fn prepare(i:Input)->R<Value>{
    let sha=format!("{:x}",Sha256::digest(&bytes));if !hashes.insert(sha.clone()){return Err("Có ảnh trùng trong phiếu.".into());}
    images.push(json!({"sequence":idx+1,"mime_type":mime,"sha256":sha,"data_base64":STANDARD.encode(&bytes)}));
  }
- Ok(json!({"report":{"report_id":uuid::Uuid::new_v4().simple().to_string(),"sku":sku,"occurred_date":i.date,"hour":h,"minute":m,"shift":i.shift,"location":loc,"quantity":q,"version":1},"images":images}))
+ Ok(json!({"report":{"report_id":uuid::Uuid::new_v4().simple().to_string(),"sku":sku,"occurred_date":i.date,"hour":h,"minute":m,"shift":i.shift,"location":loc,"quantity":q,"version":1,"created_at":chrono::Utc::now().to_rfc3339()},"images":images}))
 }
 pub fn validate_receipt(payload:&Value,result:&Value)->R<&'static str>{
  if result["report_id"]!=payload["report"]["report_id"]{return Err("ID phản hồi không khớp".into());}

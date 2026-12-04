@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const ctx=vm.createContext({Utilities:{base64Decode:s=>Array.from(Buffer.from(s,'base64'))},sha256BytesV140_:()=> 'hash'});
 vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustCreateV2.gs','utf8'),ctx);
 const auth={profile:{role:'user',username:'test-user',permissions:{damage_entry:true}}};
-const report={report_id:'a'.repeat(32),sku:'10000001',occurred_date:'2026-12-04',hour:8,minute:10,shift:'Ca 1',location:'A01',quantity:1,version:1,created_by:'spoof'};
+const report={report_id:'a'.repeat(32),sku:'10000001',occurred_date:'2026-12-04',hour:8,minute:10,shift:'Ca 1',location:'LTA 01.01',quantity:1,version:1,created_by:'spoof'};
 const validate=(a=auth,r=report,images=[])=>ctx.rustV2Validate_(a,{report:r,images});
 test('derive creator from authenticated profile',()=>assert.equal(validate().report.created_by,'test-user'));
 test('no operator lease required',()=>assert.equal(validate({profile:{...auth.profile,username:'other'}}).report.created_by,'other'));
@@ -59,7 +59,7 @@ test('same report ID cannot be overwritten by another user or changed payload',(
 });
 test('ten independent authorized accounts create separate rows',()=>{
  const {state,create}=fakeBackend();
- for(let i=0;i<10;i++)create({profile:{...auth.profile,username:'user'+i}},{...report,report_id:i.toString(16).padStart(32,'0'),location:'A'+i});
+ for(let i=0;i<10;i++)create({profile:{...auth.profile,username:'user'+i}},{...report,report_id:i.toString(16).padStart(32,'0'),location:'LTA 01.'+String(i).padStart(2,'0')});
  assert.equal(state.rows.size,10);assert.equal(state.audits.size,10);assert.equal(state.release,10);
 });
 test('duplicate detected before creating any image',()=>{
@@ -106,7 +106,7 @@ test('edit checks ownership, view permissions and exact version; rejects malform
  assert.equal(c.rustEditVersion_(2,1),false);assert.equal(c.rustEditVersion_(2,2),true);assert.throws(()=>c.rustEditVersion_(2,0));
  const p={operation_id:'b'.repeat(32),expected_version:2,report:{...report,location:'LTA 01.02'}};
  assert.equal(c.rustEditValidate_(p).location,'LTA 01.02');
- assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,location:'A01'}}));
+ assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,location:'LTA 01.01'}}));
  assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,quantity:0}}));
 });
 
@@ -129,4 +129,17 @@ test('delete v2 requires admin, explicit confirmation and exact revision; no rea
  assert.throws(()=>c.rustDeleteReportV2_(auth,p));assert.throws(()=>c.rustDeleteReportV2_(a,{...p,confirmed:false}));
  assert.equal(c.rustDeleteReportV2_(a,{...p,expected_version:3}).conflict,true);assert.equal(calls,0);
  assert.equal(c.rustDeleteReportV2_(a,p).deleted,true);assert.equal(calls,1);
+});
+
+test('new create preserves local entry date for delayed sync',()=>{
+ const p={...report,location:'LTA 01.02',created_at:'2026-01-01T01:00:00+07:00'};
+ assert.equal(validate(auth,p).report.created_at,'2025-12-31T18:00:00.000Z');
+ assert.throws(()=>validate(auth,{...p,created_at:'invalid'}));
+});
+test('edit retry confirms exact outcome without overwriting later revision',()=>{
+ const c=vm.createContext({});vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustEditV2.gs','utf8'),c);
+ const hash='a'.repeat(64),input={...report,location:'LTA 01.02'},old={...input,version:2,updated_by:'test-user'},current={report:old,images:[{sequence:1,sha256:hash}]},p={expected_version:1,image_plan:[{retain_sequence:1,retain_sha256:hash}]};
+ assert.equal(c.rustEditMatchesRetry_(auth,input,current,p),true);
+ assert.equal(c.rustEditMatchesRetry_(auth,input,{...current,report:{...old,version:3}},p),false);
+ assert.equal(c.rustEditMatchesRetry_(auth,input,current,{...p,image_plan:[{retain_sequence:1,retain_sha256:'b'.repeat(64)}]}),false);
 });

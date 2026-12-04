@@ -6,7 +6,7 @@ function rustV2Validate_(auth, payload) {
     throw new Error('Tài khoản không có quyền nhập hư hỏng.');
   const src = payload.report || {};
   const id = String(src.report_id || '');
-  if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('ID phiếu không hợp lệ.');
+  if (!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(id)) throw new Error('ID phiếu không hợp lệ.');
   const sku = String(src.sku || '');
   if (!/^\d{8}$/.test(sku)) throw new Error('SKU phải có 8 chữ số.');
   const date = String(src.occurred_date || '');
@@ -21,10 +21,12 @@ function rustV2Validate_(auth, payload) {
   const shift = String(src.shift || '');
   if (shift !== 'Ca 1' && shift !== 'Ca 2') throw new Error('Ca không hợp lệ.');
   const location = String(src.location || '').trim();
-  if (!location || location.length > 200 || /^[=+@-]/.test(location)) throw new Error('Vị trí không hợp lệ.');
+  if (!/^(?:LTA \d{2}\.\d{2}|Shelving \d{2}\.\d{2}\.\d{2})$/.test(location)) throw new Error('Vị trí không hợp lệ.');
   if (src.deleted === true || Number(src.version || 1) !== 1) throw new Error('Chỉ tạo phiếu mới.');
   const username = String(auth.profile.username || '');
   if (!username || /^[=+@-]/.test(username)) throw new Error('Tên tài khoản không hợp lệ.');
+  const created = src.created_at === undefined ? new Date() : new Date(String(src.created_at));
+  if (isNaN(created.getTime()) || created.getTime()>Date.now()+5*60000 || created.getUTCFullYear()<2000) throw new Error('Thời gian nhập không hợp lệ.');
   const images = payload.images || [];
   if (!Array.isArray(images) || images.length > 5) throw new Error('Tối đa 5 ảnh.');
   let total = 0;
@@ -46,7 +48,7 @@ function rustV2Validate_(auth, payload) {
     return {sequence:i+1,mime,bytes,sha};
   });
   return {report:{report_id:id,sku,occurred_date:date,hour,minute,shift,location,quantity,
-      version:1,created_by:username,created_at:new Date().toISOString()},images:prepared};
+      version:1,created_by:username,created_at:created.toISOString()},images:prepared};
 }
 function rustV2Catalog_(sku) {
   const catalog = SpreadsheetApp.openById(CFG.SPREADSHEET_ID).getSheetByName('SKU_Catalog');
