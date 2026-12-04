@@ -22,6 +22,14 @@ impl Queue{
  db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', receipt TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS pending_uid ON pending(uid,status);CREATE TABLE IF NOT EXISTS audit_pending(uid TEXT NOT NULL,event_id TEXT PRIMARY KEY,payload TEXT NOT NULL,sent INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS audit_pending_uid ON audit_pending(uid,sent);CREATE TABLE IF NOT EXISTS edit_pending(uid TEXT NOT NULL,op TEXT PRIMARY KEY,payload TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL DEFAULT '',created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS edit_pending_uid ON edit_pending(uid,status);").map_err(err)?;Ok(Self{db})}
  pub fn save(&self,uid:&str,payload:&Value)->R<String>{let id=payload["report"]["report_id"].as_str().ok_or("Thiếu ID")?;
  self.db.execute("INSERT INTO pending(id,uid,payload,status) VALUES (?1,?2,?3,'PENDING')",params![id,uid,payload.to_string()]).map_err(err)?;Ok(id.into())}
+ pub fn save_migrated(&self,uid:&str,p:&Value)->R<bool>{
+  let id=p["report"]["report_id"].as_str().ok_or("Thiếu ID")?;
+  let n=self.db.execute("INSERT INTO pending(id,uid,payload,status) VALUES (?1,?2,?3,'PENDING') ON CONFLICT(id) DO NOTHING",params![id,uid,p.to_string()]).map_err(err)?;
+  if n==1{return Ok(true)}
+  let existing:String=self.db.query_row("SELECT payload FROM pending WHERE id=?1 AND uid=?2",params![id,uid],|r|r.get(0)).map_err(err)?;
+  let old:Value=serde_json::from_str(&existing).map_err(err)?;
+  if old["report"]!=p["report"]||old["images"]!=p["images"]{return Err("Phiếu cũ xung đột với phiếu đã nhập; không ghi đè".into())}Ok(false)
+ }
  pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0) FROM pending WHERE uid=?1 ORDER BY CASE WHEN status IN ('PENDING','ERROR') THEN 0 ELSE 1 END, created DESC LIMIT 500").map_err(err)?;
  let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize})}).map_err(err)?;
  rows.collect::<Result<Vec<_>,_>>().map_err(err)}

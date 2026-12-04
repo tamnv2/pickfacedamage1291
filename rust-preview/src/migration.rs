@@ -38,3 +38,35 @@ fn inspect_at(path:&Path)->R<LegacyState>{
  #[test]fn old_database_read_only(){let dir=tempfile::tempdir().unwrap();let p=dir.path().join("pickface.db");let c=Connection::open(&p).unwrap();c.execute_batch("CREATE TABLE damage_reports(sync_status TEXT);INSERT INTO damage_reports VALUES ('SYNCED'),('CONFLICT');CREATE TABLE deleted_reports(remote_tombstoned INTEGER);INSERT INTO deleted_reports VALUES(0);CREATE TABLE audit_outbox(event_id TEXT);INSERT INTO audit_outbox VALUES('x');CREATE TABLE sync_state(key TEXT,value TEXT);INSERT INTO sync_state VALUES('products_dirty','1');").unwrap();drop(c);let before=std::fs::read(&p).unwrap();let v=inspect_at(&p).unwrap();assert_eq!((v.pending,v.deleted_pending,v.audit,v.catalog_dirty),(1,1,1,true));assert!(!v.safe());assert_eq!(before,std::fs::read(&p).unwrap());}
  #[test]fn missing_custom_root_fails_closed(){let d=tempfile::tempdir().unwrap();std::fs::write(d.path().join("PickfaceDamage1291.storage.json"),r#"{"Root":"Z:\\not-existing-test-path"}"#).unwrap();assert!(root(d.path()).is_err());}
 }
+
+pub fn copy_pending_creates(uid:&str,user:&str,q:&crate::queue::Queue)->R<(usize,usize,usize)>{
+ use crate::queue::{Input,prepare,preserve_originals};
+ let base=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Thiếu LocalAppData")?;
+ let root=root(&base)?;let db=root.join("data").join("pickface.db");if !db.exists(){return Ok((0,0,0))}
+ let c=Connection::open_with_flags(&db,OpenFlags::SQLITE_OPEN_READ_ONLY|OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(err)?;
+ c.busy_timeout(Duration::from_secs(3)).map_err(err)?;c.execute_batch("PRAGMA query_only=ON;BEGIN;").map_err(err)?;
+ let mut st=c.prepare("SELECT report_id,occurred_date,occurred_hour,occurred_minute,shift,sku,location,quantity,created_at,version,sync_status FROM damage_reports WHERE LOWER(created_by)=LOWER(?1) AND UPPER(sync_status)!='SYNCED' ORDER BY created_at").map_err(err)?;
+ let rows=st.query_map([user],|r|Ok((r.get::<_,String>(0)?,Input{date:r.get(1)?,hour:r.get::<_,i64>(2)?.to_string(),minute:r.get::<_,i64>(3)?.to_string(),shift:r.get(4)?,sku:r.get(5)?,location:r.get(6)?,qty:r.get(7)?,paths:vec![]},r.get::<_,String>(8)?,r.get::<_,i64>(9)?,r.get::<_,String>(10)?))).map_err(err)?;
+ let mut added=0;let mut existing=0;let mut blocked=0;
+ for row in rows{let (id,mut input,created,version,status)=row.map_err(err)?;
+  if version!=1||!matches!(status.to_ascii_uppercase().as_str(),"PENDING"|"ERROR"|"OFFLINE_PENDING"|"SYNCING"){blocked+=1;continue;}
+  if !valid_report_id(&id){blocked+=1;continue;}
+  let result=(||->R<bool>{
+   let mut im=c.prepare("SELECT sequence,local_path FROM damage_images WHERE report_id=?1 ORDER BY sequence").map_err(err)?;
+   let paths=im.query_map([&id],|r|Ok((r.get::<_,u32>(0)?,r.get::<_,String>(1)?))).map_err(err)?;
+   for (i,row) in paths.enumerate(){let (seq,path)=row.map_err(err)?;if seq!=i as u32+1||i>=5{return Err("Thứ tự ảnh cũ sai".into())}
+    let p=PathBuf::from(path);let p=p.canonicalize().map_err(err)?;let allowed=root.join("images").canonicalize().map_err(err)?;
+    if !p.starts_with(&allowed)||!p.is_file(){return Err("Ảnh cũ nằm ngoài thư mục ảnh ứng dụng hoặc bị thiếu".into())}input.paths.push(p);
+   }
+   if let Ok(n)=input.qty.parse::<f64>(){if n.fract()==0.&&n>=1.&&n<=2147483647.{input.qty=(n as u32).to_string();}}
+   let paths=input.paths.clone();let mut payload=prepare(input)?;
+   let dt=chrono::DateTime::parse_from_rfc3339(&created).map_err(|_|"Ngày nhập cũ không hợp lệ")?;
+   payload["report"]["report_id"]=serde_json::json!(id);payload["report"]["created_at"]=serde_json::json!(dt.with_timezone(&chrono::Utc).to_rfc3339());
+   preserve_originals(uid,&id,&paths,payload["images"].as_array().ok_or("Thiếu ảnh")?)?;
+   q.save_migrated(uid,&payload)
+  })();
+  match result{Ok(true)=>added+=1,Ok(false)=>existing+=1,Err(_)=>blocked+=1}
+ }
+ Ok((added,existing,blocked))
+}
+fn valid_report_id(id:&str)->bool{let n:String=id.chars().filter(|c|*c!='-').collect();n.len()==32&&n.bytes().all(|b|b.is_ascii_hexdigit())&&(id.len()==32||id.len()==36&&[8,13,18,23].iter().all(|i|id.as_bytes()[*i]==b'-'))}
