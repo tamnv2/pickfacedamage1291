@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::path::PathBuf;
 type R<T>=Result<T,String>;
-fn path()->R<PathBuf>{let root=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Thiếu LocalAppData")?.join("PickfaceDamage1291-RustPreview");std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;Ok(root.join("session-v2.dpapi"))}
+fn path()->R<PathBuf>{let root=crate::storage::root()?;std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;Ok(root.join("session-v2.dpapi"))}
 #[cfg(windows)]
 fn crypt(input:&[u8],protect:bool)->R<Vec<u8>>{
  use std::{ffi::c_void,ptr::null_mut};
@@ -23,14 +23,14 @@ fn crypt(input:&[u8],protect:bool)->R<Vec<u8>>{
 #[cfg(not(windows))]
 fn crypt(_: &[u8],_:bool)->R<Vec<u8>>{Err("Chỉ lưu phiên bảo mật trên Windows".into())}
 #[cfg(windows)]
-fn replace(src:&std::path::Path,dst:&std::path::Path)->R<()>{
+pub(crate) fn replace(src:&std::path::Path,dst:&std::path::Path)->R<()>{
  use std::os::windows::ffi::OsStrExt;
  #[link(name="kernel32")]extern "system"{fn MoveFileExW(a:*const u16,b:*const u16,flags:u32)->i32;}
  let a:Vec<u16>=src.as_os_str().encode_wide().chain(Some(0)).collect();let b:Vec<u16>=dst.as_os_str().encode_wide().chain(Some(0)).collect();
  if unsafe{MoveFileExW(a.as_ptr(),b.as_ptr(),1|8)}==0{return Err("Không cập nhật được phiên DPAPI".into())}Ok(())
 }
 #[cfg(not(windows))]
-fn replace(_: &std::path::Path,_:&std::path::Path)->R<()>{Err("Chỉ hỗ trợ Windows".into())}
+pub(crate) fn replace(_: &std::path::Path,_:&std::path::Path)->R<()>{Err("Chỉ hỗ trợ Windows".into())}
 pub fn save(v:&Value)->R<()>{use std::io::Write;
  let mut plain=serde_json::to_vec(v).map_err(|_|"Không tạo được phiên")?;
  let result=crypt(&plain,true);plain.fill(0);let enc=result?;

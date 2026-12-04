@@ -14,7 +14,7 @@ pub struct Pending{pub id:String,pub sku:String,pub status:String,pub message:St
 pub struct Queue{db:Connection}
 impl Queue{
  pub fn open()->R<Self>{
-  let base=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Không tìm thấy LocalAppData")?.join("PickfaceDamage1291-RustPreview");
+  let base=crate::storage::root()?;
   std::fs::create_dir_all(&base).map_err(err)?;
   Self::at(base.join("outbox-v2.db"))
  }
@@ -87,7 +87,7 @@ impl Queue{
 }
 pub fn preserve_originals(uid:&str,id:&str,paths:&[PathBuf],images:&[Value])->R<()>{
  if paths.len()!=images.len()||!uid.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'||x==b'_')||!id.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'){return Err("Đường dẫn lưu ảnh không hợp lệ".into())}
- let root=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Thiếu LocalAppData")?.join("PickfaceDamage1291-RustPreview").join("originals").join(uid).join(id);
+ let root=crate::storage::root()?.join("originals").join(uid).join(id);
  if !paths.is_empty(){std::fs::create_dir_all(&root).map_err(err)?;}
  for (i,(p,im)) in paths.iter().zip(images).enumerate(){
   let raw=std::fs::read(p).map_err(err)?;if raw.len()>32*1024*1024{return Err("Ảnh gốc vượt giới hạn".into())}

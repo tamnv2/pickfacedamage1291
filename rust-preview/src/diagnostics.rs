@@ -2,7 +2,7 @@ use std::{path::{Path,PathBuf},io::Write,sync::{Mutex,OnceLock}};
 use serde_json::{Value,json};
 type R<T>=Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
-pub fn root()->R<PathBuf>{Ok(std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Thiếu LocalAppData")?.join("PickfaceDamage1291-RustPreview"))}
+pub fn root()->R<PathBuf>{crate::storage::root()}
 fn valid_uid(uid:&str)->bool{!uid.is_empty()&&uid.len()<150&&uid.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_')}
 pub fn log_dir(uid:&str)->R<PathBuf>{if !valid_uid(uid){return Err("UID sai".into())}let p=root()?.join("logs").join(uid);std::fs::create_dir_all(&p).map_err(err)?;Ok(p)}
 fn log_name()->String{format!("rust_{}_{}.log",env!("CARGO_PKG_VERSION"),chrono::Local::now().format("%Y%m%d_%H"))}
