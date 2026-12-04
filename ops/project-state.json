@@ -12,18 +12,18 @@
   },
   "working": {
     "branch": "work/pfd-002-rust-rewrite",
-    "pr": null,
+    "pr": 23,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "NOT_PERFORMED",
-    "ci": "RUST_PREVIEW_PENDING",
+    "ci": "ALPHA1_CI_PASS_ALPHA2_PENDING",
     "runtime": "NOT_VERIFIED",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "ALPHA_SOURCE_IN_PROGRESS"
+    "rewrite": "ALPHA2_SOURCE_IN_PROGRESS"
   },
   "change_control": {
     "serial_order": [
@@ -32,14 +32,13 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "No Cloud Run/Cloudflare migration, provider change or stable release in this checkpoint; prior Cloud Run trial approvals suspended.",
-    "last_checkpoint": "PFD-001-E016"
+    "last_checkpoint": "PFD-001-E017"
   },
   "blockers": [
-    "Windows CI and field testing pending",
-    "Missing auth, production sync, exports, photos and full feature parity"
+    "Missing live write sync, image/export/admin/audit and conflict parity; field tests pending"
   ],
   "next_actions": [
-    "Verify alpha CI/artifact",
-    "Implement and test missing feature parity, server concurrency and auth; benchmark before beta"
+    "Verify alpha.2 CI and prerelease",
+    "Complete parity and concurrent production-safe sync"
   ]
 }

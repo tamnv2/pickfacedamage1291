@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   preview:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/work/pfd-002-rust-rewrite'
     runs-on: windows-latest
     defaults:
       run:
@@ -21,11 +22,28 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force ../preview-artifact | Out-Null
-          Copy-Item target/release/pickface-damage-preview.exe ../preview-artifact/PickfaceDamage1291-2.0.0-alpha.1.exe
+          Copy-Item target/release/pickface-damage-preview.exe ../preview-artifact/PickfaceDamage1291-2.0.0-alpha.2.exe
           Copy-Item README.md ../preview-artifact/README.md
-          Get-FileHash ../preview-artifact/PickfaceDamage1291-2.0.0-alpha.1.exe -Algorithm SHA256 | Format-List | Out-File ../preview-artifact/SHA256.txt
+          Get-FileHash ../preview-artifact/PickfaceDamage1291-2.0.0-alpha.2.exe -Algorithm SHA256 | Format-List | Out-File ../preview-artifact/SHA256.txt
+          Compress-Archive -Path ../preview-artifact/* -DestinationPath ../PickfaceDamage1291-win-x64-v2.0.0-alpha.2.zip -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: PickfaceDamage1291-2.0.0-alpha.1-Windows-preview
-          path: preview-artifact/
-          retention-days: 14
+          name: PickfaceDamage1291-2.0.0-alpha.2-Windows-preview
+          path: PickfaceDamage1291-win-x64-v2.0.0-alpha.2.zip
+          retention-days: 30
+  prerelease:
+    needs: preview
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/work/pfd-002-rust-rewrite'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PickfaceDamage1291-2.0.0-alpha.2-Windows-preview
+      - name: Publish isolated prerelease, never latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: tamnv2/pickfacedamage1291
+        run: |
+          gh release create v2.0.0-alpha.2 PickfaceDamage1291-win-x64-v2.0.0-alpha.2.zip --target "${GITHUB_SHA}" --prerelease --latest=false --title 'v2.0.0-alpha.2 — Rust technical preview' --notes 'Technical preview only: authenticated Google read access, local test entry, no real report writes, no full feature parity. Keep v1.4.33 for production.'
