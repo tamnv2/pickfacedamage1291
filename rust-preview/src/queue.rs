@@ -19,7 +19,7 @@ impl Queue{
   Self::at(base.join("outbox-v2.db"))
  }
  fn at(path:PathBuf)->R<Self>{let db=Connection::open(path).map_err(err)?;db.busy_timeout(Duration::from_secs(5)).map_err(err)?;
- db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', receipt TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS pending_uid ON pending(uid,status);CREATE TABLE IF NOT EXISTS audit_pending(uid TEXT NOT NULL,event_id TEXT PRIMARY KEY,payload TEXT NOT NULL,sent INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS audit_pending_uid ON audit_pending(uid,sent);CREATE TABLE IF NOT EXISTS edit_pending(uid TEXT NOT NULL,op TEXT PRIMARY KEY,payload TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL DEFAULT '',created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS edit_pending_uid ON edit_pending(uid,status);CREATE TABLE IF NOT EXISTS sku_local(uid TEXT NOT NULL,sku TEXT NOT NULL,body TEXT NOT NULL,source TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(uid,sku));").map_err(err)?;Ok(Self{db})}
+ db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', receipt TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS pending_uid ON pending(uid,status);CREATE TABLE IF NOT EXISTS audit_pending(uid TEXT NOT NULL,event_id TEXT PRIMARY KEY,payload TEXT NOT NULL,sent INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS audit_pending_uid ON audit_pending(uid,sent);CREATE TABLE IF NOT EXISTS edit_pending(uid TEXT NOT NULL,op TEXT PRIMARY KEY,payload TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL DEFAULT '',created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS edit_pending_uid ON edit_pending(uid,status);CREATE TABLE IF NOT EXISTS sku_local(uid TEXT NOT NULL,sku TEXT NOT NULL,body TEXT NOT NULL,source TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(uid,sku));CREATE TABLE IF NOT EXISTS sku_local_receipts(uid TEXT NOT NULL,sku TEXT NOT NULL,hash TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(uid,sku,hash,body));").map_err(err)?;Ok(Self{db})}
  pub fn save(&self,uid:&str,payload:&Value)->R<String>{let id=payload["report"]["report_id"].as_str().ok_or("Thiếu ID")?;
  self.db.execute("INSERT INTO pending(id,uid,payload,status) VALUES (?1,?2,?3,'PENDING')",params![id,uid,payload.to_string()]).map_err(err)?;Ok(id.into())}
  pub fn save_local_skus(&mut self,uid:&str,changes:&[Value],source:&str,hash:&str)->R<()>{
@@ -27,9 +27,23 @@ impl Queue{
   for v in changes{let sku=v["sku"].as_str().ok_or("Thiếu SKU")?;t.execute("INSERT INTO sku_local(uid,sku,body,source,hash) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(uid,sku) DO UPDATE SET body=excluded.body,source=excluded.source,hash=excluded.hash",params![uid,sku,v.to_string(),source,hash]).map_err(err)?;}
   t.commit().map_err(err)
  }
- pub fn local_skus(&self,uid:&str,admin:bool)->R<Vec<Value>>{let mut s=self.db.prepare("SELECT uid,body,source,hash FROM sku_local WHERE uid=?1 OR ?2 ORDER BY sku,uid").map_err(err)?;
+ pub fn local_skus(&self,uid:&str,admin:bool)->R<Vec<Value>>{let mut s=self.db.prepare("SELECT s.uid,s.body,s.source,s.hash FROM sku_local s WHERE (s.uid=?1 OR ?2) AND NOT EXISTS(SELECT 1 FROM sku_local_receipts a WHERE a.uid=s.uid AND a.sku=s.sku AND a.hash=s.hash AND a.body=s.body) ORDER BY s.sku,s.uid").map_err(err)?;
   let rows=s.query_map(params![uid,admin],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?))).map_err(err)?;
   let mut result=vec![];for r in rows{let (owner,body,source,hash)=r.map_err(err)?;let mut v:Value=serde_json::from_str(&body).map_err(err)?;v["_owner"]=owner.into();v["_source"]=source.into();v["_hash"]=hash.into();result.push(v);}Ok(result)
+ }
+ pub fn approve_local_sku(&self,v:&Value)->R<()>{
+  let owner=v["_owner"].as_str().ok_or("Thiếu chủ đề xuất")?;let sku=v["sku"].as_str().ok_or("Thiếu SKU")?;let hash=v["_hash"].as_str().ok_or("Thiếu hash")?;
+  let body:String=self.db.query_row("SELECT body FROM sku_local WHERE uid=?1 AND sku=?2 AND hash=?3",params![owner,sku,hash],|r|r.get(0)).map_err(err)?;
+  let mut actual=v.clone();let obj=actual.as_object_mut().ok_or("SKU không hợp lệ")?;for k in ["_owner","_source","_hash"]{obj.remove(k);}
+  if serde_json::from_str::<Value>(&body).map_err(err)?!=actual{return Err("Đề xuất đã thay đổi local".into())}
+  self.db.execute("INSERT OR IGNORE INTO sku_local_receipts(uid,sku,hash,body) VALUES(?1,?2,?3,?4)",params![owner,sku,hash,body]).map_err(err)?;Ok(())
+ }
+ pub fn rebase_edit(&mut self,uid:&str,old:&str,new:&Value)->R<String>{
+  let id=new["operation_id"].as_str().ok_or("Thiếu ID mới")?;
+  let t=self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(err)?;
+  let n=t.execute("UPDATE edit_pending SET status='ARCHIVED',message='Đã tạo thao tác mới sau so sánh' WHERE uid=?1 AND op=?2 AND status='CONFLICT'",params![uid,old]).map_err(err)?;if n!=1{return Err("Xung đột không còn chờ".into())}
+  t.execute("INSERT INTO edit_pending(uid,op,payload,status) VALUES(?1,?2,?3,'PENDING')",params![uid,id,new.to_string()]).map_err(err)?;
+  t.commit().map_err(err)?;Ok(id.into())
  }
  pub fn save_migrated(&self,uid:&str,p:&Value)->R<bool>{
   let id=p["report"]["report_id"].as_str().ok_or("Thiếu ID")?;
