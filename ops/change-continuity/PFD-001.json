@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E024",
+  "last_checkpoint": "PFD-001-E025",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -508,6 +508,29 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369329799",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369659853"
       ]
+    },
+    {
+      "id": "PFD-001-E025",
+      "date_vn": "2026-12-04",
+      "topic": "Verified existing Gateway v23 and extended Rust feature implementation; stable release gate remains unmet",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Gateway version 23 deployed in existing Apps Script web app; run 47369835228 PASS including scope, live capabilities and GitHub-only updater metadata; no real data mutations tested.",
+        "Rust conflict rebase and admin approval of local SKU proposals CI 47369659853 PASS; bulk SKU/legacy create-only migration CI 47369047429 PASS; gateway contract 47369329799 PASS; client 47369329955 PASS.",
+        "Latest Rust Windows tests PASS; full release build in_progress/pending (run 47370470475, SHA 8d356ab12fd9cfa7a149af1c804d97a2f0e1e22a). Latest source includes cached photos/offline history and image export fallback.",
+        "Local pending v1 creates can be copied preserving report IDs; existing dirty SKU, pending edits/deletions/audit must be resolved in v1.4.33. No destructive migration. DPAPI offline session maximum eight hours is an implementation choice; no online writes until revalidated.",
+        "No independent authenticated live multi-account Windows write test or exact end-to-end parity/field acceptance available. Do not publish unfinished source as Stable. Latest GitHub stable v1.4.33; no new public prerelease."
+      ],
+      "next_action": "Finish exact Windows CI if pending; validate authenticated two-account concurrent create/edit/image sync, offline reconnect, legacy migration and exports on authorized Windows devices; resolve remaining parity differences, then package canonical EXE and publish v2.0.0 Stable.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369835228",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369659853",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369047429",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369329955",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47370470475"
+      ]
     }
   ],
   "resume": {
@@ -524,17 +547,17 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Rust official parity and guarded Gateway upgrade"
+      "Rust source feature implementation, stable packaging and field verification"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Latest exact CI, full compatibility and real authenticated Windows/multi-device verification incomplete"
+      "Authenticated Windows multi-user field test, exact legacy parity, remaining migration gaps and final exact Windows CI"
     ],
     "next_actions": [
-      "Verify latest client CI and new deployment; resolve any remaining feature/field gaps; publish only verified official release."
+      "Finish exact Windows CI if pending; validate authenticated two-account concurrent create/edit/image sync, offline reconnect, legacy migration and exports on authorized Windows devices; resolve remaining parity differences, then package canonical EXE and publish v2.0.0 Stable."
     ],
-    "release_boundary": "No public intermediate release. v1.4.33 remains latest stable; Gateway v21 remains deployed; no production data mutations, permission changes or new cloud services."
+    "release_boundary": "No new public intermediate release. v1.4.33 remains latest stable; existing Gateway v23 verified. No production test mutations, permission changes or new cloud services."
   }
 }
