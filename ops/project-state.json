@@ -16,14 +16,14 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V24_VERIFIED_47372645920",
-    "ci": "RUST_2_0_0_SOURCE_BUILD_PASS_FINAL_RELEASE_GATE_PENDING",
-    "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_STABLE_METADATA_PASS_NO_AUTHENTICATED_WRITE_TEST",
+    "deploy": "GAS_V24_VERIFIED_RUST_V2_0_0_OFFICIAL_PUBLISHED",
+    "ci": "RELEASE_WORKFLOW_47373377757_PASS",
+    "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_PACKAGED_EXE_SELF_TEST_PASS",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "OFFICIAL_V2_0_0_SIDE_BY_SIDE_RELEASE_PIPELINE_PENDING"
+    "rewrite": "V2_0_0_OFFICIAL_OPT_IN_RELEASED"
   },
   "change_control": {
     "serial_order": [
@@ -31,13 +31,13 @@
       "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "Owner explicitly requests official release. Publish v2.0.0 as non-prerelease opt-in only after exact automated checks; v1.4.33 remains latest for legacy updater. Do not claim field/owner acceptance.",
-    "last_checkpoint": "PFD-001-E027"
+    "release_boundary": "Official v2.0.0 published, opt-in only; v1.4.33 remains latest for legacy updater. No forced upgrade or destructive migration.",
+    "last_checkpoint": "PFD-001-E028"
   },
   "blockers": [
-    "No authenticated Windows multi-user field verification; legacy pending edit/delete/SKU/audit migration remains v1-managed; no benchmark or full visual export acceptance"
+    "Real authenticated Windows concurrent multi-user test, visual export/field performance acceptance, automatic migration of legacy pending edits/deletions/SKU/audit not verified"
   ],
   "next_actions": [
-    "Verify public release receipt, asset size/hash and preserved v1.4.33 latest; record exact release evidence and outstanding field validation."
+    "Use official v2 side-by-side; verify real authorized field workflow and performance before any automatic fleet migration. Preserve v1 and all existing local data."
   ]
 }

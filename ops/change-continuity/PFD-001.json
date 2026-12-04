@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E027",
+  "last_checkpoint": "PFD-001-E028",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -572,6 +572,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372210731",
         "https://github.com/tamnv2/pickfacedamage1291/commit/f1b0b86c3584b8baf62de66d0c9f8d61bcb0f22f"
       ]
+    },
+    {
+      "id": "PFD-001-E028",
+      "date_vn": "2026-12-04",
+      "topic": "Official Rust v2.0.0 Windows release published and verified",
+      "kind": "STATUS",
+      "status": "DEPLOYED",
+      "owner_approval": true,
+      "facts": [
+        "Public non-draft, non-prerelease v2.0.0 published 2026-12-04T16:17:55Z. Exact main release commit 5039551bf19759a8f74fcfb0be34f394a0404285.",
+        "GitHub Actions 47373377757 success: 21 Gateway tests, live read-only capability check, exact Rust tests and Windows release compile, packaged EXE synthetic self-test, asset upload byte readback and digest verification.",
+        "ZIP PickfaceDamage1291-win-x64-v2.0.0.zip 6727409 bytes; sha256:0610fd74e6bb24ef028487fe17b6bddb7928e3a5e1ecd30ceb5c661476eabb9e.",
+        "Existing Apps Script v24 verified. Old v1.4.33 remains latest deliberately to avoid forcing upgrade before old local pending edits/deletions/SKU/audit are synchronized. Install v2 manually in separate directory. No new cloud, permissions, or production test writes/deletions.",
+        "Real authenticated multi-device Windows usage, visual export parity and field performance remain unverified; no FIELD_PASS or OWNER_PASS claim."
+      ],
+      "next_action": "Use official v2 side-by-side; verify real authorized field workflow and performance before any automatic fleet migration. Preserve v1 and all existing local data.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.0",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47373377757",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372645920"
+      ]
     }
   ],
   "resume": {
@@ -588,17 +609,17 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Official v2.0.0 gated build and publication; manual side-by-side release"
+      "Official v2 released; field acceptance pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "No authenticated Windows multi-user field verification; legacy pending edit/delete/SKU/audit migration remains v1-managed; no benchmark or full visual export acceptance"
+      "Real authenticated Windows concurrent multi-user test, visual export/field performance acceptance, automatic migration of legacy pending edits/deletions/SKU/audit not verified"
     ],
     "next_actions": [
-      "Verify public release receipt, asset size/hash and preserved v1.4.33 latest; record exact release evidence and outstanding field validation."
+      "Use official v2 side-by-side; verify real authorized field workflow and performance before any automatic fleet migration. Preserve v1 and all existing local data."
     ],
-    "release_boundary": "Owner explicitly requests official release. Publish v2.0.0 as non-prerelease opt-in only after exact automated checks; v1.4.33 remains latest for legacy updater. Do not claim field/owner acceptance."
+    "release_boundary": "Official v2.0.0 published, opt-in only; v1.4.33 remains latest for legacy updater. No forced upgrade or destructive migration."
   }
 }
