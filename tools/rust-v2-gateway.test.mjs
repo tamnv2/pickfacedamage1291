@@ -78,3 +78,18 @@ test('stable release metadata validates project asset and caches repeated reques
  assert.throws(()=>c.validatedStableReleaseV1432_({...good,prerelease:true}));
  assert.throws(()=>c.validatedStableReleaseV1432_({...good,assets:[{...good.assets[0],browser_download_url:'https://other.invalid/asset.zip'}]}));
 });
+
+test('catalog commit plans only changed rows; retains unrelated SKU and rejects stale decisions',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustCatalogV2.gs','utf8'),c);
+ const rows=[['10000001','A','EA','','','',5],['10000002','B','EA','','','',6]];
+ const expected={change_seq:5,product_name:'A',base_unit:'EA'};
+ const change={sku:'10000001',product_name:'New',base_unit:'EA',expected};
+ const fresh={sku:'10000003',product_name:'C',base_unit:'EA',expected:null};
+ const p=c.rustCatalogPlan_(rows,[change,fresh]);assert.equal(p.plan.length,2);assert.equal(p.plan[0].index,0);assert.equal(p.plan[1].index,-1);
+ assert.equal(c.rustCatalogPlan_(rows,[{...change,expected:{...expected,change_seq:4}}]).conflicts.length,1);
+ assert.equal(c.rustCatalogPlan_(rows,[{...change,product_name:'A',expected:null}]).plan.length,0);
+ assert.throws(()=>c.rustCatalogPlan_(rows,[{...fresh,product_name:'=1+1'}]));
+ assert.throws(()=>c.rustCatalogPlan_(rows,[fresh,fresh]));
+ assert.equal(rows[1][1],'B');
+});
