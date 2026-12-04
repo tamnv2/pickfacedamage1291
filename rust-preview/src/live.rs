@@ -89,7 +89,7 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
  Ok(Page{changes:rows.clone(),cursor,more})
 }
 enum Job{Login(String,String),Pull(bool,u64),Logout,QueueList,Save(Input),Send(String),SyncPending,Export(bool,std::path::PathBuf,Vec<Value>,String,String,String)}
-enum Event{Login(Profile),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String)}
+enum Event{Login(Profile,crate::cache::Snapshot),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String)}
 fn sync_one(c:&Client,s:&mut Session,q:&Queue,id:&str)->R<String>{
  let payload=q.payload(&s.uid,id)?;if !supports_create(c,s)?{return Err("Gateway chưa hỗ trợ ghi Rust v2; phiếu vẫn ở local.".into());}
  match post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload})){
@@ -111,7 +111,8 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let p=direct_profile(direct.as_ref().map_err(Clone::clone)?,&uid,&token,&user)?;
     let expires=j["expires_in"].as_u64().or_else(||j["expires_in"].as_str().and_then(|x|x.parse().ok())).unwrap_or(3600).clamp(60,3600);
     session=Some(Session{uid,token,refresh,profile:p.clone(),expires:Instant::now()+Duration::from_secs(expires.saturating_sub(30)),last_verified:Instant::now(),capability:None});
-    Ok(Event::Login(p))
+    let snapshot=crate::cache::Cache::open()?.snapshot(&session.as_ref().unwrap().uid,p.read)?;
+    Ok(Event::Login(p,snapshot))
    }
    Job::QueueList=>{let s=session.as_ref().ok_or("Chưa đăng nhập")?;Ok(Event::Queue(Queue::open()?.list(&s.uid)?,"Đã tải hàng đợi local".into()))}
    Job::Save(input)=>{
@@ -152,7 +153,9 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     if !products&&!s.profile.read{return Err("Không có quyền xem phiếu".into());}
     let data=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":if products{"pull_products"}else{"pull_changes"},"id_token":s.token,"payload":{"after_seq":after,"limit":1000}}))?;
-    Ok(Event::Page(products,parse_page(&data,after)?))
+    let page=parse_page(&data,after)?;
+    crate::cache::Cache::open()?.apply(&s.uid,products,after,page.cursor,page.more,&page.changes)?;
+    Ok(Event::Page(products,page))
    }
   })();
   if tx.send(result.unwrap_or_else(Event::Error)).is_err(){break;}
@@ -182,9 +185,9 @@ impl LiveUi{
   let event=self.worker.as_ref().map(|(_,rx)|rx.try_recv());
   match event{
    Some(Ok(event))=>{self.busy=false;match event{
-    Event::Login(p)=>{self.clear();self.status=format!("Đăng nhập thành công: {}",p.username);self.profile=Some(p);self.send(Job::QueueList,ctx);}
+    Event::Login(p,cached)=>{self.clear();self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=false;self.status=format!("Đăng nhập thành công: {} | đã nạp cache local",p.username);self.profile=Some(p);self.send(Job::QueueList,ctx);}
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
-    Event::Error(e)=>self.status=e,
+    Event::Error(e)=>{self.report_loaded=false;self.status=e;},
     Event::Exported(e)=>self.status=e,
     Event::Queue(items,msg)=>{self.pending=items;if msg.starts_with("Đã lưu local:"){self.next_sync=Instant::now();let shift=self.input.shift.clone();self.input=Input::default();self.input.shift=shift;}self.status=msg;},
     Event::Page(products,page)=>{
@@ -257,7 +260,7 @@ impl LiveUi{
     if self.entry_view&&p.entry{self.entry(ui,ctx);}else{
     ui.horizontal(|ui|{ui.selectable_value(&mut self.show_products,true,"Danh mục SKU");ui.selectable_value(&mut self.show_products,false,"Lịch sử");});
     let products=self.show_products;
-    if ui.add_enabled(!self.busy&&(products||p.read),egui::Button::new(if if products{self.product_more}else{self.report_more}{"Tải tiếp"}else{"Tải thay đổi"})).clicked(){self.send(Job::Pull(products,if products{self.product_cursor}else{self.report_cursor}),ctx);}
+    if ui.add_enabled(!self.busy&&(products||p.read),egui::Button::new(if if products{self.product_more}else{self.report_more}{"Tải tiếp"}else{"Tải thay đổi"})).clicked(){if !products{self.report_loaded=false;}self.send(Job::Pull(products,if products{self.product_cursor}else{self.report_cursor}),ctx);}
     ui.label(format!("SKU: {} | Phiếu: {} | Lượt yêu cầu thủ công (ước tính): {}",self.products.len(),self.reports.len(),self.requests));
     if !products&&p.read{
      ui.horizontal(|ui|{ui.label("Ngày nhập từ");ui.add_sized([100.,24.],egui::TextEdit::singleline(&mut self.export_from));ui.label("đến");ui.add_sized([100.,24.],egui::TextEdit::singleline(&mut self.export_to));
@@ -275,7 +278,7 @@ impl LiveUi{
     ui.text_edit_singleline(&mut self.filter);let filter=self.filter.to_lowercase();
     let rows=if products{&self.products}else{&self.reports};
     let keys=if products{vec!["sku","product_name","base_unit"]}else{vec!["occurred_date","shift","sku","product_name","location","quantity","created_by"]};
-    let selected:Vec<&Value>=rows.values().filter(|v|filter.is_empty()||v.to_string().to_lowercase().contains(&filter)).collect();
+    let selected:Vec<&Value>=rows.values().filter(|v|filter.is_empty()||keys.iter().any(|k|string(v,k).to_lowercase().contains(&filter))).collect();
     ui.label(format!("{} kết quả",selected.len()));
     egui::ScrollArea::vertical().show_rows(ui,23.0,selected.len(),|ui,range|{
       for i in range{let v=selected[i];ui.horizontal(|ui|{for k in &keys{let val=&v[*k];ui.label(val.as_str().map(str::to_owned).unwrap_or_else(||val.to_string()));}});}
