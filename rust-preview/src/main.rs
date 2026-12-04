@@ -22,7 +22,7 @@ fn main() -> eframe::Result<()> {
    fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"segoe".into());
   }
-  cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(egui::Visuals::light());
+  cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(egui::Visuals::light());let mut style=(*cc.egui_ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);cc.egui_ctx.set_style(style);
   let (tx,rx)=mpsc::channel();let ctx=cc.egui_ctx.clone();
   std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});
   Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:0,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None}))
@@ -47,6 +47,8 @@ impl eframe::App for App{
   if let Some(rx)=&self.probe_rx{match rx.try_recv(){Ok(r)=>{self.probe_status=r.unwrap_or_else(|e|e);self.probe_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.probe_status="Kiểm tra bị gián đoạn".into();self.probe_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.update_rx{match rx.try_recv(){Ok(Ok(r))=>{self.update_status=if let Some(x)=&r{format!("Có bản {}",x.tag)}else{"Không có bản Stable mới hơn".into()};self.release=r;self.update_rx=None;},Ok(Err(e))=>{self.update_status=e;self.update_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Kiểm tra cập nhật bị gián đoạn".into();self.update_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.install_rx{match rx.try_recv(){Ok(Ok(()))=>{self.install_rx=None;ctx.send_viewport_cmd(egui::ViewportCommand::Close);},Ok(Err(e))=>{self.update_status=e;self.install_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Tải cập nhật bị gián đoạn".into();self.install_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
+  self.live.tick(ctx);
+  if self.install_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang tải và xác minh gói cập nhật...");});return;}
   egui::TopBottomPanel::top("header").show(ctx,|ui|{
    ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label("2.0.0-alpha.4 — CI nội bộ");ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Giao diện tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
    ui.horizontal(|ui|{ui.selectable_value(&mut self.tab,0,"Nghiệp vụ");ui.selectable_value(&mut self.tab,1,"Kết nối và lưu trữ");});

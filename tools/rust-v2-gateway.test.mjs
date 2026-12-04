@@ -106,7 +106,7 @@ test('edit checks ownership, view permissions and exact version; rejects malform
  assert.equal(c.rustEditVersion_(2,1),false);assert.equal(c.rustEditVersion_(2,2),true);assert.throws(()=>c.rustEditVersion_(2,0));
  const p={operation_id:'b'.repeat(32),expected_version:2,report:{...report,location:'LTA 01.02'}};
  assert.equal(c.rustEditValidate_(p).location,'LTA 01.02');
- assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,location:'LTA 01.01'}}));
+ assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,location:'A01'}}));
  assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,quantity:0}}));
 });
 
