@@ -96,7 +96,7 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
  Ok(Page{changes:rows.clone(),cursor,more})
 }
 enum Job{Login(String,String),Pull(bool,u64),Logout,QueueList,Save(Input),Send(String),SyncPending,Export(bool,std::path::PathBuf,Vec<Value>,String,String,String),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>)}
-enum Event{Login(Profile,crate::cache::Snapshot),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent}
+enum Event{Permissions(Profile),Login(Profile,crate::cache::Snapshot),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent}
 fn sync_one(c:&Client,s:&mut Session,q:&Queue,id:&str)->R<String>{
  let payload=q.payload(&s.uid,id)?;if !supports_create(c,s)?{return Err("Gateway chưa hỗ trợ ghi Rust v2; phiếu vẫn ở local.".into());}
  match post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload})){
@@ -214,6 +214,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     Ok(Event::Page(products,page))
    }
   })();
+  if let Some(s)=session.as_ref(){if tx.send(Event::Permissions(s.profile.clone())).is_err(){break;}}
   if tx.send(result.unwrap_or_else(Event::Error)).is_err(){break;}
   ctx.request_repaint();
  }
@@ -240,7 +241,8 @@ impl LiveUi{
  fn receive(&mut self,ctx:&egui::Context){
   let event=self.worker.as_ref().map(|(_,rx)|rx.try_recv());
   match event{
-   Some(Ok(event))=>{self.busy=false;match event{
+   Some(Ok(event))=>{if !matches!(&event,Event::Permissions(_)){self.busy=false;}match event{
+    Event::Permissions(p)=>{if self.profile.is_some(){if !p.read{self.reports.clear();self.report_loaded=false;self.edit=None;self.edit_confirm=false;}if !p.role.eq_ignore_ascii_case("admin"){self.admin_rows.clear();self.admin_view=false;}if !p.entry{self.pending.clear();self.auto_sync=false;self.confirm=None;}self.profile=Some(p);}ctx.request_repaint();},
     Event::Login(p,cached)=>{self.clear();self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=false;self.status=format!("Đăng nhập thành công: {} | đã nạp cache local",p.username);self.profile=Some(p);self.send(Job::QueueList,ctx);}
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
     Event::Error(e)=>{self.report_loaded=false;self.status=e;},
@@ -405,7 +407,7 @@ impl LiveUi{
     ui.text_edit_singleline(&mut self.filter);let filter=self.filter.to_lowercase();
     let rows=if products{&self.products}else{&self.reports};
     let keys=if products{vec!["sku","product_name","base_unit"]}else{vec!["occurred_date","shift","sku","product_name","location","quantity","created_by"]};
-    let selected:Vec<&Value>=rows.values().filter(|v|filter.is_empty()||keys.iter().any(|k|string(v,k).to_lowercase().contains(&filter))).collect();
+    let selected:Vec<&Value>=rows.values().filter(|v|filter.is_empty()||keys.iter().any(|k|v[*k].as_str().map(str::to_owned).unwrap_or_else(||v[*k].to_string()).to_lowercase().contains(&filter))).collect();
     ui.label(format!("{} kết quả",selected.len()));
     let mut edit_choice=None;
     egui::ScrollArea::vertical().show_rows(ui,23.0,selected.len(),|ui,range|{
