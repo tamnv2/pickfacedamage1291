@@ -1,0 +1,18 @@
+name: Rust v2 Gateway source tests
+on:
+  push:
+    branches: [work/pfd-002-rust-rewrite]
+    paths: ['apps-script/GoogleGateway/**', 'tools/rust-v2-gateway.test.mjs', '.github/workflows/rust-v2-gateway-tests.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/work/pfd-002-rust-rewrite'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/rust-v2-gateway.test.mjs

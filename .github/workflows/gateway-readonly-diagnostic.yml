@@ -1,0 +1,36 @@
+name: Scoped Gateway read-only diagnostic
+on:
+  push:
+    branches: [work/pfd-002-rust-rewrite]
+    paths: ['.github/workflows/gateway-readonly-diagnostic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/work/pfd-002-rust-rewrite'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read existing gateway capabilities and metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs=require('fs');
+          const cfg=JSON.parse(fs.readFileSync('runtime-config.json','utf8'));
+          const u=new URL(cfg.google_gateway_url);
+          if(u.protocol!=='https:'||u.hostname!=='script.google.com'||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)||u.search||u.hash)throw Error('invalid pinned gateway');
+          (async()=>{
+            for(const action of ['gateway_info','release_metadata']){
+              const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,payload:{}}),signal:AbortSignal.timeout(30000)});
+              let j={};try{j=await r.json();}catch{}
+              const msg=String(j.error||'');
+              const code=/HTTP (\d{3})/.exec(msg)?.[1]||null;
+              const category=code?'upstream-http-'+code:msg.includes('ZIP')?'missing-zip':msg.includes('draft')?'draft':msg.includes('Kích thước')?'invalid-size':msg.includes('quota')?'quota':msg?'other-gateway-error':'none';
+              console.log(JSON.stringify({action,http:r.status,ok:j.ok===true,version:j.version||null,create_v2:j.capabilities?.includes('rust_create_report_v2')||false,tag:j.tag||null,category}));
+            }
+            const r=await fetch('https://api.github.com/repos/tamnv2/pickfacedamage1291/releases/latest',{headers:{'User-Agent':'PFD1291-Diagnostic'}});
+            const j=await r.json();console.log(JSON.stringify({source:'github',http:r.status,tag:j.tag_name||null,stable:j.prerelease===false&&j.draft===false,zip:j.assets?.some(a=>/win-x64.*\.zip$/i.test(a.name))||false}));
+          })().catch(()=>{console.error('Scoped diagnostic failed');process.exit(1);});
+          NODE
