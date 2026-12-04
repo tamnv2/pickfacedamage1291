@@ -214,7 +214,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;
     if !s.profile.entry{return Err("Không có quyền nhập".into())}
     if s.last_verified.elapsed()>=Duration::from_secs(OFFLINE_LIMIT){return Err("Phiên local quá 8 giờ; xác minh lại online. Nội dung form được giữ.".into())}
-    let q=Queue::open()?;let paths=input.paths.clone();let mut p=queue::prepare(input)?;let snapshot=crate::cache::Cache::open()?.snapshot(&s.uid,false)?;let product=snapshot.products.get(p["report"]["sku"].as_str().unwrap_or("")).ok_or("SKU chưa có trong danh mục local")?;p["report"]["product_name"]=product["product_name"].clone();p["report"]["base_unit"]=p["report"]["base_override"].as_str().map(|s|json!(s)).unwrap_or_else(||product["base_unit"].clone());p["report"]["created_by"]=json!(s.profile.username);queue::preserve_originals(&s.uid,p["report"]["report_id"].as_str().ok_or("Thiếu ID")?,&paths,p["images"].as_array().ok_or("Thiếu ảnh")?)?;let id=q.save(&s.uid,&p)?;
+    let q=Queue::open()?;let paths=input.paths.clone();let mut p=queue::prepare(input)?;let product=crate::cache::Cache::open()?.product(&s.uid,p["report"]["sku"].as_str().unwrap_or(""))?;p["report"]["product_name"]=product["product_name"].clone();p["report"]["base_unit"]=p["report"]["base_override"].as_str().map(|s|json!(s)).unwrap_or_else(||product["base_unit"].clone());p["report"]["created_by"]=json!(s.profile.username);queue::preserve_originals(&s.uid,p["report"]["report_id"].as_str().ok_or("Thiếu ID")?,&paths,p["images"].as_array().ok_or("Thiếu ảnh")?)?;let id=q.save(&s.uid,&p)?;
     Ok(Event::Queue(q.list(&s.uid)?,format!("Đã lưu local: {id}. Chưa gửi Google.")))
    }
    Job::Send(id)=>{
@@ -848,9 +848,10 @@ impl LiveUi{
     let rows=if products{&self.products}else{&self.reports};
     let keys=if products{vec!["sku","product_name","base_unit"]}else{vec!["occurred_date","shift","sku","product_name","location","quantity","created_by"]};
     let mut selected:Vec<&Value>=rows.values().chain(local_rows.iter()).filter(|v|(products||self.report_all||crate::export::entry_date(v).is_ok_and(|d|d.format("%Y-%m-%d").to_string()==self.report_date))&&(filter.is_empty()||keys.iter().any(|k|v[*k].as_str().map(str::to_owned).unwrap_or_else(||v[*k].to_string()).to_lowercase().contains(&filter)))).collect();if !products{selected.sort_by(|a,b|string(b,"created_at").cmp(&string(a,"created_at")));}
+    let mut sync_clicked=false;
     if !products{
      ui.horizontal_wrapped(|ui|{
-      if ui.add_enabled(!self.busy&&!self.offline&&p.sync,egui::Button::new("Đồng bộ lại")).clicked(){self.next_sync=Instant::now();self.report_refresh=true;self.catalog_refresh=true;self.audit_due=true;if p.entry{self.send(Job::SyncPending,ctx);}}
+      if ui.add_enabled(!self.busy&&!self.offline&&p.sync,egui::Button::new("Đồng bộ lại")).clicked(){self.next_sync=Instant::now();self.report_refresh=true;self.catalog_refresh=true;self.audit_due=true;if p.entry{sync_clicked=true;}}
       let chosen:Vec<Value>=selected.iter().filter(|v|v["_local_status"].is_null()&&self.selected_reports.contains(&string(v,"report_id"))).map(|v|(*v).clone()).collect();
       if ui.add_enabled(!self.busy&&chosen.len()==1&&may_edit(&p,&chosen[0]),egui::Button::new("Chỉnh sửa phiếu")).clicked(){self.edit=Some(EditDraft::from_report(&chosen[0]));self.edit_confirm=false;}
       if p.role.eq_ignore_ascii_case("admin"){
@@ -882,6 +883,8 @@ impl LiveUi{
       });
     });
     });
+    drop(selected);
+    if sync_clicked{self.send(Job::SyncPending,ctx);}
     if let Some(d)=edit_choice{self.edit=Some(d);self.edit_confirm=false;}
     if let Some(v)=image_choice{self.image_report=Some(v);self.view_image=None;}
     if let Some(r)=delete_choice{self.delete_target=Some(r);self.delete_password.clear();}

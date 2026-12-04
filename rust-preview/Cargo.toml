@@ -17,6 +17,7 @@ base64 = "0.22"
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rfd = "0.15"
+arboard = { version = "3.4", features = ["image-data"] }
 
 roxmltree = "0.20"
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
