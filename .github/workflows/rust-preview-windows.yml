@@ -1,0 +1,31 @@
+name: Rust preview Windows
+on:
+  push:
+    branches: [work/pfd-002-rust-rewrite]
+    paths: ['rust-preview/**', '.github/workflows/rust-preview-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust-preview
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - run: cargo test --all-targets
+      - run: cargo build --release
+      - name: Stage portable preview
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ../preview-artifact | Out-Null
+          Copy-Item target/release/pickface-damage-preview.exe ../preview-artifact/PickfaceDamage1291-2.0.0-alpha.1.exe
+          Copy-Item README.md ../preview-artifact/README.md
+          Get-FileHash ../preview-artifact/PickfaceDamage1291-2.0.0-alpha.1.exe -Algorithm SHA256 | Format-List | Out-File ../preview-artifact/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PickfaceDamage1291-2.0.0-alpha.1-Windows-preview
+          path: preview-artifact/
+          retention-days: 14
