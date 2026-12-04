@@ -37,10 +37,49 @@ pub fn human(n:u64)->String{if n>=1024*1024{format!("{:.2} MB",n as f64/1048576.
 pub fn resources()->R<Value>{let p=root()?;Ok(json!({"total":size(&p),"database":size(&p.join("outbox-v2.db"))+size(&p.join("read-cache-v2.db"))+size(&p.join("outbox-v2.db-wal"))+size(&p.join("read-cache-v2.db-wal")),"images":size(&p.join("originals"))+size(&p.join("drafts"))+size(&p.join("image-cache")),"logs":size(&p.join("logs")),"ram":ram()}))}
 pub fn open_dir(p:&Path)->R<()>{std::fs::create_dir_all(p).map_err(err)?;std::process::Command::new("explorer.exe").arg(p).spawn().map_err(err)?;Ok(())}
 pub fn open_url(url:&str)->R<()>{if !matches!(url,"https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC"|"https://drive.google.com/drive/folders/1Z19VgAAmCN1u7z_xSSztx9IVuq3kFSlK"|"https://github.com/tamnv2/pickfacedamage1291/releases"){return Err("URL ngoài phạm vi".into())}std::process::Command::new("explorer.exe").arg(url).spawn().map_err(err)?;Ok(())}
-static COUNTERS:OnceLock<Mutex<Value>>=OnceLock::new();
-pub fn meter(key:&str,n:u64){
- if n==0{return}
- let lock=COUNTERS.get_or_init(||Mutex::new(json!({})));if let Ok(mut v)=lock.lock(){let old=v[key].as_u64().unwrap_or(0);v[key]=json!(old.saturating_add(n));}
+struct Meter{v:Value,last:std::time::Instant,persist:bool}
+static COUNTERS:OnceLock<Mutex<Meter>>=OnceLock::new();
+fn periods()->(String,String,String){
+ let now=chrono::Utc::now().with_timezone(&chrono::FixedOffset::east_opt(7*3600).unwrap());(now.format("%Y-%m-%d-%H").to_string(),now.format("%Y-%m-%d").to_string(),now.format("%Y-%m").to_string())
 }
-pub fn usage()->Value{COUNTERS.get().and_then(|v|v.lock().ok().map(|v|v.clone())).unwrap_or_else(||json!({}))}
-#[cfg(test)]mod tests{use super::*;#[test]fn only_static_metrics(){meter("test_counter",1);meter("test_counter",2);assert_eq!(usage()["test_counter"],3);assert!(!valid_uid("../outside"));}}
+fn fresh_meter()->Value{let (hour,day,month)=periods();json!({"device_id":format!("rust-{}",uuid::Uuid::new_v4().simple()),"hour":hour,"day":day,"month":month,"hour_metrics":{},"day_metrics":{},"month_metrics":{}})}
+fn meter_file()->R<PathBuf>{Ok(root()?.join("usage-v2.json"))}
+fn load_meter()->Meter{
+ let mut v=fresh_meter();let mut persist=true;
+ if let Ok(p)=meter_file(){match std::fs::read(p){Ok(bytes)=>{match serde_json::from_slice::<Value>(&bytes){Ok(old) if old["device_id"].as_str().is_some_and(|x|x.starts_with("rust-")&&valid_uid(x))&&["hour_metrics","day_metrics","month_metrics"].iter().all(|k|old[*k].is_object())=>v=old,_=>persist=false}},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(_)=>persist=false}}else{persist=false}
+ Meter{v,last:std::time::Instant::now()-std::time::Duration::from_secs(60),persist}
+}
+fn rotate(v:&mut Value){
+ let (h,d,m)=periods();
+ for (k,b,value) in [("month","month_metrics",m),("day","day_metrics",d),("hour","hour_metrics",h)]{if v[k]!=value{v[k]=json!(value);v[b]=json!({});}}
+}
+fn add(v:&mut Value,key:&str,n:u64){rotate(v);for b in ["hour_metrics","day_metrics","month_metrics"]{let old=v[b][key].as_u64().unwrap_or(0);v[b][key]=json!(old.saturating_add(n));}}
+fn persist_meter(m:&mut Meter)->R<()>{
+ if !m.persist{return Err("Không đọc được usage cũ; không ghi đè.".into())}
+ let p=meter_file()?;let t=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));
+ let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&t).map_err(err)?;f.write_all(&serde_json::to_vec(&m.v).map_err(err)?).map_err(err)?;f.sync_all().map_err(err)?;drop(f);crate::secure::replace(&t,&p)?;m.last=std::time::Instant::now();Ok(())
+}
+pub fn meter(key:&str,n:u64){
+ if n==0||key.len()>128||!key.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'_'){return}
+ let lock=COUNTERS.get_or_init(||Mutex::new(load_meter()));if let Ok(mut m)=lock.lock(){add(&mut m.v,key,n);if m.last.elapsed()>=std::time::Duration::from_secs(15){let _=persist_meter(&mut m);}}
+}
+pub fn usage()->Value{COUNTERS.get().and_then(|v|v.lock().ok().map(|mut m|{rotate(&mut m.v);m.v.clone()})).unwrap_or_else(||json!({}))}
+pub fn snapshot()->R<(String,Value)>{
+ let lock=COUNTERS.get_or_init(||Mutex::new(load_meter()));let mut m=lock.lock().map_err(|_|"Usage lock lỗi")?;rotate(&mut m.v);persist_meter(&mut m)?;
+ let id=m.v["device_id"].as_str().ok_or("Thiếu ID máy")?.to_owned();let mut snap=m.v.clone();snap.as_object_mut().unwrap().remove("device_id");snap["schema"]=json!(1);snap["app_version"]=json!(env!("CARGO_PKG_VERSION"));
+ let r=resources()?;snap["gauges"]=json!({"local_database_bytes":r["database"],"local_images_bytes":r["images"],"local_ram_bytes":r["ram"]});Ok((id,snap))
+}
+pub fn aggregate(entries:&[Value],truncated:bool)->Value{
+ let (hour,day,month)=periods();let now=chrono::Utc::now().timestamp_millis();let mut latest=std::collections::BTreeMap::<String,&Value>::new();
+ for e in entries{if e["action"]!="USAGE_SNAPSHOT_V146"||e["details"]["schema"]!=1{continue}let Some(id)=e["device_id"].as_str().filter(|x|!x.is_empty())else{continue};let t=e["server_time"].as_i64().unwrap_or(0);if latest.get(id).is_none_or(|old|old["server_time"].as_i64().unwrap_or(0)<t){latest.insert(id.to_owned(),e);}}
+ let mut total=json!({"hour":hour,"day":day,"month":month,"hour_metrics":{},"day_metrics":{},"month_metrics":{},"gauges":{},"active_clients":0,"month_clients":0,"truncated":truncated,"clients":[]});
+ fn merge(dst:&mut Value,src:&Value){if let Some(o)=src.as_object(){for(k,v)in o{if let Some(n)=v.as_u64(){dst[k]=json!(dst[k].as_u64().unwrap_or(0).saturating_add(n));}}}}
+ for (id,e) in latest{let s=&e["details"];let ts=e["server_time"].as_i64().unwrap_or(0);let active=ts>0&&now.saturating_sub(ts)<90*60*1000;
+  if s["month"]!=month{continue}total["month_clients"]=json!(total["month_clients"].as_u64().unwrap_or(0)+1);merge(&mut total["month_metrics"],&s["month_metrics"]);
+  if s["day"]==day{merge(&mut total["day_metrics"],&s["day_metrics"]);}if s["hour"]==hour{merge(&mut total["hour_metrics"],&s["hour_metrics"]);}
+  if active{total["active_clients"]=json!(total["active_clients"].as_u64().unwrap_or(0)+1);merge(&mut total["gauges"],&s["gauges"]);}
+  total["clients"].as_array_mut().unwrap().push(json!({"device_id":id,"username":e["username"],"app_version":s["app_version"],"active":active,"server_time":ts}));
+ }
+ total
+}
+#[cfg(test)]mod tests{use super::*;#[test]fn only_static_metrics(){let mut m=fresh_meter();add(&mut m,"test_counter",1);add(&mut m,"test_counter",2);assert_eq!(m["month_metrics"]["test_counter"],3);assert!(!valid_uid("../outside"));}#[test]fn latest_per_device(){let (_,_,month)=periods();let a=json!({"action":"USAGE_SNAPSHOT_V146","device_id":"a","server_time":1,"details":{"schema":1,"month":month,"month_metrics":{"apps_script_requests":2}}});let mut b=a.clone();b["server_time"]=json!(2);b["details"]["month_metrics"]["apps_script_requests"]=json!(3);let out=aggregate(&[a,b],false);assert_eq!(out["month_metrics"]["apps_script_requests"],3);assert_eq!(out["month_clients"],1);}}

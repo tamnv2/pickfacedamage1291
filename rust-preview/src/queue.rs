@@ -56,8 +56,9 @@ impl Queue{
  pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0),json_extract(payload,'$.report') FROM pending WHERE uid=?1 AND status!='SYNCED' ORDER BY created DESC").map_err(err)?;
  let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize,report:serde_json::from_str(&r.get::<_,String>(5)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(5,rusqlite::types::Type::Text,Box::new(e)))?})}).map_err(err)?;
  rows.collect::<Result<Vec<_>,_>>().map_err(err)}
- pub fn audit_add(&self,uid:&str,action:&str,details:Value)->R<()>{
-  let id=uuid::Uuid::new_v4().simple().to_string();let p=json!({"event_id":id,"device_id":"rust-v2","session_id":"","action":action,"client_time":chrono::Utc::now().to_rfc3339(),"details":details});
+ pub fn audit_add(&self,uid:&str,action:&str,details:Value)->R<()>{self.audit_add_device(uid,"rust-v2",action,details)}
+ pub fn audit_add_device(&self,uid:&str,device:&str,action:&str,details:Value)->R<()>{
+  let id=uuid::Uuid::new_v4().simple().to_string();let p=json!({"event_id":id,"device_id":device,"session_id":"","action":action,"client_time":chrono::Utc::now().to_rfc3339(),"details":details});
   self.db.execute("INSERT INTO audit_pending(uid,event_id,payload) VALUES(?1,?2,?3)",params![uid,id,p.to_string()]).map_err(err)?;Ok(())
  }
  pub fn audit_pending(&self,uid:&str)->R<Vec<Value>>{let mut s=self.db.prepare("SELECT payload FROM audit_pending WHERE uid=?1 AND sent=0 ORDER BY created,event_id LIMIT 20").map_err(err)?;let rows=s.query_map([uid],|r|r.get::<_,String>(0)).map_err(err)?;let mut out=vec![];for r in rows{out.push(serde_json::from_str(&r.map_err(err)?).map_err(err)?);}Ok(out)}
