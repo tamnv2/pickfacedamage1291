@@ -152,3 +152,21 @@ test('raw WebP and HEIC signatures supported without re-encoding',()=>{
 });
 
 test('shared snapshot lock releases even on failure and rejects client forged server deletion audit',()=>{let locked=false,releases=0;const c=vm.createContext({LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true},releaseLock:()=>{locked=false;releases++}})}});vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/HardDeleteV1410.gs','utf8'),c);assert.equal(c.withGatewayLockV2_(()=>42),42);assert.throws(()=>c.withGatewayLockV2_(()=>{throw Error('read failed')}));assert.equal(locked,false);assert.equal(releases,2);locked=true;assert.throws(()=>c.withGatewayLockV2_(()=>0));for(const action of ['DAMAGE_REPORT_HARD_DELETED','DAMAGE_REPORT_HARD_DELETE_PARTIAL','AUDIT_LOGS_DELETED'])assert.throws(()=>c.requireClientAuditEventV2_({action}));assert.doesNotThrow(()=>c.requireClientAuditEventV2_({action:'LOGIN_SUCCESS'}));});
+
+test('report-only base override validation, preserves historical unit without catalog write',()=>{
+ assert.equal(ctx.rustBaseOverrideV2_(undefined),null);
+ assert.equal(ctx.rustBaseOverrideV2_('EA'),'EA');
+ for(const x of ['', '=1',' EA','A\nB',123])assert.throws(()=>ctx.rustBaseOverrideV2_(x));
+ assert.equal(ctx.rustEffectiveBaseV2_('EA',null,null),'EA');
+ assert.equal(ctx.rustEffectiveBaseV2_('EA','BOX','BOX'),'BOX');
+});
+
+test('combined sync avoids unchanged sheet scans and enforces report read permission',()=>{
+ let reads=0;
+ const c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>k.startsWith('PRODUCT')?'5':'8'})},requireReportReadPermissionV140_:p=>{if(!p.permissions?.view_reports)throw Error('denied')},pullProductsV140_:()=>{reads++;return {changes:[{change_seq:5}],has_more:false}},pullReportChangesV1410_:()=>{reads++;return {changes:[{change_seq:8}],has_more:false}}});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/HardDeleteV1410.gs','utf8'),c);
+ const a={profile:{permissions:{view_reports:true}}};
+ assert.equal(c.rustSyncPagesV2_(a,{products_after:5,reports_after:8}).reports.changes.length,0);assert.equal(reads,0);
+ assert.equal(c.rustSyncPagesV2_(a,{products_after:3,reports_after:8}).products.changes.length,1);assert.equal(reads,1);
+ assert.throws(()=>c.rustSyncPagesV2_({profile:{}},{reports_after:8}));assert.throws(()=>c.rustSyncPagesV2_(a,{products_after:-1}));
+});
