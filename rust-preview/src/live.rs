@@ -130,7 +130,7 @@ impl UserDraft{
 fn supports_create(c:&Client,s:&mut Session)->R<bool>{
  if let Some((at,yes))=s.capability{if at.elapsed()<Duration::from_secs(if yes{300}else{60}){return Ok(yes);}}
  let info=post(c,json!({"action":"gateway_info","payload":{}}))?;
- let yes=info["capabilities"].as_array().is_some_and(|a|["rust_create_report_v2","rust_created_at_v2","rust_image_fallback_v2","rust_edit_retry_v2","rust_consistent_pull_v2","rust_base_override_v2"].iter().all(|cap|a.iter().any(|x|x==*cap)));
+ let yes=info["capabilities"].as_array().is_some_and(|a|["rust_create_report_v2","rust_created_at_v2","rust_image_fallback_v2","rust_edit_retry_v2","rust_consistent_pull_v2","rust_base_override_v2","rust_sync_pages_v2"].iter().all(|cap|a.iter().any(|x|x==*cap)));
  s.capability=Some((Instant::now(),yes));Ok(yes)
 }
 #[derive(Clone)]
@@ -154,8 +154,8 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
  // Never advance to latest_seq on an empty/short page: server may have concurrently appended a record.
  Ok(Page{changes:rows.clone(),cursor,more})
 }
-enum Job{Login(String,String,bool),LoginCached,ResumeOnline(bool),Reconnect,Pull(bool,u64),Logout,QueueList,Save(Input),Send(String),SyncPending,Export(bool,std::path::PathBuf,Vec<Value>,String,String,String),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits,Logs(bool),OpenLogs}
-enum Event{Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String)}
+enum Job{Login(String,String,bool),LoginCached,ResumeOnline(bool),Reconnect,Pull(bool,u64),PullBoth(u64,u64),Logout,QueueList,Save(Input),Send(String),SyncPending,Export(bool,std::path::PathBuf,Vec<Value>,String,String,String),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits,Logs(bool),OpenLogs}
+enum Event{Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Pages(Page,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String)}
 fn sync_one(c:&Client,s:&mut Session,q:&Queue,id:&str)->R<String>{
  let payload=q.payload(&s.uid,id)?;if !supports_create(c,s)?{return Err("Gateway chưa hỗ trợ ghi Rust v2; phiếu vẫn ở local.".into());}
  match post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload})){
@@ -501,6 +501,15 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      crate::export::excel(&path,&rows,&from,&to,&shift,|im|cached_image(c,s,im))?;    }
     Ok(Event::Exported(format!("Đã xuất {} phiếu",rows.len())))
    }
+   Job::PullBoth(product_cursor,report_cursor)=>{
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần online".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
+    if !s.profile.read{return Err("Không có quyền xem phiếu".into())}
+    let c=gas.as_ref().map_err(Clone::clone)?;
+    let v=post(c,json!({"action":"rust_sync_pages_v2","id_token":s.token,"payload":{"products_after":product_cursor,"reports_after":report_cursor}}))?;
+    let products=parse_page(&v["products"],product_cursor)?;let reports=parse_page(&v["reports"],report_cursor)?;
+    crate::cache::Cache::open()?.apply_pages(&s.uid,&[(true,product_cursor,products.cursor,products.more,&products.changes),(false,report_cursor,reports.cursor,reports.more,&reports.changes)])?;
+    Ok(Event::Pages(products,reports))
+   }
    Job::Pull(products,after)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Kết nối lại trước khi tải Google".into())}
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
@@ -535,7 +544,7 @@ impl LiveUi{
    let (a,b)=mpsc::channel();let (c,d)=mpsc::channel();let ctx=ctx.clone();
    std::thread::spawn(move||run_worker(b,c,ctx));self.worker=Some((a,d));
   }
-  let count=match &job{Job::Login(..)=>2,Job::LoginCached=>0,Job::ResumeOnline(..)|Job::Reconnect=>2,Job::Pull(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::SyncEdits|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)|Job::DeleteMany(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit|Job::EditList|Job::ArchiveEdit(..)=>0,Job::RetryEdit(..)|Job::ViewImage(..)=>1,Job::MigrateLegacy=>0,Job::DeleteAudit(..)=>2,Job::SaveLocalSku(..)|Job::ReadLocalSku=>0,Job::ApproveSku(..)|Job::RebaseEdit(..)|Job::SaveImage(..)=>1,Job::ResetPassword(..)|Job::AdminRead(..)=>1,Job::Logs(..)|Job::OpenLogs=>0};
+  let count=match &job{Job::Login(..)=>2,Job::LoginCached=>0,Job::ResumeOnline(..)|Job::Reconnect=>2,Job::Pull(..)|Job::PullBoth(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::SyncEdits|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)|Job::DeleteMany(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit|Job::EditList|Job::ArchiveEdit(..)=>0,Job::RetryEdit(..)|Job::ViewImage(..)=>1,Job::MigrateLegacy=>0,Job::DeleteAudit(..)=>2,Job::SaveLocalSku(..)|Job::ReadLocalSku=>0,Job::ApproveSku(..)|Job::RebaseEdit(..)|Job::SaveImage(..)=>1,Job::ResetPassword(..)|Job::AdminRead(..)=>1,Job::Logs(..)|Job::OpenLogs=>0};
   let saving=matches!(&job,Job::Save(..));if self.worker.as_ref().unwrap().0.send(job).is_ok(){self.busy=true;self.saving=saving;self.requests+=count;self.status="Đang xử lý...".into();}else{self.worker=None;self.clear();self.status="Luồng kết nối đã dừng".into();}
  }
  fn receive(&mut self,ctx:&egui::Context){
@@ -564,7 +573,15 @@ impl LiveUi{
     Event::ImportPreview(p)=>{self.import_preview=Some(p);self.import_choices.clear();self.import_confirm=false;self.import_batch=uuid::Uuid::new_v4().simple().to_string();self.status="Đã phân tích file SKU, chưa ghi dữ liệu".into();},
     Event::CatalogCommitted(msg)=>{self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.status=msg;self.catalog_refresh=true;self.product_more=true;},
     Event::Queue(items,msg)=>{self.pending=items;if msg.starts_with("Đã xử lý")&&!msg.contains("Dừng retry"){self.next_sync=Instant::now()+Duration::from_secs(1);self.report_refresh=self.profile.as_ref().is_some_and(|p|p.read);self.audit_due=true;}if msg.starts_with("Đã lưu local:"){self.next_sync=Instant::now();let shift=self.input.shift.clone();self.input=Input::default();self.input.shift=shift;}self.status=msg;},
-    Event::Page(products,page)=>{
+    Event::Page(products,page)=>self.apply_page(products,page),
+    Event::Pages(products,reports)=>{self.apply_page(true,products);self.apply_page(false,reports);}
+
+   }}
+   Some(Err(mpsc::TryRecvError::Disconnected))=>{self.worker=None;self.busy=false;self.clear();self.status="Luồng kết nối đã dừng".into();}
+   _=>{if self.busy{ctx.request_repaint_after(Duration::from_millis(200));}}
+  }
+ }
+ fn apply_page(&mut self,products:bool,page:Page){
      if products{
       for r in page.changes{let id=string(&r,"sku");if !id.is_empty(){self.products.insert(id,r);}}
       self.product_cursor=page.cursor;self.product_more=page.more;if !page.more{self.catalog_refresh=false;}
@@ -573,11 +590,7 @@ impl LiveUi{
       self.report_cursor=page.cursor;self.report_more=page.more;self.report_loaded=!page.more;if !page.more{self.report_refresh=false;}
      }
      self.status=if page.more{"Đã nhận một trang. Bấm tải tiếp để lấy phần còn lại.".into()}else{"Đã nhận dữ liệu thay đổi.".into()};
-    }
-   }}
-   Some(Err(mpsc::TryRecvError::Disconnected))=>{self.worker=None;self.busy=false;self.clear();self.status="Luồng kết nối đã dừng".into();}
-   _=>{if self.busy{ctx.request_repaint_after(Duration::from_millis(200));}}
-  }
+    
  }
  pub fn logged_in(&self)->bool{self.profile.is_some()}
  pub fn header_status(&self)->String{match &self.profile{Some(p)=>format!("{} ({}) | Google: {} ",p.username,p.role.to_uppercase(),if self.offline{"Offline"}else{"Online"}),None=>String::new()}}
@@ -829,6 +842,7 @@ impl LiveUi{
   if self.auto_sync&&self.pending.iter().any(|p|matches!(p.status.as_str(),"PENDING"|"ERROR"))&&self.confirm.is_none(){
    if Instant::now()>=self.next_sync{self.next_sync=Instant::now()+Duration::from_secs(120);self.send(Job::SyncPending,ctx);return;}else{ctx.request_repaint_after(self.next_sync.saturating_duration_since(Instant::now()));}
   }
+  if self.catalog_refresh&&self.report_refresh&&self.profile.as_ref().is_some_and(|p|p.read){self.send(Job::PullBoth(self.product_cursor,self.report_cursor),ctx);return;}
   if self.catalog_refresh{self.send(Job::Pull(true,self.product_cursor),ctx);return;}
   if self.report_refresh&&self.profile.as_ref().is_some_and(|p|p.read){self.send(Job::Pull(false,self.report_cursor),ctx);return;}
   if self.audit_due{self.audit_due=false;self.send(Job::FlushAudit,ctx);}
