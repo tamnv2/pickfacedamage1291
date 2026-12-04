@@ -21,7 +21,7 @@ function rustEditValidate_(payload) {
  if(!Number.isInteger(r.hour)||r.hour<0||r.hour>23||!Number.isInteger(r.minute)||r.minute<0||r.minute>59||!Number.isSafeInteger(r.quantity)||r.quantity<1||r.quantity>999999999)throw new Error('Giờ hoặc số lượng không hợp lệ.');
  if(!['Ca 1','Ca 2'].includes(r.shift)||! /^(?:LTA \d{2}\.\d{2}|Shelving \d{2}\.\d{2}\.\d{2})$/.test(r.location||''))throw new Error('Ca hoặc vị trí không hợp lệ.');
  if(!Number.isSafeInteger(payload.expected_version)||payload.expected_version<1)throw new Error('Phiên bản không hợp lệ.');
- return {report_id:id,sku:r.sku,occurred_date:date,hour:r.hour,minute:r.minute,quantity:r.quantity,shift:r.shift,location:r.location,base_override:rustBaseOverrideV2_(r.base_override)};
+ return {report_id:id,sku:r.sku,occurred_date:date,hour:r.hour,minute:r.minute,quantity:r.quantity,shift:r.shift,location:r.location,base_override:r.base_override==null?null:rustBaseOverrideV2_(r.base_override)};
 }
 function rustEditReportV2_(auth,payload){
  const input=rustEditValidate_(payload),lock=LockService.getScriptLock();
@@ -111,7 +111,7 @@ function rustEditMatchesRetry_(auth,input,current,payload){
  const old=current.report;
  if(old.version!==payload.expected_version+1||String(old.updated_by||'')!==String(auth.profile.username||''))return false;
  for(const key of ['sku','occurred_date','hour','minute','quantity','shift','location'])if(String(old[key])!==String(input[key]))return false;
- if(input.base_override!==null&&String(old.base_unit)!==String(input.base_override))return false;
+ if(input.base_override!=null&&String(old.base_unit)!==String(input.base_override))return false;
  if(!Array.isArray(payload.image_plan)||payload.image_plan.length!==current.images.length)return false;
  return payload.image_plan.every((p,i)=>{
   const sha=String(p.retain_sequence!==undefined?p.retain_sha256||'':p.sha256||'').toLowerCase();

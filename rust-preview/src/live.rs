@@ -438,7 +438,14 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.offline{fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
     if !s.profile.read{return Err("Không có quyền xuất lịch sử".into());}
     let rows=crate::export::selected(rows,&from,&to,&shift)?;
-    if word{crate::export::word(&path,&rows)?;}else{
+    if word{
+     if from!=to{return Err("BBBG Inventory chỉ xuất một ngày nhập thực tế.".into())}
+     if shift=="Tất cả"{let mut count=0;let mut files=0;let stem=path.file_stem().and_then(|x|x.to_str()).ok_or("Tên file không hợp lệ")?;
+      let mut plans=vec![];for sh in ["Ca 1","Ca 2"]{let group:Vec<_>=rows.iter().filter(|v|string(v,"shift")==sh).cloned().collect();if !group.is_empty(){let target=path.with_file_name(format!("{stem} - {sh}.docx"));if target.exists(){return Err("File BBBG theo ca đã tồn tại; chọn tên khác để không ghi đè.".into())}plans.push((target,group));}}
+      for (target,group) in plans{crate::export::word(&target,&group)?;count+=group.len();files+=1;}
+      return Ok(Event::Exported(format!("Đã xuất {files} file BBBG Inventory, {count} phiếu theo ca.")))
+     }else{crate::export::word(&path,&rows)?;}
+    }else{
      let c=gas.as_ref().map_err(Clone::clone)?;
      crate::export::excel(&path,&rows,&from,&to,&shift,|im|cached_image(c,s,im))?;    }
     Ok(Event::Exported(format!("Đã xuất {} phiếu",rows.len())))
@@ -460,7 +467,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  }
 }
 pub struct LiveUi{
- user:String,password:String,profile:Option<Profile>,status:String,entry_selected:usize,preview_path:Option<std::path::PathBuf>,entry_photo:Option<egui::TextureHandle>,preview_rx:Option<mpsc::Receiver<Result<egui::ColorImage,String>>>,preview_error:String,report_all:bool,report_date:String,report_all_confirm:bool,
+ user:String,password:String,profile:Option<Profile>,status:String,entry_selected:usize,preview_path:Option<std::path::PathBuf>,entry_photo:Option<egui::TextureHandle>,preview_rx:Option<mpsc::Receiver<Result<egui::ColorImage,String>>>,preview_error:String,paste_rx:Option<mpsc::Receiver<R<std::path::PathBuf>>>,report_all:bool,report_date:String,report_all_confirm:bool,
  worker:Option<(mpsc::Sender<Job>,mpsc::Receiver<Event>)>,busy:bool,saving:bool,next_refresh:Instant,next_edit:Instant,load_edits:bool,
  products:BTreeMap<String,Value>,reports:BTreeMap<String,Value>,
  product_cursor:u64,report_cursor:u64,product_more:bool,report_more:bool,
@@ -468,8 +475,8 @@ pub struct LiveUi{
 }
 impl LiveUi{
  pub fn ready_for_update(&self)->bool{!self.busy&&self.profile.is_none()}
- pub fn new()->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),entry_selected:0,preview_path:None,entry_photo:None,preview_rx:None,preview_error:String::new(),report_all:false,report_date:chrono::Local::now().format("%Y-%m-%d").to_string(),report_all_confirm:false,worker:None,busy:false,saving:false,next_refresh:Instant::now()+Duration::from_secs(300),next_edit:Instant::now(),load_edits:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember:false,account_view:false,account_kind:0,account_value:String::new(),account_password:String::new(),account_confirm:false,user_draft:None,admin_password:String::new(),admin_confirm:false,edit_queue:vec![],archive_confirm:None,catalog_refresh:false,report_refresh:false,audit_due:false,view_image:None,image_zoom:1.0,image_report:None,migration_confirm:false,audit_delete_confirm:false,audit_from:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_to:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_password:String::new(),local_skus:vec![],sku_approve:None,rebase_confirm:None}}
- fn clear(&mut self){self.entry_selected=0;self.preview_path=None;self.entry_photo=None;self.preview_rx=None;self.preview_error.clear();self.report_all=false;self.report_all_confirm=false;self.report_date=chrono::Local::now().format("%Y-%m-%d").to_string();self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.saving=false;self.load_edits=false;self.next_refresh=Instant::now()+Duration::from_secs(300);self.next_edit=Instant::now();self.account_view=false;self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.edit_queue.clear();self.archive_confirm=None;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.view_image=None;self.image_report=None;self.migration_confirm=false;self.audit_delete_confirm=false;self.audit_password.clear();self.local_skus.clear();self.sku_approve=None;self.rebase_confirm=None;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}
+ pub fn new()->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),entry_selected:0,preview_path:None,entry_photo:None,preview_rx:None,preview_error:String::new(),paste_rx:None,report_all:false,report_date:chrono::Local::now().format("%Y-%m-%d").to_string(),report_all_confirm:false,worker:None,busy:false,saving:false,next_refresh:Instant::now()+Duration::from_secs(300),next_edit:Instant::now(),load_edits:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember:false,account_view:false,account_kind:0,account_value:String::new(),account_password:String::new(),account_confirm:false,user_draft:None,admin_password:String::new(),admin_confirm:false,edit_queue:vec![],archive_confirm:None,catalog_refresh:false,report_refresh:false,audit_due:false,view_image:None,image_zoom:1.0,image_report:None,migration_confirm:false,audit_delete_confirm:false,audit_from:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_to:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_password:String::new(),local_skus:vec![],sku_approve:None,rebase_confirm:None}}
+ fn clear(&mut self){self.entry_selected=0;self.preview_path=None;self.entry_photo=None;self.preview_rx=None;self.preview_error.clear();self.paste_rx=None;self.report_all=false;self.report_all_confirm=false;self.report_date=chrono::Local::now().format("%Y-%m-%d").to_string();self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.saving=false;self.load_edits=false;self.next_refresh=Instant::now()+Duration::from_secs(300);self.next_edit=Instant::now();self.account_view=false;self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.edit_queue.clear();self.archive_confirm=None;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.view_image=None;self.image_report=None;self.migration_confirm=false;self.audit_delete_confirm=false;self.audit_password.clear();self.local_skus.clear();self.sku_approve=None;self.rebase_confirm=None;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}
  fn send(&mut self,job:Job,ctx:&egui::Context){
   if self.busy{return;}
   if self.worker.is_none(){
@@ -557,7 +564,26 @@ impl LiveUi{
   }
   if let Some(rx)=&self.preview_rx{match rx.try_recv(){Ok(Ok(img))=>{self.entry_photo=Some(ctx.load_texture("entry_preview",img,egui::TextureOptions::LINEAR));self.preview_rx=None;},Ok(Err(e))=>{self.preview_error=e;self.preview_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.preview_error="Không đọc được ảnh".into();self.preview_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
  }
+ fn paste_photo(&mut self,ctx:&egui::Context){
+  if self.saving||self.paste_rx.is_some()||self.input.paths.len()>=5{return;}
+  let (tx,rx)=mpsc::channel();self.paste_rx=Some(rx);let ctx=ctx.clone();
+  std::thread::spawn(move||{let r=(||->R<std::path::PathBuf>{
+   let mut cb=arboard::Clipboard::new().map_err(|_|"Không mở được Clipboard")?;
+   let im=cb.get_image().map_err(|_|"Clipboard không có hình ảnh")?;
+   if im.width==0||im.height==0||im.width>12000||im.height>12000||im.bytes.len()>256*1024*1024{return Err("Ảnh Clipboard vượt giới hạn".into())}
+   let root=std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).ok_or("Thiếu LocalAppData")?.join("PickfaceDamage1291-RustPreview").join("drafts");
+   std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;
+   let path=root.join(format!("clipboard-{}.png",uuid::Uuid::new_v4().simple()));
+   let img=image::RgbaImage::from_raw(im.width as u32,im.height as u32,im.bytes.into_owned()).ok_or("Ảnh Clipboard không hợp lệ")?;
+   img.save(&path).map_err(|e|e.to_string())?;Ok(path)
+  })();let _=tx.send(r);ctx.request_repaint();});
+ }
  fn entry(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
+  if let Some(rx)=&self.paste_rx{match rx.try_recv(){
+   Ok(Ok(path))=>{if self.input.paths.len()<5{self.input.paths.push(path);self.entry_selected=self.input.paths.len()-1;self.status="Đã dán ảnh".into();}self.paste_rx=None;},
+   Ok(Err(e))=>{self.status=e;self.paste_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.status="Không đọc được Clipboard".into();self.paste_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
+  if !ctx.wants_keyboard_input()&&ctx.input(|i|i.modifiers.ctrl&&i.key_pressed(egui::Key::V)){self.paste_photo(ctx);}
+
   self.preview_entry(ctx);
   let available=ui.available_width();let left=(available*0.45-8.).max(300.);let right=(available-left-12.).max(300.);
   ui.horizontal_top(|ui|{
@@ -605,6 +631,7 @@ impl LiveUi{
      ui.add_enabled_ui(!self.saving,|ui|{
       ui.horizontal_wrapped(|ui|{
        if ui.button("+ Thêm ảnh").clicked(){if let Some(paths)=rfd::FileDialog::new().add_filter("Hình ảnh",&["jpg","jpeg","png","webp","heic","heif"]).pick_files(){let mut added=0;for path in paths{if self.input.paths.len()>=5{break;}if !self.input.paths.contains(&path){self.input.paths.push(path);added+=1;}}if added>0{self.entry_selected=self.input.paths.len()-1;}self.status=format!("{} / 5 ảnh",self.input.paths.len());}}
+       if ui.add_enabled(self.input.paths.len()<5&&self.paste_rx.is_none(),egui::Button::new("Dán ảnh (Ctrl+V)")).clicked(){self.paste_photo(ctx);}
        if ui.add_enabled(!self.input.paths.is_empty(),egui::Button::new("Xoá ảnh đã chọn")).clicked(){if self.entry_selected<self.input.paths.len(){self.input.paths.remove(self.entry_selected);}}
       });
      });
@@ -792,8 +819,8 @@ impl LiveUi{
      ui.horizontal(|ui|{ui.label("Ngày nhập từ");ui.add_sized([100.,24.],egui::TextEdit::singleline(&mut self.export_from));ui.label("đến");ui.add_sized([100.,24.],egui::TextEdit::singleline(&mut self.export_to));
        egui::ComboBox::from_id_salt("export_shift").selected_text(&self.export_shift).show_ui(ui,|ui|{for sh in ["Tất cả","Ca 1","Ca 2"]{ui.selectable_value(&mut self.export_shift,sh.into(),sh);}});});
      ui.horizontal(|ui|{
-      for (word,label,ext) in [(false,"Xuất Excel","xlsx"),(true,"Xuất BBBG Word","docx")]{
-       if ui.add_enabled(self.report_loaded&&!self.busy,egui::Button::new(label)).clicked(){
+      for (word,label,ext) in [(false,"Xuất Excel","xlsx"),(true,"Xuất BBBG Inventory","docx")]{
+       if ui.add_enabled(self.report_loaded&&!self.busy&&(!word||self.export_from==self.export_to),egui::Button::new(label)).clicked(){
         if let Some(path)=rfd::FileDialog::new().add_filter(label,&[ext]).set_file_name(format!("Pickface1291.{ext}")).save_file(){
          self.send(Job::Export(word,path,self.reports.values().cloned().collect(),self.export_from.clone(),self.export_to.clone(),self.export_shift.clone()),ctx);
         }

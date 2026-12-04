@@ -33,11 +33,11 @@ fn client()->R<Client>{
  .redirect(reqwest::redirect::Policy::custom(|a|{if a.previous().len()<5&&a.url().scheme()=="https"&&a.url().port().is_none()&&a.url().username().is_empty()&&a.url().password().is_none()&&matches!(a.url().host_str(),Some("github.com"|"api.github.com"|"release-assets.githubusercontent.com"|"objects.githubusercontent.com")){a.follow()}else{a.stop()}})).build().map_err(err)
 }
 pub fn check()->R<Option<Release>>{
- let r=client()?.get(format!("https://api.github.com/repos/{REPO}/releases/latest")).header("Accept","application/vnd.github+json").send().map_err(|_|"Không kết nối được GitHub trực tiếp")?;
+ let r=client()?.get(format!("https://api.github.com/repos/{REPO}/releases?per_page=30")).header("Accept","application/vnd.github+json").send().map_err(|_|"Không kết nối được GitHub trực tiếp")?;
  if !r.status().is_success(){return Err(format!("GitHub HTTP {}",r.status().as_u16()))}
  let mut bytes=vec![];r.take(1024*1024+1).read_to_end(&mut bytes).map_err(err)?;
  if bytes.len()>1024*1024{return Err("Metadata vượt giới hạn".into())}
- let v=serde_json::from_slice(&bytes).map_err(err)?;parse(&v,env!("CARGO_PKG_VERSION"))
+ let releases:Vec<Value>=serde_json::from_slice(&bytes).map_err(err)?;let mut candidates:Vec<_>=releases.iter().filter(|v|v["draft"]==false&&v["prerelease"]==false&&v["tag_name"].as_str().and_then(version).is_some_and(|v|v.0==2)).collect();candidates.sort_by_key(|v|std::cmp::Reverse(v["tag_name"].as_str().and_then(version)));match candidates.first(){Some(v)=>parse(v,env!("CARGO_PKG_VERSION")),None=>Ok(None)}
 }
 fn extract_exe(bytes:&[u8])->R<Vec<u8>>{
  let mut z=zip::ZipArchive::new(Cursor::new(bytes)).map_err(err)?;
