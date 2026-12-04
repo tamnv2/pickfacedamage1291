@@ -8,6 +8,7 @@ mod migration;
 mod updater;
 mod secure;
 mod selftest;
+mod diagnostics;
 use eframe::egui;
 use std::{sync::mpsc,time::{Duration,Instant}};
 fn main() -> eframe::Result<()> {
@@ -30,7 +31,7 @@ fn main() -> eframe::Result<()> {
   cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(egui::Visuals::light());let mut style=(*cc.egui_ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);cc.egui_ctx.set_style(style);
   let (tx,rx)=mpsc::channel();let ctx=cc.egui_ctx.clone();
   std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});
-  Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None}))
+  Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None}))
  }))
 }
 fn probe()->Result<String,String>{
@@ -45,13 +46,14 @@ fn probe()->Result<String,String>{
  let j:serde_json::Value=r.json().map_err(|_|"Phản hồi Gateway không hợp lệ")?;if j["ok"]!=true{return Err("Gateway trả lỗi".into())}
  Ok(format!("Gateway {} | {} ms",j["version"].as_str().unwrap_or("?"),start.elapsed().as_millis()))
 }
-struct App{live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>}
+struct App{live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>}
 impl eframe::App for App{
  fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
   if let Some(rx)=&self.legacy_rx{match rx.try_recv(){Ok(r)=>{self.legacy=Some(r);self.legacy_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.legacy=Some(Err("Kiểm tra CSDL bị gián đoạn".into()));self.legacy_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.probe_rx{match rx.try_recv(){Ok(r)=>{self.probe_status=r.unwrap_or_else(|e|e);self.probe_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.probe_status="Kiểm tra bị gián đoạn".into();self.probe_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.update_rx{match rx.try_recv(){Ok(Ok(r))=>{self.update_status=if let Some(x)=&r{format!("Có bản {}",x.tag)}else{"Không có bản Stable mới hơn".into()};self.release=r;self.update_rx=None;},Ok(Err(e))=>{self.update_status=e;self.update_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Kiểm tra cập nhật bị gián đoạn".into();self.update_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.install_rx{match rx.try_recv(){Ok(Ok(()))=>{self.install_rx=None;ctx.send_viewport_cmd(egui::ViewportCommand::Close);},Ok(Err(e))=>{self.update_status=e;self.install_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Tải cập nhật bị gián đoạn".into();self.install_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
+  if let Some(rx)=&self.resource_rx{match rx.try_recv(){Ok(r)=>{self.resources=Some(r);self.resource_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.resource_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   self.live.tick(ctx);
   if self.install_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang tải và xác minh gói cập nhật...");});return;}
   egui::TopBottomPanel::top("header").show(ctx,|ui|{
@@ -66,13 +68,16 @@ impl eframe::App for App{
    if !self.tab{egui::ScrollArea::both().id_salt("legacy_body").show(ui,|ui|self.live.show(ui,ctx));}else{
     ui.heading("Cài đặt");ui.group(|ui|{ui.strong("Google Drive / Google Sheet");ui.label("Kết nối Internet trực tiếp");
     if ui.add_enabled(self.probe_rx.is_none(),egui::Button::new("Kiểm tra Gateway")).clicked(){let (tx,rx)=mpsc::channel();self.probe_rx=Some(rx);self.probe_status="Đang kiểm tra".into();let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(probe());ctx.request_repaint();});}
-    ui.label(&self.probe_status);});ui.separator();ui.heading("Dữ liệu trên máy");
+    ui.label(&self.probe_status);if ui.button("Mở thư mục Google Drive").clicked(){let _=diagnostics::open_url("https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC");}});
+    self.live.settings_session(ui,ctx);ui.separator();ui.heading("Dữ liệu trên máy");
     match &self.legacy{Some(Ok(s))=>{ui.label(s.text());},Some(Err(e))=>{ui.label(e);},None=>{ui.spinner();}}
     if ui.add_enabled(self.legacy_rx.is_none(),egui::Button::new("Kiểm tra lại")).clicked(){let (tx,rx)=mpsc::channel();self.legacy_rx=Some(rx);let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});}
     ui.label("Chỉ đọc SQLite cũ; không sửa, di chuyển hoặc xóa dữ liệu.");
+    if let Ok(path)=diagnostics::root(){ui.label(path.display().to_string());if ui.button("Mở thư mục dữ liệu local").clicked(){let _=diagnostics::open_dir(&path);}}
+    ui.group(|ui|{ui.strong("Dung lượng và tài nguyên phần mềm");if ui.add_enabled(self.resource_rx.is_none(),egui::Button::new("Làm mới dung lượng / RAM")).clicked(){let(tx,rx)=mpsc::channel();self.resource_rx=Some(rx);let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(diagnostics::resources());ctx.request_repaint();});}if let Some(r)=&self.resources{match r{Ok(v)=>{egui::Grid::new("resources").show(ui,|ui|{for (k,label) in [("total","Dung lượng phát sinh"),("database","Cơ sở dữ liệu"),("images","Ảnh"),("logs","Logs"),("ram","RAM đang sử dụng")]{ui.label(label);ui.label(v[k].as_u64().map(diagnostics::human).unwrap_or_else(||"-".into()));ui.end_row();}});},Err(e)=>{ui.label(e);}}}});
     ui.separator();ui.heading("Cập nhật phần mềm");
     if ui.add_enabled(self.update_rx.is_none()&&self.install_rx.is_none(),egui::Button::new("Kiểm tra bản chính thức trên GitHub")).clicked(){let (tx,rx)=mpsc::channel();self.update_rx=Some(rx);self.update_status="Đang kiểm tra".into();self.release=None;let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(updater::check());ctx.request_repaint();});}
-    ui.label(&self.update_status);
+    ui.label(&self.update_status);if ui.button("Mở GitHub Releases").clicked(){let _=diagnostics::open_url("https://github.com/tamnv2/pickfacedamage1291/releases");}
     if let Some(r)=self.release.clone(){ui.label(&r.notes);let ready=self.live.ready_for_update()&&self.legacy.as_ref().is_some_and(|x|x.as_ref().is_ok_and(|s|s.safe()))&&self.install_rx.is_none();
      if !ready{ui.label("Đăng xuất và đồng bộ hết dữ liệu local trước khi cập nhật.");}
      if ui.add_enabled(ready,egui::Button::new(format!("Cập nhật {}",r.tag))).clicked(){self.update_confirm=true;}

@@ -21,9 +21,12 @@ fn client(gas:bool)->R<Client>{
  b.build().map_err(|_|"Không tạo được HTTP client".into())
 }
 fn post(c:&Client,body:Value)->R<Value>{
- let r=c.post(gateway()?).json(&body).send().map_err(|_|"Gateway chưa phản hồi qua Internet trực tiếp")?;
+ let limit=if body["action"]=="get_image"{80*1024*1024u64}else{16*1024*1024u64};
+ let raw=serde_json::to_vec(&body).map_err(|_|"Không tạo được request")?;
+ crate::diagnostics::meter("apps_script_requests",1);crate::diagnostics::meter("apps_script_upload_bytes",raw.len() as u64);
+ let r=c.post(gateway()?).header("Content-Type","application/json").body(raw).send().map_err(|_|"Gateway chưa phản hồi qua Internet trực tiếp")?;
  if !r.status().is_success(){return Err(format!("Gateway HTTP {}",r.status().as_u16()));}
- let limit=if body["action"]=="get_image"{80*1024*1024u64}else{16*1024*1024u64};let mut bytes=Vec::new();use std::io::Read;r.take(limit+1).read_to_end(&mut bytes).map_err(|_|"Không đọc được phản hồi Gateway")?;if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=serde_json::from_slice(&bytes).map_err(|_|"Gateway không trả JSON hợp lệ")?;
+ let mut bytes=Vec::new();use std::io::Read;r.take(limit+1).read_to_end(&mut bytes).map_err(|_|"Không đọc được phản hồi Gateway")?;crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=serde_json::from_slice(&bytes).map_err(|_|"Gateway không trả JSON hợp lệ")?;
  if !enabled(&j,"ok"){return Err("Gateway từ chối yêu cầu hoặc phiên đã hết hạn.".into());}
  Ok(j)
 }
@@ -41,9 +44,11 @@ struct Session{uid:String,token:String,refresh:String,profile:Profile,expires:In
 fn visible(s:&Session)->Profile{let mut p=s.profile.clone();if s.offline{p.import=false;}p}
 fn direct_profile(c:&Client,uid:&str,token:&str,user:&str)->R<Profile>{
  if uid.is_empty()||!uid.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'||c==b'_'){return Err("UID không hợp lệ".into());}
+ crate::diagnostics::meter("firebase_rtdb_reads",1);
  let r=c.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",token)]).send().map_err(|_|"Không đọc được Firebase trực tiếp")?;
  if !r.status().is_success(){return Err(if matches!(r.status().as_u16(),401|403){"AUTH_REVOKED: Tài khoản không còn quyền truy cập"}else{"Firebase chưa phản hồi hồ sơ"}.into());}
- profile(&r.json::<Value>().map_err(|_|"Hồ sơ Firebase không hợp lệ")?,uid,user).map_err(|e|format!("AUTH_REVOKED: {e}"))
+ let body=r.bytes().map_err(|_|"Hồ sơ Firebase không hợp lệ")?;crate::diagnostics::meter("firebase_rtdb_download_bytes",body.len() as u64);
+ profile(&serde_json::from_slice::<Value>(&body).map_err(|_|"Hồ sơ Firebase không hợp lệ")?,uid,user).map_err(|e|format!("AUTH_REVOKED: {e}"))
 }
 fn firebase_key()->R<&'static str>{
  // Reuse the existing public Firebase client configuration, not any server credential.
@@ -54,10 +59,11 @@ fn firebase_key()->R<&'static str>{
 fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
  let now=Instant::now();
  if s.offline||s.expires.saturating_duration_since(now)<=Duration::from_secs(90){
+  crate::diagnostics::meter("firebase_auth_requests",1);
   let response=c.post("https://securetoken.googleapis.com/v1/token").query(&[("key",firebase_key()?)])
    .form(&[("grant_type","refresh_token"),("refresh_token",s.refresh.as_str())]).send().map_err(|_|"Không làm mới được phiên Firebase")?;
   if !response.status().is_success(){return Err(if matches!(response.status().as_u16(),400|401|403){"AUTH_REVOKED: Phiên đã hết hạn hoặc bị thu hồi"}else{"Firebase chưa làm mới được phiên"}.into());}
-  let j:Value=response.json().map_err(|_|"Phản hồi phiên không hợp lệ")?;
+  let bytes=response.bytes().map_err(|_|"Phản hồi phiên không hợp lệ")?;crate::diagnostics::meter("firebase_auth_download_bytes",bytes.len() as u64);let j:Value=serde_json::from_slice(&bytes).map_err(|_|"Phản hồi phiên không hợp lệ")?;
   if string(&j,"user_id")!=s.uid{return Err("UID phiên mới không khớp".into());}
   let token=string(&j,"id_token");let refresh=string(&j,"refresh_token");
   if token.is_empty()||refresh.is_empty(){return Err("Thiếu thông tin phiên mới".into());}
@@ -148,8 +154,8 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
  // Never advance to latest_seq on an empty/short page: server may have concurrently appended a record.
  Ok(Page{changes:rows.clone(),cursor,more})
 }
-enum Job{Login(String,String,bool),LoginCached,Reconnect,Pull(bool,u64),Logout,QueueList,Save(Input),Send(String),SyncPending,Export(bool,std::path::PathBuf,Vec<Value>,String,String,String),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits}
-enum Event{Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String)}
+enum Job{Login(String,String,bool),LoginCached,Reconnect,Pull(bool,u64),Logout,QueueList,Save(Input),Send(String),SyncPending,Export(bool,std::path::PathBuf,Vec<Value>,String,String,String),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits,Logs(bool),OpenLogs}
+enum Event{Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Logout,Error(String),Queue(Vec<Pending>,String),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String)}
 fn sync_one(c:&Client,s:&mut Session,q:&Queue,id:&str)->R<String>{
  let payload=q.payload(&s.uid,id)?;if !supports_create(c,s)?{return Err("Gateway chưa hỗ trợ ghi Rust v2; phiếu vẫn ở local.".into());}
  match post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload})){
@@ -184,6 +190,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  let mut session:Option<Session>=None;
  let gas=client(true);let direct=client(false);
  while let Ok(job)=rx.recv(){
+  let started=Instant::now();let operation=match &job{Job::Login(..)=>"LOGIN",Job::LoginCached=>"OFFLINE_LOGIN",Job::Logout=>"LOGOUT",Job::Save(..)=>"SAVE_LOCAL",Job::SyncPending|Job::Send(..)=>"SYNC_REPORT",Job::Pull(..)=>"PULL_CHANGES",Job::Edit(..)|Job::SyncEdits|Job::RetryEdit(..)=>"EDIT_REPORT",Job::Export(..)=>"EXPORT",Job::Import(..)|Job::CommitCatalog(..)=>"SKU_IMPORT",_=>"OPERATION"};let prior_uid=session.as_ref().map(|s|s.uid.clone());
   let result: R<Event>=(|| {if !matches!(&job,Job::Login(..)|Job::LoginCached|Job::Logout|Job::Reconnect|Job::ResetPassword(..)){if let Some(s)=session.as_ref(){if s.offline&&s.last_verified.elapsed()>=Duration::from_secs(OFFLINE_LIMIT){return Err("AUTH_REVOKED: Phiên offline đã hết hạn; dữ liệu đã lưu vẫn được giữ".into());}}}match job{
    Job::Logout=>{if let Some(s)=session.as_ref(){let _=audit(s,"LOGOUT",json!({}));if let Ok(c)=gas.as_ref(){let _=flush_audit(c,s);}}session=None;crate::secure::clear()?;Ok(Event::Logout)}
    Job::Login(user,password,remember)=>{
@@ -290,6 +297,29 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let r=post(c,json!({"action":"delete_audit_range","id_token":signed["id_token"],"payload":{"from_server_time":start,"to_server_time":end}}))?;
     let n=r["deleted_count"].as_u64().ok_or("Thiếu xác nhận xóa nhật ký")?;
     Ok(Event::AuditDeleted(format!("Đã xác nhận xóa {n} nhật ký trong phạm vi đã chọn; audit xóa phiếu được giữ theo quy tắc Gateway.")))
+   }
+   Job::OpenLogs=>{let s=session.as_ref().ok_or("Chưa đăng nhập")?;crate::diagnostics::open_dir(&crate::diagnostics::log_dir(&s.uid)?)?;Ok(Event::LogStatus("Đã mở thư mục logs local".into()))}
+   Job::Logs(upload)=>{
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;
+    if upload{
+     if s.offline{return Err("Cần kết nối mạng để gửi logs".into())}
+     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
+     let c=gas.as_ref().map_err(Clone::clone)?;
+     use base64::Engine;use sha2::{Digest,Sha256};
+     let mut sent=0;
+     for path in crate::diagnostics::files(&s.uid,true)?{
+      let bytes=std::fs::read(&path).map_err(|_|"Không đọc được log")?;
+      if bytes.is_empty()||bytes.len()>8*1024*1024{continue}
+      let hash=format!("{:x}",Sha256::digest(&bytes));let marker=path.with_extension(format!("{hash}.sent"));
+      if marker.exists(){continue}
+      let name=path.file_name().and_then(|p|p.to_str()).ok_or("Tên log không hợp lệ")?;
+      let r=post(c,json!({"action":"upload_log","id_token":s.token,"payload":{"file_name":format!("rust_{}_{name}",&hash[..16]),"data_base64":base64::engine::general_purpose::STANDARD.encode(&bytes)}}))?;
+      if string(&r,"file_id").is_empty(){return Err("Chưa xác nhận log trên Drive".into())}
+      std::fs::write(marker,b"sent").map_err(|_|"Không lưu được trạng thái gửi log")?;sent+=1;
+     }
+     let (n,b)=crate::diagnostics::log_stats(&s.uid)?;
+     Ok(Event::LogStatus(format!("Đã gửi {sent} file logs hoàn tất. Local: {n} file / {}",crate::diagnostics::human(b))))
+    }else{let (n,b)=crate::diagnostics::log_stats(&s.uid)?;Ok(Event::LogStatus(format!("Local: {n} file / {}",crate::diagnostics::human(b))))}
    }
    Job::ViewImage(im)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.offline{fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
@@ -470,6 +500,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     Ok(Event::Page(products,page))
    }
   }})();
+  if let Some(uid)=session.as_ref().map(|s|s.uid.as_str()).or(prior_uid.as_deref()){crate::diagnostics::log(uid,operation,result.is_ok(),started.elapsed().as_millis());}
   let event=match result{Err(e) if e.starts_with("AUTH_REVOKED:")=>{session=None;let _=crate::secure::clear();Event::SessionInvalid(e.trim_start_matches("AUTH_REVOKED: ").to_owned())},Err(e)=>Event::Error(e),Ok(e)=>e};
   if let Some(s)=session.as_ref(){if tx.send(Event::Permissions(visible(s))).is_err(){break;}}
   if tx.send(event).is_err(){break;}
@@ -477,7 +508,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  }
 }
 pub struct LiveUi{
- user:String,password:String,profile:Option<Profile>,status:String,entry_selected:usize,preview_path:Option<std::path::PathBuf>,entry_photo:Option<egui::TextureHandle>,preview_rx:Option<mpsc::Receiver<Result<egui::ColorImage,String>>>,preview_error:String,paste_rx:Option<mpsc::Receiver<R<std::path::PathBuf>>>,report_all:bool,report_date:String,report_all_confirm:bool,selected_reports:std::collections::BTreeSet<String>,delete_many:Vec<Value>,
+ user:String,password:String,profile:Option<Profile>,status:String,entry_selected:usize,preview_path:Option<std::path::PathBuf>,entry_photo:Option<egui::TextureHandle>,preview_rx:Option<mpsc::Receiver<Result<egui::ColorImage,String>>>,preview_error:String,paste_rx:Option<mpsc::Receiver<R<std::path::PathBuf>>>,report_all:bool,report_date:String,report_all_confirm:bool,logs_view:bool,logs_status:String,logs_confirm:bool,selected_reports:std::collections::BTreeSet<String>,delete_many:Vec<Value>,
  worker:Option<(mpsc::Sender<Job>,mpsc::Receiver<Event>)>,busy:bool,saving:bool,next_refresh:Instant,next_edit:Instant,load_edits:bool,
  products:BTreeMap<String,Value>,reports:BTreeMap<String,Value>,
  product_cursor:u64,report_cursor:u64,product_more:bool,report_more:bool,
@@ -485,15 +516,15 @@ pub struct LiveUi{
 }
 impl LiveUi{
  pub fn ready_for_update(&self)->bool{!self.busy&&self.profile.is_none()}
- pub fn new()->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),entry_selected:0,preview_path:None,entry_photo:None,preview_rx:None,preview_error:String::new(),paste_rx:None,report_all:false,report_date:chrono::Local::now().format("%Y-%m-%d").to_string(),report_all_confirm:false,selected_reports:std::collections::BTreeSet::new(),delete_many:vec![],worker:None,busy:false,saving:false,next_refresh:Instant::now()+Duration::from_secs(300),next_edit:Instant::now(),load_edits:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember:false,account_view:false,account_kind:0,account_value:String::new(),account_password:String::new(),account_confirm:false,user_draft:None,admin_password:String::new(),admin_confirm:false,edit_queue:vec![],archive_confirm:None,catalog_refresh:false,report_refresh:false,audit_due:false,view_image:None,image_zoom:1.0,image_report:None,migration_confirm:false,audit_delete_confirm:false,audit_from:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_to:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_password:String::new(),local_skus:vec![],sku_approve:None,rebase_confirm:None}}
- fn clear(&mut self){self.entry_selected=0;self.preview_path=None;self.entry_photo=None;self.preview_rx=None;self.preview_error.clear();self.paste_rx=None;self.report_all=false;self.report_all_confirm=false;self.selected_reports.clear();self.delete_many.clear();self.report_date=chrono::Local::now().format("%Y-%m-%d").to_string();self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.saving=false;self.load_edits=false;self.next_refresh=Instant::now()+Duration::from_secs(300);self.next_edit=Instant::now();self.account_view=false;self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.edit_queue.clear();self.archive_confirm=None;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.view_image=None;self.image_report=None;self.migration_confirm=false;self.audit_delete_confirm=false;self.audit_password.clear();self.local_skus.clear();self.sku_approve=None;self.rebase_confirm=None;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}
+ pub fn new()->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),entry_selected:0,preview_path:None,entry_photo:None,preview_rx:None,preview_error:String::new(),paste_rx:None,report_all:false,report_date:chrono::Local::now().format("%Y-%m-%d").to_string(),report_all_confirm:false,logs_view:false,logs_status:"Chưa làm mới".into(),logs_confirm:false,selected_reports:std::collections::BTreeSet::new(),delete_many:vec![],worker:None,busy:false,saving:false,next_refresh:Instant::now()+Duration::from_secs(300),next_edit:Instant::now(),load_edits:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember:false,account_view:false,account_kind:0,account_value:String::new(),account_password:String::new(),account_confirm:false,user_draft:None,admin_password:String::new(),admin_confirm:false,edit_queue:vec![],archive_confirm:None,catalog_refresh:false,report_refresh:false,audit_due:false,view_image:None,image_zoom:1.0,image_report:None,migration_confirm:false,audit_delete_confirm:false,audit_from:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_to:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_password:String::new(),local_skus:vec![],sku_approve:None,rebase_confirm:None}}
+ fn clear(&mut self){self.entry_selected=0;self.preview_path=None;self.entry_photo=None;self.preview_rx=None;self.preview_error.clear();self.paste_rx=None;self.report_all=false;self.report_all_confirm=false;self.logs_view=false;self.logs_status="Chưa làm mới".into();self.logs_confirm=false;self.selected_reports.clear();self.delete_many.clear();self.report_date=chrono::Local::now().format("%Y-%m-%d").to_string();self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.saving=false;self.load_edits=false;self.next_refresh=Instant::now()+Duration::from_secs(300);self.next_edit=Instant::now();self.account_view=false;self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.edit_queue.clear();self.archive_confirm=None;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.view_image=None;self.image_report=None;self.migration_confirm=false;self.audit_delete_confirm=false;self.audit_password.clear();self.local_skus.clear();self.sku_approve=None;self.rebase_confirm=None;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}
  fn send(&mut self,job:Job,ctx:&egui::Context){
   if self.busy{return;}
   if self.worker.is_none(){
    let (a,b)=mpsc::channel();let (c,d)=mpsc::channel();let ctx=ctx.clone();
    std::thread::spawn(move||run_worker(b,c,ctx));self.worker=Some((a,d));
   }
-  let count=match &job{Job::Login(..)=>2,Job::LoginCached=>0,Job::Reconnect=>2,Job::Pull(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::SyncEdits|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)|Job::DeleteMany(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit|Job::EditList|Job::ArchiveEdit(..)=>0,Job::RetryEdit(..)|Job::ViewImage(..)=>1,Job::MigrateLegacy=>0,Job::DeleteAudit(..)=>2,Job::SaveLocalSku(..)|Job::ReadLocalSku=>0,Job::ApproveSku(..)|Job::RebaseEdit(..)|Job::SaveImage(..)=>1,Job::ResetPassword(..)|Job::AdminRead(..)=>1};
+  let count=match &job{Job::Login(..)=>2,Job::LoginCached=>0,Job::Reconnect=>2,Job::Pull(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::SyncEdits|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)|Job::DeleteMany(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit|Job::EditList|Job::ArchiveEdit(..)=>0,Job::RetryEdit(..)|Job::ViewImage(..)=>1,Job::MigrateLegacy=>0,Job::DeleteAudit(..)=>2,Job::SaveLocalSku(..)|Job::ReadLocalSku=>0,Job::ApproveSku(..)|Job::RebaseEdit(..)|Job::SaveImage(..)=>1,Job::ResetPassword(..)|Job::AdminRead(..)=>1,Job::Logs(..)|Job::OpenLogs=>0};
   let saving=matches!(&job,Job::Save(..));if self.worker.as_ref().unwrap().0.send(job).is_ok(){self.busy=true;self.saving=saving;self.requests+=count;self.status="Đang xử lý...".into();}else{self.worker=None;self.clear();self.status="Luồng kết nối đã dừng".into();}
  }
  fn receive(&mut self,ctx:&egui::Context){
@@ -506,6 +537,7 @@ impl LiveUi{
     Event::SessionInvalid(msg)=>{let draft=self.input.clone();self.clear();self.input=draft;self.status=msg;},
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
     Event::Error(e)=>{self.report_loaded=false;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.status=e;},
+    Event::LogStatus(msg)=>self.logs_status=msg,
     Event::Exported(e)=>self.status=e,
     Event::AccountChanged(msg)=>{self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.status=msg;},
     Event::UserSaved(msg)=>{self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.admin_rows.clear();self.status=msg;},
@@ -543,17 +575,18 @@ impl LiveUi{
   let mut change=None;
   ui.horizontal_wrapped(|ui|{
    if p.entry&&ui.selectable_label(!*settings&&self.entry_view,"Nhập hư hỏng").clicked(){change=Some(0);}
-   if p.read&&ui.selectable_label(!*settings&&!self.entry_view&&!self.admin_view&&!self.account_view&&!self.show_products,"Danh sách đã nhập").clicked(){change=Some(1);}
-   if p.import&&ui.selectable_label(!*settings&&!self.entry_view&&!self.admin_view&&!self.account_view&&self.show_products,"Danh mục SKU").clicked(){change=Some(2);}
+   if p.read&&ui.selectable_label(!*settings&&!self.entry_view&&!self.admin_view&&!self.account_view&&!self.logs_view&&!self.show_products,"Danh sách đã nhập").clicked(){change=Some(1);}
+   if p.import&&ui.selectable_label(!*settings&&!self.entry_view&&!self.admin_view&&!self.account_view&&!self.logs_view&&self.show_products,"Danh mục SKU").clicked(){change=Some(2);}
    if ui.selectable_label(*settings,"Cài đặt").clicked(){*settings=true;}
    if !self.offline&&p.role.eq_ignore_ascii_case("admin"){
     if ui.add_enabled(!self.busy,egui::Button::new("Quản lý nhân sự").selected(!*settings&&self.admin_view&&!self.audit_view)).clicked(){change=Some(3);}
     if ui.add_enabled(!self.busy,egui::Button::new("Lịch sử").selected(!*settings&&self.admin_view&&self.audit_view)).clicked(){change=Some(4);}
    }
    if ui.selectable_label(!*settings&&self.account_view,"Tài khoản").clicked(){change=Some(5);}
+   if ui.selectable_label(!*settings&&self.logs_view,"Logs").clicked(){change=Some(6);}
   });
   if let Some(tab)=change{
-   *settings=false;self.entry_view=tab==0;self.admin_view=matches!(tab,3|4);self.account_view=tab==5;
+   *settings=false;self.entry_view=tab==0;self.admin_view=matches!(tab,3|4);self.account_view=tab==5;self.logs_view=tab==6;if self.logs_view{self.send(Job::Logs(false),ctx);}
    if matches!(tab,1|2){self.show_products=tab==2;self.filter.clear();}
    if self.admin_view{let audit=tab==4;if self.audit_view!=audit{self.admin_rows.clear();self.user_draft=None;self.admin_confirm=false;self.admin_password.clear();self.audit_delete_confirm=false;self.audit_password.clear();}self.audit_view=audit;self.send(Job::AdminRead(audit,None),ctx);}
   }
@@ -744,6 +777,25 @@ impl LiveUi{
    if cancel{self.user_draft=None;self.admin_confirm=false;self.admin_password.clear();}else if send{let draft=d.clone();let pw=std::mem::take(&mut self.admin_password);self.admin_confirm=false;self.send(Job::SaveUser(draft,pw),ctx);}
   }
  }
+ fn logs_panel(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
+  ui.group(|ui|{ui.strong("Nhật ký chẩn đoán ứng dụng");
+   ui.label("Nhật ký ghi thao tác, thời gian xử lý và trạng thái. Không ghi password, token, nội dung phiếu hoặc ảnh.");
+   ui.label(&self.logs_status);
+   ui.horizontal_wrapped(|ui|{
+    if ui.add_enabled(!self.busy,egui::Button::new("Làm mới")).clicked(){self.send(Job::Logs(false),ctx);}
+    if ui.add_enabled(!self.busy,egui::Button::new("Mở thư mục logs local")).clicked(){self.send(Job::OpenLogs,ctx);}
+    if ui.button("Mở Logs trên Drive").clicked(){if let Err(e)=crate::diagnostics::open_url("https://drive.google.com/drive/folders/1Z19VgAAmCN1u7z_xSSztx9IVuq3kFSlK"){self.logs_status=e;}}
+    if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Gửi logs lên Drive")).clicked(){self.logs_confirm=true;}
+   });
+   if self.logs_confirm{ui.horizontal(|ui|{ui.label("Gửi các file logs đã hoàn tất lên Drive?");if ui.add_enabled(!self.busy,egui::Button::new("Xác nhận")).clicked(){self.logs_confirm=false;self.send(Job::Logs(true),ctx);}if ui.button("Hủy").clicked(){self.logs_confirm=false;}});}
+   ui.label("Không xóa logs local sau khi gửi hoặc cập nhật phiên bản.");
+  });
+ }
+ pub fn logout_from_settings(&mut self,ctx:&egui::Context){if self.profile.is_some()&&!self.busy{self.clear();self.send(Job::Logout,ctx);}}
+ pub fn settings_session(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
+  ui.group(|ui|{ui.strong("Phiên đăng nhập");ui.label(self.header_status());if ui.add_enabled(self.profile.is_some()&&!self.busy,egui::Button::new("Đăng xuất tài khoản")).clicked(){self.logout_from_settings(ctx);}});
+  if self.profile.as_ref().is_some_and(|p|p.role.eq_ignore_ascii_case("admin")){ui.group(|ui|{ui.strong("Theo dõi usage — ADMIN");let v=crate::diagnostics::usage();egui::Grid::new("usage_session").striped(true).show(ui,|ui|{for (key,label) in [("apps_script_requests","Gateway: lượt yêu cầu"),("apps_script_upload_bytes","Gateway: tải lên"),("apps_script_download_bytes","Gateway: tải xuống"),("firebase_rtdb_reads","Firebase: đọc hồ sơ"),("firebase_rtdb_download_bytes","Firebase: dữ liệu hồ sơ"),("firebase_auth_requests","Firebase: làm mới phiên")]{ui.label(label);let n=v[key].as_u64().unwrap_or(0);ui.label(if key.ends_with("bytes"){crate::diagnostics::human(n)}else{n.to_string()});ui.end_row();}});ui.label("Số đo phiên ứng dụng hiện tại, không phải quota hoặc tổng usage toàn hệ thống.");});}
+ }
  fn account_panel(&mut self,ui:&mut egui::Ui,ctx:&egui::Context,p:&Profile){
   ui.heading("Tài khoản");ui.label(format!("{} | {} | {}",p.username,p.display,p.email));
   ui.add_enabled_ui(!self.busy&&!self.offline&&!self.account_confirm,|ui|{
@@ -789,7 +841,7 @@ impl LiveUi{
    ui.horizontal(|ui|{ui.strong(format!("{} | {}",p.username,p.role));ui.label(if p.entry{"Có quyền nhập"}else{"Không có quyền nhập"});if ui.add_enabled(!self.busy,egui::Button::new("Đăng xuất")).clicked(){self.clear();self.send(Job::Logout,ctx);}});
    if self.profile.is_some(){
     if self.offline{ui.colored_label(egui::Color32::from_rgb(180,105,30),"OFFLINE — lưu local, chưa gửi Google");if ui.add_enabled(!self.busy,egui::Button::new("Kết nối lại và xác minh")).clicked(){self.send(Job::Reconnect,ctx);}}
-    if self.account_view{self.account_panel(ui,ctx,&p);}else if self.admin_view&&!self.offline&&p.role.eq_ignore_ascii_case("admin"){self.admin_panel(ui,ctx);}else if self.entry_view&&p.entry{self.entry(ui,ctx);}else{
+    if self.logs_view{self.logs_panel(ui,ctx);}else if self.account_view{self.account_panel(ui,ctx,&p);}else if self.admin_view&&!self.offline&&p.role.eq_ignore_ascii_case("admin"){self.admin_panel(ui,ctx);}else if self.entry_view&&p.entry{self.entry(ui,ctx);}else{
     let products=self.show_products;
     if (products&&!p.import)||(!products&&!p.read){ui.label("Không có quyền xem danh sách.");return;}
     ui.strong(if products{"Cập nhật và tìm kiếm danh mục SKU"}else{"Công cụ danh sách"});
