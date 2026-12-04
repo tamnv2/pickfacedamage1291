@@ -7,14 +7,14 @@ use std::{path::PathBuf,time::Duration,io::Cursor};
 type R<T>=Result<T,String>;
 fn err<T:std::fmt::Display>(e:T)->String{e.to_string()}
 #[derive(Clone)]
-pub struct Input{pub sku:String,pub date:String,pub hour:String,pub minute:String,pub shift:String,pub location:String,pub qty:String,pub paths:Vec<PathBuf>}
-impl Default for Input{fn default()->Self{let now=chrono::Local::now();Self{sku:String::new(),date:now.format("%Y-%m-%d").to_string(),hour:now.format("%H").to_string(),minute:now.format("%M").to_string(),shift:"Ca 1".into(),location:String::new(),qty:"1".into(),paths:vec![]}}}
+pub struct Input{pub sku:String,pub date:String,pub hour:String,pub minute:String,pub shift:String,pub location:String,pub qty:String,pub base_override:Option<String>,pub paths:Vec<PathBuf>}
+impl Default for Input{fn default()->Self{let now=chrono::Local::now();Self{sku:String::new(),date:now.format("%Y-%m-%d").to_string(),hour:now.format("%H").to_string(),minute:now.format("%M").to_string(),shift:"Ca 1".into(),location:String::new(),qty:"1".into(),base_override:None,paths:vec![]}}}
 #[derive(Clone)]
-pub struct Pending{pub id:String,pub sku:String,pub status:String,pub message:String,pub images:usize}
+pub struct Pending{pub id:String,pub sku:String,pub status:String,pub message:String,pub images:usize,pub report:Value}
 pub struct Queue{db:Connection}
 impl Queue{
  pub fn open()->R<Self>{
-  let base=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Không tìm thấy LocalAppData")?.join("PickfaceDamage1291-RustPreview");
+  let base=crate::storage::root()?;
   std::fs::create_dir_all(&base).map_err(err)?;
   Self::at(base.join("outbox-v2.db"))
  }
@@ -53,11 +53,12 @@ impl Queue{
   let old:Value=serde_json::from_str(&existing).map_err(err)?;
   if old["report"]!=p["report"]||old["images"]!=p["images"]{return Err("Phiếu cũ xung đột với phiếu đã nhập; không ghi đè".into())}Ok(false)
  }
- pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0) FROM pending WHERE uid=?1 ORDER BY CASE WHEN status IN ('PENDING','ERROR') THEN 0 ELSE 1 END, created DESC LIMIT 500").map_err(err)?;
- let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize})}).map_err(err)?;
+ pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0),json_extract(payload,'$.report') FROM pending WHERE uid=?1 AND status!='SYNCED' ORDER BY created DESC").map_err(err)?;
+ let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize,report:serde_json::from_str(&r.get::<_,String>(5)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(5,rusqlite::types::Type::Text,Box::new(e)))?})}).map_err(err)?;
  rows.collect::<Result<Vec<_>,_>>().map_err(err)}
- pub fn audit_add(&self,uid:&str,action:&str,details:Value)->R<()>{
-  let id=uuid::Uuid::new_v4().simple().to_string();let p=json!({"event_id":id,"device_id":"rust-v2","session_id":"","action":action,"client_time":chrono::Utc::now().to_rfc3339(),"details":details});
+ pub fn audit_add(&self,uid:&str,action:&str,details:Value)->R<()>{self.audit_add_device(uid,"rust-v2",action,details)}
+ pub fn audit_add_device(&self,uid:&str,device:&str,action:&str,details:Value)->R<()>{
+  let id=uuid::Uuid::new_v4().simple().to_string();let p=json!({"event_id":id,"device_id":device,"session_id":"","action":action,"client_time":chrono::Utc::now().to_rfc3339(),"details":details});
   self.db.execute("INSERT INTO audit_pending(uid,event_id,payload) VALUES(?1,?2,?3)",params![uid,id,p.to_string()]).map_err(err)?;Ok(())
  }
  pub fn audit_pending(&self,uid:&str)->R<Vec<Value>>{let mut s=self.db.prepare("SELECT payload FROM audit_pending WHERE uid=?1 AND sent=0 ORDER BY created,event_id LIMIT 20").map_err(err)?;let rows=s.query_map([uid],|r|r.get::<_,String>(0)).map_err(err)?;let mut out=vec![];for r in rows{out.push(serde_json::from_str(&r.map_err(err)?).map_err(err)?);}Ok(out)}
@@ -87,7 +88,7 @@ impl Queue{
 }
 pub fn preserve_originals(uid:&str,id:&str,paths:&[PathBuf],images:&[Value])->R<()>{
  if paths.len()!=images.len()||!uid.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'||x==b'_')||!id.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'){return Err("Đường dẫn lưu ảnh không hợp lệ".into())}
- let root=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Thiếu LocalAppData")?.join("PickfaceDamage1291-RustPreview").join("originals").join(uid).join(id);
+ let root=crate::storage::root()?.join("originals").join(uid).join(id);
  if !paths.is_empty(){std::fs::create_dir_all(&root).map_err(err)?;}
  for (i,(p,im)) in paths.iter().zip(images).enumerate(){
   let raw=std::fs::read(p).map_err(err)?;if raw.len()>32*1024*1024{return Err("Ảnh gốc vượt giới hạn".into())}
@@ -138,7 +139,7 @@ pub fn prepare(i:Input)->R<Value>{
    let sha=format!("{:x}",Sha256::digest(&bytes));if !hashes.insert(sha.clone()){return Err("Có ảnh trùng trong phiếu.".into());}
    images.push(json!({"sequence":idx+1,"mime_type":mime,"sha256":sha,"original_sha256":original_sha,"data_base64":STANDARD.encode(&bytes)}));
  }
- Ok(json!({"report":{"report_id":uuid::Uuid::new_v4().simple().to_string(),"sku":sku,"occurred_date":i.date,"hour":h,"minute":m,"shift":i.shift,"location":loc,"quantity":q,"version":1,"created_at":chrono::Utc::now().to_rfc3339()},"images":images}))
+ Ok(json!({"report":{"report_id":uuid::Uuid::new_v4().simple().to_string(),"sku":sku,"occurred_date":i.date,"hour":h,"minute":m,"shift":i.shift,"location":loc,"quantity":q,"base_override":i.base_override,"version":1,"created_at":chrono::Utc::now().to_rfc3339()},"images":images}))
 }
 pub fn validate_receipt(payload:&Value,result:&Value)->R<&'static str>{
  if result["report_id"]!=payload["report"]["report_id"]{return Err("ID phản hồi không khớp".into());}

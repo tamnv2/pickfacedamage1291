@@ -6,14 +6,22 @@ fn err(e:impl std::fmt::Display)->String{e.to_string()}
 pub struct Cache{db:Connection}
 pub struct Snapshot{pub products:BTreeMap<String,Value>,pub reports:BTreeMap<String,Value>,pub product_cursor:u64,pub report_cursor:u64,pub products_complete:bool,pub reports_complete:bool}
 impl Cache{
- pub fn open()->R<Self>{let root=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Thiếu LocalAppData")?.join("PickfaceDamage1291-RustPreview");std::fs::create_dir_all(&root).map_err(err)?;Self::at(root.join("read-cache-v2.db"))}
+ pub fn open()->R<Self>{let root=crate::storage::root()?;std::fs::create_dir_all(&root).map_err(err)?;Self::at(root.join("read-cache-v2.db"))}
  pub(crate) fn at(path:PathBuf)->R<Self>{let db=Connection::open(path).map_err(err)?;db.busy_timeout(Duration::from_secs(5)).map_err(err)?;db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS cache(uid TEXT NOT NULL,kind INTEGER NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(uid,kind,id));CREATE TABLE IF NOT EXISTS cursor(uid TEXT NOT NULL,kind INTEGER NOT NULL,seq INTEGER NOT NULL,complete INTEGER NOT NULL,PRIMARY KEY(uid,kind));").map_err(err)?;Ok(Self{db})}
  fn position(&self,uid:&str,kind:i32)->R<(u64,bool)>{let mut s=self.db.prepare("SELECT seq,complete FROM cursor WHERE uid=?1 AND kind=?2").map_err(err)?;let mut rows=s.query(params![uid,kind]).map_err(err)?;match rows.next().map_err(err)?{Some(r)=>Ok((r.get(0).map_err(err)?,r.get(1).map_err(err)?)),None=>Ok((0,false))}}
  fn load(&self,uid:&str,kind:i32)->R<BTreeMap<String,Value>>{let mut s=self.db.prepare("SELECT id,body FROM cache WHERE uid=?1 AND kind=?2").map_err(err)?;let mut rows=s.query(params![uid,kind]).map_err(err)?;let mut out=BTreeMap::new();while let Some(r)=rows.next().map_err(err)?{let id:String=r.get(0).map_err(err)?;let body:String=r.get(1).map_err(err)?;out.insert(id,serde_json::from_str(&body).map_err(err)?);}Ok(out)}
+ pub fn product(&self,uid:&str,sku:&str)->R<Value>{let body:String=self.db.query_row("SELECT body FROM cache WHERE uid=?1 AND kind=0 AND id=?2",params![uid,sku],|r|r.get(0)).map_err(|_|"SKU chưa có trong danh mục local")?;serde_json::from_str(&body).map_err(err)}
  pub fn snapshot(&self,uid:&str,read:bool)->R<Snapshot>{let (pc,pp)=self.position(uid,0)?;let (rc,rp)=if read{self.position(uid,1)?}else{(0,false)};Ok(Snapshot{products:self.load(uid,0)?,reports:if read{self.load(uid,1)?}else{BTreeMap::new()},product_cursor:pc,report_cursor:rc,products_complete:pp,reports_complete:rp})}
  pub fn apply(&mut self,uid:&str,products:bool,after:u64,cursor:u64,more:bool,rows:&[Value])->R<()>{
-  let kind=if products{0}else{1};
+  self.apply_pages(uid,&[(products,after,cursor,more,rows)])
+ }
+ pub fn apply_pages(&mut self,uid:&str,pages:&[(bool,u64,u64,bool,&[Value])])->R<()>{
   let t=self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(err)?;
+  for &(products,after,cursor,more,rows) in pages{Self::apply_one(&t,uid,products,after,cursor,more,rows)?;}
+  t.commit().map_err(err)
+ }
+ fn apply_one(t:&rusqlite::Transaction<'_>,uid:&str,products:bool,after:u64,cursor:u64,more:bool,rows:&[Value])->R<()>{
+  let kind=if products{0}else{1};
   let stored:u64=t.query_row("SELECT COALESCE((SELECT seq FROM cursor WHERE uid=?1 AND kind=?2),0)",params![uid,kind],|r|r.get(0)).map_err(err)?;
   if stored!=after||cursor<after{return Err("Cache đã đổi từ phiên khác; đăng nhập lại để đọc cursor mới.".into());}
   let mut seq=after;
@@ -26,10 +34,12 @@ impl Cache{
    }
   }
   if seq!=cursor||more&&seq==after{return Err("Cursor trang không hợp lệ".into())}
-  t.execute("INSERT INTO cursor(uid,kind,seq,complete) VALUES (?1,?2,?3,?4) ON CONFLICT(uid,kind) DO UPDATE SET seq=excluded.seq,complete=excluded.complete",params![uid,kind,cursor,!more]).map_err(err)?;t.commit().map_err(err)
+  t.execute("INSERT INTO cursor(uid,kind,seq,complete) VALUES (?1,?2,?3,?4) ON CONFLICT(uid,kind) DO UPDATE SET seq=excluded.seq,complete=excluded.complete",params![uid,kind,cursor,!more]).map_err(err)?;Ok(())
  }
 }
 #[cfg(test)]mod tests{use super::*;use serde_json::json;
  #[test]fn transactional_and_per_user(){let d=tempfile::tempdir().unwrap();let p=d.path().join("c.db");let mut c=Cache::at(p.clone()).unwrap();let row=json!({"change_seq":1,"report":{"report_id":"r"},"images":[]});c.apply("a",false,0,1,false,&[row.clone()]).unwrap();assert_eq!(c.snapshot("a",true).unwrap().reports.len(),1);assert!(c.snapshot("b",true).unwrap().reports.is_empty());assert!(c.snapshot("a",false).unwrap().reports.is_empty());assert!(c.apply("a",false,1,3,false,&[json!({"change_seq":2,"report":{"report_id":"s"},"images":[]}),json!({"change_seq":3})]).is_err());drop(c);let mut c=Cache::at(p).unwrap();assert_eq!(c.snapshot("a",true).unwrap().report_cursor,1);assert_eq!(c.snapshot("a",true).unwrap().reports.len(),1);c.apply("a",false,1,2,false,&[json!({"change_seq":2,"deleted":true,"report":{"report_id":"r"}})]).unwrap();assert!(c.snapshot("a",true).unwrap().reports.is_empty());}
  #[test]fn stale_cursor_rejected(){let d=tempfile::tempdir().unwrap();let mut c=Cache::at(d.path().join("c.db")).unwrap();c.apply("a",true,0,1,false,&[json!({"change_seq":1,"sku":"10000001"})]).unwrap();assert!(c.apply("a",true,0,0,false,&[]).is_err());}
 }
+
+#[cfg(test)]mod combined_tests{use super::*;use serde_json::json;#[test]fn both_pages_are_atomic(){let d=tempfile::tempdir().unwrap();let mut c=Cache::at(d.path().join("cache.db")).unwrap();let products=[json!({"change_seq":1,"sku":"10000001"})];let bad=[json!({"change_seq":2})];assert!(c.apply_pages("a",&[(true,0,1,false,&products),(false,0,2,false,&bad)]).is_err());assert!(c.snapshot("a",true).unwrap().products.is_empty());}}

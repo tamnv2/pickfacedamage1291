@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E029",
+  "last_checkpoint": "PFD-001-E030",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -612,6 +612,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/83ff4f177229ed20829e1fd4ccdfcbf05e05a0cc",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47375741102"
       ]
+    },
+    {
+      "id": "PFD-001-E030",
+      "date_vn": "2026-12-04",
+      "topic": "Restore original Rust desktop workflow; exact official opt-in build gate",
+      "kind": "IMPLEMENTATION",
+      "status": "RELEASE_CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "Restored legacy workflow in source 4e5a105f11f6ae89e55cb07a9988cab313077dc2; intermediate Windows CI passes 47375741102,47378017189,47378777330,47379342294,47379656908,47379906057,47380651179. Reviewed synthetic rendered entry/report/login from 47380651179; not actual legacy Windows side-by-side screenshot or field acceptance.",
+        "Existing scoped Apps Script Gateway v25 deployed and live read-only verified in run 47380097653, with base-unit override and batched incremental sync. No new cloud resources, permission changes, data mutation or deletion.",
+        "OWNER again requests finished official release; exact-source Windows test/render/build/self-test and asset readback gate. Opt-in Rust v2.0.1; keep v1.4.33 latest for old updater and pending data. No automatic fleet upgrade.",
+        "Remaining limitations: field validation on two real Windows PCs, exact legacy screenshots/all DPI/Office export visual comparison and warehouse performance benchmark; v1 pending edits/deletes/SKU/audit must be completed in v1. No claims of FIELD_PASS or OWNER_PASS."
+      ],
+      "next_action": "Verify exact v2.0.1 workflow, public release and asset digest; then record actual receipt. Do not report publication before it exists.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/4e5a105f11f6ae89e55cb07a9988cab313077dc2",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47380651179",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47380097653"
+      ]
     }
   ],
   "resume": {
@@ -629,17 +649,17 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Rust v2.0.1 legacy UI and workflow parity"
+      "Exact-source Windows official v2.0.1 opt-in release gates"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "First UI patch pending exact CI; missing legacy features and actual Windows visual/field validation"
+      "Field validation and exact legacy appearance/export comparison not yet verified"
     ],
     "next_actions": [
-      "Restore remaining v1.4.33 UI and business features on Rust branch, verify against actual Windows screenshots and functional matrix before releasing corrected v2.0.1."
+      "Verify exact v2.0.1 workflow, public release and asset digest; then record actual receipt. Do not report publication before it exists."
     ],
-    "release_boundary": "v2.0.0 public but OWNER rejects UI; v1.4.33 remains latest. No further official release until legacy parity is verified."
+    "release_boundary": "OWNER requests official v2.0.1; publish only after automated exact-source gates and readback. Keep v1.4.33 latest; no forced rollout or field acceptance claim."
   }
 }

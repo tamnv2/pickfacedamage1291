@@ -17,7 +17,7 @@ fn w(n:Node<'_, '_>,name:&str)->bool{n.has_tag_name((W,name))}
 fn content(n:Node<'_, '_>)->String{n.descendants().filter(|x|w(*x,"t")).filter_map(|x|x.text()).collect::<Vec<_>>().join("")}
 fn esc(s:&str)->String{s.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;")}
 fn decode_source(s:&str)->R<Vec<u8>>{let part=s.split("\"\"\"").nth(1).ok_or("Mẫu nguồn không hợp lệ")?;STANDARD.decode(part.split_whitespace().collect::<String>()).map_err(err)}
-fn entry_date(v:&Value)->R<NaiveDate>{
+pub(crate) fn entry_date(v:&Value)->R<NaiveDate>{
  let t=val(v,"created_at");
  if let Ok(dt)=DateTime::parse_from_rfc3339(&t){return Ok(dt.with_timezone(&FixedOffset::east_opt(7*3600).unwrap()).date_naive());}
  for f in ["%Y-%m-%dT%H:%M:%S%.f","%Y-%m-%d %H:%M:%S","%H:%M:%S %d/%m/%Y"]{

@@ -46,7 +46,7 @@ pub fn copy_pending_creates(uid:&str,user:&str,q:&crate::queue::Queue)->R<(usize
  let c=Connection::open_with_flags(&db,OpenFlags::SQLITE_OPEN_READ_ONLY|OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(err)?;
  c.busy_timeout(Duration::from_secs(3)).map_err(err)?;c.execute_batch("PRAGMA query_only=ON;BEGIN;").map_err(err)?;
  let mut st=c.prepare("SELECT report_id,occurred_date,occurred_hour,occurred_minute,shift,sku,location,quantity,created_at,version,sync_status FROM damage_reports WHERE LOWER(created_by)=LOWER(?1) AND UPPER(sync_status)!='SYNCED' ORDER BY created_at").map_err(err)?;
- let rows=st.query_map([user],|r|Ok((r.get::<_,String>(0)?,Input{date:r.get(1)?,hour:r.get::<_,i64>(2)?.to_string(),minute:r.get::<_,i64>(3)?.to_string(),shift:r.get(4)?,sku:r.get(5)?,location:r.get(6)?,qty:r.get(7)?,paths:vec![]},r.get::<_,String>(8)?,r.get::<_,i64>(9)?,r.get::<_,String>(10)?))).map_err(err)?;
+ let rows=st.query_map([user],|r|Ok((r.get::<_,String>(0)?,Input{date:r.get(1)?,hour:r.get::<_,i64>(2)?.to_string(),minute:r.get::<_,i64>(3)?.to_string(),shift:r.get(4)?,sku:r.get(5)?,location:r.get(6)?,qty:r.get(7)?,base_override:None,paths:vec![]},r.get::<_,String>(8)?,r.get::<_,i64>(9)?,r.get::<_,String>(10)?))).map_err(err)?;
  let mut added=0;let mut existing=0;let mut blocked=0;
  for row in rows{let (id,mut input,created,version,status)=row.map_err(err)?;
   if version!=1||!matches!(status.to_ascii_uppercase().as_str(),"PENDING"|"ERROR"|"OFFLINE_PENDING"|"SYNCING"){blocked+=1;continue;}
