@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E026",
+  "last_checkpoint": "PFD-001-E027",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -551,6 +551,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372477681",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372477502"
       ]
+    },
+    {
+      "id": "PFD-001-E027",
+      "date_vn": "2026-12-04",
+      "topic": "Owner directs official release; guarded side-by-side v2.0.0 release pipeline submitted",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner repeatedly requests completion and official release, not another public preview.",
+        "Existing Gateway v24 deployment verified via 47372645920, including capability and metadata tests. No production test mutation.",
+        "Rust 2.0.0 executable source test/build 47372210731 PASS; exact additional capability check source will be rebuilt and tested on main, including actual packaged EXE self-test with fresh synthetic data.",
+        "Implementation choice: publish v2.0.0 as official non-prerelease but not latest, side-by-side manual installation, to avoid replacing v1.4.33 while old local edits, deletions, SKU and audit remain unresolved. No claimed field pass or full visual/benchmark parity. Release workflow must pass exact source tests, live read-only capability, packaged executable smoke test and asset byte readback before public publication.",
+        "No new permissions, no new Cloud Run/Cloudflare, no real authenticated multi-device writes."
+      ],
+      "next_action": "Verify public release receipt, asset size/hash and preserved v1.4.33 latest; record exact release evidence and outstanding field validation.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372645920",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372210731",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/f1b0b86c3584b8baf62de66d0c9f8d61bcb0f22f"
+      ]
     }
   ],
   "resume": {
@@ -567,17 +588,17 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Rust source feature implementation, stable packaging and field verification"
+      "Official v2.0.0 gated build and publication; manual side-by-side release"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Authenticated Windows multi-user field test, exact legacy parity, remaining migration gaps and final exact Windows CI"
+      "No authenticated Windows multi-user field verification; legacy pending edit/delete/SKU/audit migration remains v1-managed; no benchmark or full visual export acceptance"
     ],
     "next_actions": [
-      "Verify exact Gateway deployment and Windows CI; run executable self-test, package canonical Windows executable, and safely publish official v2 only after verification."
+      "Verify public release receipt, asset size/hash and preserved v1.4.33 latest; record exact release evidence and outstanding field validation."
     ],
-    "release_boundary": "No new public intermediate release. v1.4.33 remains latest stable; existing Gateway v23 verified. No production test mutations, permission changes or new cloud services."
+    "release_boundary": "Owner explicitly requests official release. Publish v2.0.0 as non-prerelease opt-in only after exact automated checks; v1.4.33 remains latest for legacy updater. Do not claim field/owner acceptance."
   }
 }

@@ -53,3 +53,8 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 
 - Hoàn thiện bản Rust đầy đủ nghiệp vụ v1.4.33, kết nối Internet thường, đa người nhập trên hạ tầng Google hiện tại.
 - Không tiếp tục phát hành công khai các alpha/beta thiếu chức năng; chỉ phát hành Stable khi đạt điều kiện nghiệm thu. CI nội bộ vẫn cần để kiểm chứng.
+
+## 2026-12-04 — OWNER tiếp tục yêu cầu phát hành chính thức
+
+- OWNER yêu cầu triển khai và phát hành thật, không chỉ báo cáo tiến độ hoặc public alpha/beta. Quyền phát hành được xác nhận qua yêu cầu này; không suy diễn thành FIELD_PASS hoặc OWNER_PASS.
+- Phương án kỹ thuật do trợ lý chọn: phát hành v2.0.0 chính thức cài song song, giữ v1.4.33 là latest cho updater V1 để bảo toàn dữ liệu tồn đọng. Phải qua kiểm thử tự động, kiểm tra Gateway live chỉ đọc, kiểm tra EXE và xác minh asset. Không tự ép cập nhật hay xóa dữ liệu.

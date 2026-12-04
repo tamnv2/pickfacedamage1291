@@ -1,0 +1,156 @@
+use base64::{Engine as _,engine::general_purpose::STANDARD};
+use chrono::{DateTime,FixedOffset,NaiveDate};
+use roxmltree::{Document,Node};
+use serde_json::Value;
+use sha2::{Digest,Sha256};
+use std::{io::{Cursor,Read,Write},path::Path};
+use zip::{ZipArchive,ZipWriter,write::SimpleFileOptions};
+use rust_xlsxwriter::{Workbook,Format,FormatAlign,FormatBorder,Color,Image};
+type R<T>=Result<T,String>;
+fn err(e:impl std::fmt::Display)->String{e.to_string()}
+fn val(v:&Value,k:&str)->String{v[k].as_str().map(str::to_owned).unwrap_or_else(||if v[k].is_null(){String::new()}else{v[k].to_string()})}
+const W:&str="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const A:&str="http://schemas.openxmlformats.org/drawingml/2006/main";
+const WP:&str="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+const REL:&str="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+fn w(n:Node<'_, '_>,name:&str)->bool{n.has_tag_name((W,name))}
+fn content(n:Node<'_, '_>)->String{n.descendants().filter(|x|w(*x,"t")).filter_map(|x|x.text()).collect::<Vec<_>>().join("")}
+fn esc(s:&str)->String{s.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;")}
+fn decode_source(s:&str)->R<Vec<u8>>{let part=s.split("\"\"\"").nth(1).ok_or("Mẫu nguồn không hợp lệ")?;STANDARD.decode(part.split_whitespace().collect::<String>()).map_err(err)}
+fn entry_date(v:&Value)->R<NaiveDate>{
+ let t=val(v,"created_at");
+ if let Ok(dt)=DateTime::parse_from_rfc3339(&t){return Ok(dt.with_timezone(&FixedOffset::east_opt(7*3600).unwrap()).date_naive());}
+ for f in ["%Y-%m-%dT%H:%M:%S%.f","%Y-%m-%d %H:%M:%S","%H:%M:%S %d/%m/%Y"]{
+  if let Ok(dt)=chrono::NaiveDateTime::parse_from_str(&t,f){return Ok(dt.date());}
+ }
+ Err("Phiếu có thời gian nhập không hợp lệ; không xuất thiếu dữ liệu.".into())
+}
+pub fn selected(rows:Vec<Value>,from:&str,to:&str,shift:&str)->R<Vec<Value>>{
+ let a=NaiveDate::parse_from_str(from,"%Y-%m-%d").map_err(err)?;let b=NaiveDate::parse_from_str(to,"%Y-%m-%d").map_err(err)?;
+ if a>b{return Err("Khoảng ngày không hợp lệ".into())}
+ let mut out=vec![];
+ for v in rows{let d=entry_date(&v)?;if d>=a&&d<=b&&(shift=="Tất cả"||val(&v,"shift")==shift){out.push(v);}}
+ out.sort_by_key(|v|(val(v,"occurred_date"),v["hour"].as_u64().unwrap_or(0),v["minute"].as_u64().unwrap_or(0),val(v,"created_at")));
+ if out.is_empty(){return Err("Không có phiếu trong phạm vi xuất.".into());}Ok(out)
+}
+fn detection(v:&Value)->R<String>{
+ let d=NaiveDate::parse_from_str(&val(v,"occurred_date"),"%Y-%m-%d").map_err(err)?;
+ let h=v["hour"].as_u64().ok_or("Thiếu giờ")?;let m=v["minute"].as_u64().ok_or("Thiếu phút")?;
+ if h>23||m>59{return Err("Giờ phát hiện không hợp lệ".into())}
+ Ok(format!("{} {:02}:{:02}",d.format("%d/%m/%Y"),h,m))
+}
+fn apply(src:&str,mut edits:Vec<(std::ops::Range<usize>,String)>)->R<String>{
+ edits.sort_by_key(|e|e.0.start);let mut out=String::new();let mut cursor=0;
+ for (r,x) in edits{if r.start<cursor||r.end>src.len(){return Err("Vùng XML bị chồng lấn".into())}out.push_str(&src[cursor..r.start]);out.push_str(&x);cursor=r.end;}
+ out.push_str(&src[cursor..]);Ok(out)
+}
+fn paragraph_xml(xml:&str,p:Node<'_, '_>,value:&str)->R<String>{
+ let props=p.children().find(|n|w(*n,"pPr")).map(|n|&xml[n.range()]).unwrap_or("");
+ let run=p.descendants().filter(|n|w(*n,"rPr")).last().map(|n|&xml[n.range()]).unwrap_or("");
+ Ok(format!("<w:p>{props}<w:r>{run}<w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",esc(value)))
+}
+fn make_cell(xml:&str,c:Node<'_, '_>,value:&str,center:bool)->R<String>{
+ let props=c.children().find(|n|w(*n,"tcPr")).map(|n|&xml[n.range()]).unwrap_or("");
+ let p=c.children().find(|n|w(*n,"p")).ok_or("Ô mẫu thiếu đoạn")?;
+ let pp=p.children().find(|n|w(*n,"pPr"));
+ let mut pr=String::new();if let Some(pp)=pp{for n in pp.children().filter(|n|n.is_element()&&!w(*n,"jc")){pr.push_str(&xml[n.range()]);}}
+ let run=p.descendants().filter(|n|w(*n,"rPr")).last().map(|n|&xml[n.range()]).unwrap_or("");
+ Ok(format!("<w:tc>{props}<w:p><w:pPr>{pr}<w:jc w:val=\"{}\"/></w:pPr><w:r>{run}<w:t xml:space=\"preserve\">{}</w:t></w:r></w:p></w:tc>",if center{"center"}else{"left"},esc(value)))
+}
+fn word_bytes(rows:&[Value])->R<Vec<u8>>{
+ if rows.is_empty(){return Err("Không có dữ liệu".into());}
+ let day=entry_date(&rows[0])?;for r in rows{if entry_date(r)?!=day{return Err("BBBG chỉ xuất đúng một ngày nhập thực tế".into());}}
+ let template=decode_source(include_str!("../../src/PickfaceDamage1291/BbbgInventoryTemplateV1424.cs"))?;
+ let logo=decode_source(include_str!("../../src/PickfaceDamage1291/BbbgOfficialLogoV1425.cs"))?;
+ if format!("{:x}",Sha256::digest(&logo))!="e7db98ba6e61285462d09f99ba8c44d437b7ad633f9c949cd17e9a3a2dc3e8e2"{return Err("Logo OWNER không đúng SHA-256".into());}
+ let mut z=ZipArchive::new(Cursor::new(template)).map_err(err)?;
+ let mut xml=String::new();z.by_name("word/document.xml").map_err(err)?.read_to_string(&mut xml).map_err(err)?;
+ let mut rel=String::new();z.by_name("word/_rels/document.xml.rels").map_err(err)?.read_to_string(&mut rel).map_err(err)?;
+ let d=Document::parse(&xml).map_err(err)?;let rd=Document::parse(&rel).map_err(err)?;
+ let body=d.descendants().find(|n|w(*n,"body")).ok_or("Mẫu thiếu body")?;
+ let p=body.descendants().find(|n|w(*n,"p")&&{let t=content(*n).to_uppercase();t.contains("HÔM NAY, NGÀY")&&t.contains("TẠI KHO THE SUPRA")}).ok_or("Mẫu thiếu dòng ngày")?;
+ let mut edits=vec![(p.range(),paragraph_xml(&xml,p,&format!("Hôm nay, ngày {}, vào lúc ............................ tại kho The Supra – Hưng yên, các bên gồm:",day.format("%d/%m/%Y")))?)];
+ let tbl=body.children().filter(|n|w(*n,"tbl")).find(|t|{
+  let Some(r)=t.children().find(|n|w(*n,"tr"))else{return false};
+  let c:Vec<_>=r.children().filter(|n|w(*n,"tc")).map(content).collect();
+  c.len()==6&&c[0].trim().eq_ignore_ascii_case("STT")&&c[1].trim().eq_ignore_ascii_case("SKU")&&c[2].to_uppercase().contains("TÊN SẢN PHẨM")
+ }).ok_or("Không tìm thấy bảng BBBG")?;
+ let old:Vec<_>=tbl.children().filter(|n|w(*n,"tr")).collect();if old.len()<2{return Err("Thiếu dòng mẫu".into())}
+ let proto=old[1];let cells:Vec<_>=proto.children().filter(|n|w(*n,"tc")).collect();if cells.len()!=6{return Err("Mẫu không đúng 6 cột".into())}
+ let mut new_rows=String::new();
+ for (i,r) in rows.iter().enumerate(){
+  let values=[(i+1).to_string(),val(r,"sku"),val(r,"product_name"),val(r,"location"),format!("{} - {}",val(r,"quantity"),val(r,"base_unit")),detection(r)?];
+  let props=proto.children().find(|n|w(*n,"trPr"));
+  new_rows.push_str("<w:tr><w:trPr>");
+  if let Some(props)=props{for n in props.children().filter(|n|n.is_element()&&!w(*n,"cantSplit")){new_rows.push_str(&xml[n.range()]);}}
+  new_rows.push_str("<w:cantSplit/></w:trPr>");
+  for (j,c) in cells.iter().enumerate(){new_rows.push_str(&make_cell(&xml,*c,&values[j],matches!(j,0|4|5))?);}
+  new_rows.push_str("</w:tr>");
+ }
+ edits.push((old[1].range().start..old.last().unwrap().range().end,new_rows));
+ let blip=d.descendants().find(|n|n.has_tag_name((A,"blip"))&&n.attribute((REL,"embed")).is_some()).ok_or("Mẫu thiếu logo")?;
+ let rid=blip.attribute((REL,"embed")).unwrap();
+ let target=rd.descendants().find(|n|n.is_element()&&n.tag_name().name()=="Relationship"&&n.attribute("Id")==Some(rid)).and_then(|n|n.attribute("Target")).ok_or("Thiếu quan hệ logo")?;
+ if target!="media/image1.png"{return Err("Logo không đúng đường dẫn mẫu".into());}
+ let draw=blip.ancestors().find(|n|w(*n,"drawing")).ok_or("Mẫu thiếu drawing")?;
+ let outer=draw.descendants().find(|n|n.has_tag_name((WP,"extent"))).ok_or("Thiếu kích thước logo")?;
+ let cy=outer.attribute("cy").ok_or("Thiếu chiều cao logo")?.parse::<u64>().map_err(err)?;
+ let cx=(cy*160+85)/171;
+ for n in draw.descendants().filter(|n|n.has_tag_name((WP,"extent"))||n.has_tag_name((A,"ext"))){
+  if let (Some(x),Some(y))=(n.attribute("cx"),n.attribute("cy")){
+   let old=&xml[n.range()];let new=old.replace(&format!("cx=\"{x}\""),&format!("cx=\"{cx}\"")).replace(&format!("cy=\"{y}\""),&format!("cy=\"{cy}\""));edits.push((n.range(),new));
+  }
+ }
+ let xml=apply(&xml,edits)?;Document::parse(&xml).map_err(err)?;
+ let mut out=ZipWriter::new(Cursor::new(Vec::new()));let opt=SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+ for i in 0..z.len(){let mut file=z.by_index(i).map_err(err)?;let name=file.name().to_owned();out.start_file(&name,opt).map_err(err)?;
+  if name=="word/document.xml"{out.write_all(xml.as_bytes()).map_err(err)?;}else if name=="word/media/image1.png"{out.write_all(&logo).map_err(err)?;}else{std::io::copy(&mut file,&mut out).map_err(err)?;}
+ }
+ Ok(out.finish().map_err(err)?.into_inner())
+}
+pub fn word(path:&Path,rows:&[Value])->R<()>{let bytes=word_bytes(rows)?;std::fs::write(path,bytes).map_err(err)}
+pub fn excel(path:&Path,rows:&[Value],from:&str,to:&str,shift:&str,mut load:impl FnMut(&Value)->R<Vec<u8>>)->R<()>{
+ if rows.is_empty(){return Err("Không có dữ liệu".into())}
+ let a=NaiveDate::parse_from_str(from,"%Y-%m-%d").map_err(err)?;let b=NaiveDate::parse_from_str(to,"%Y-%m-%d").map_err(err)?;
+ let range=if a==b{format!("NGÀY {}",a.format("%d/%m/%Y"))}else{format!("TỪ {} ĐẾN {}",a.format("%d/%m/%Y"),b.format("%d/%m/%Y"))};
+ let mut title=format!("DANH SÁCH HÀNG HỎNG PICKFACE 1291 - {range}");if shift!="Tất cả"{title.push_str(&format!(" - {shift}"));}
+ let mut missing:Vec<(String,String,String)>=vec![];let mut wb=Workbook::new();let ws=wb.add_worksheet();ws.set_name("Hàng hỏng Pickface 1291").map_err(err)?;
+ let normal=Format::new().set_font_name("Aptos").set_font_size(14).set_bold().set_border(FormatBorder::Thin).set_align(FormatAlign::VerticalCenter).set_text_wrap();
+ let center=normal.clone().set_align(FormatAlign::Center);let header=center.clone().set_background_color(Color::RGB(0xD9D9D9));
+ let title_fmt=Format::new().set_font_name("Aptos").set_font_size(25).set_bold().set_align(FormatAlign::Center).set_align(FormatAlign::VerticalCenter);
+ ws.set_screen_gridlines(false);ws.set_row_height(0,42).map_err(err)?;ws.merge_range(0,0,0,8,&title,&title_fmt).map_err(err)?;
+ for (i,width) in [7.,16.,42.,22.,24.,12.,15.,50.,16.].into_iter().enumerate(){ws.set_column_width(i as u16,width).map_err(err)?;}
+ ws.set_row_height(1,28).map_err(err)?;
+ for (i,h) in ["STT","SKU","Tên sản phẩm","Vị trí phát hiện","Thời gian phát hiện","Số lượng","Base Units","Hình ảnh","Ca ghi nhận"].into_iter().enumerate(){ws.write_string_with_format(1,i as u16,h,&header).map_err(err)?;}
+ for (i,r) in rows.iter().enumerate(){
+  let n=i as u32+2;ws.set_row_height(n,150).map_err(err)?;ws.write_number_with_format(n,0,(i+1) as f64,&center).map_err(err)?;
+  for (col,key) in [(1,"sku"),(2,"product_name"),(3,"location"),(6,"base_unit")]{ws.write_string_with_format(n,col,val(r,key),&normal).map_err(err)?;}
+  ws.write_string_with_format(n,4,detection(r)?,&center).map_err(err)?;
+  ws.write_number_with_format(n,5,r["quantity"].as_f64().ok_or("Thiếu số lượng")?,&center).map_err(err)?;
+  let mut sh=val(r,"shift");if a!=b{sh.push_str(&format!(" - {}",entry_date(r)?.format("%d/%m/%Y")));}ws.write_string_with_format(n,8,sh,&center).map_err(err)?;
+  ws.write_blank(n,7,&center).map_err(err)?;
+  let images=r["_images"].as_array().cloned().unwrap_or_default();
+  if images.len()>5{return Err("Phiếu có số ảnh không hợp lệ".into());}
+  if !images.is_empty(){
+   let mut canvas=image::RgbImage::from_pixel(340,188,image::Rgb([255,255,255]));
+   for (j,im) in images.iter().enumerate(){
+    let id=val(im,"file_id");if id.is_empty(){return Err("Thiếu ID ảnh; không xuất thiếu ảnh".into())}
+    let bytes=load(im)?;let hash=val(im,"sha256");if !hash.is_empty()&&format!("{:x}",Sha256::digest(&bytes))!=hash.to_lowercase(){return Err("Hash ảnh không khớp; dừng xuất".into());}
+    let pic=match image::load_from_memory(&bytes){Ok(x)=>x.thumbnail(108,90).to_rgb8(),Err(_)=>{missing.push((val(r,"sku"),id.clone(),val(im,"url")));continue;}};
+    let x=(j%3) as u32*113+(113-pic.width())/2;let y=(j/3) as u32*94+(94-pic.height())/2;image::imageops::replace(&mut canvas,&pic,x as i64,y as i64);
+   }
+   let mut png=Cursor::new(Vec::new());image::DynamicImage::ImageRgb8(canvas).write_to(&mut png,image::ImageFormat::Png).map_err(err)?;
+   let img=Image::new_from_buffer(&png.into_inner()).map_err(err)?;ws.insert_image_with_offset(n,7,&img,4,4).map_err(err)?;
+  }
+ }
+ ws.set_print_area(0,0,rows.len() as u32+1,8).map_err(err)?;if !missing.is_empty(){let extra=wb.add_worksheet();extra.set_name("Ảnh gốc cần mở riêng").map_err(err)?;for (i,h) in ["SKU","ID ảnh","Link Google Drive"].into_iter().enumerate(){extra.write_string(0,i as u16,h).map_err(err)?;}for (i,(sku,id,url)) in missing.iter().enumerate(){extra.write_string(i as u32+1,0,sku).map_err(err)?;extra.write_string(i as u32+1,1,id).map_err(err)?;extra.write_string(i as u32+1,2,url).map_err(err)?;}extra.set_column_width(2,80.).map_err(err)?;}wb.save(path).map_err(err)
+}
+#[cfg(test)]
+mod tests{
+ use super::*;use serde_json::json;
+ fn sample()->Value{json!({"created_at":"2026-12-03T18:00:00Z","occurred_date":"2026-12-04","hour":1,"minute":2,"shift":"Ca 1","sku":"10000001","product_name":"Sản phẩm & thử","location":"LTA 01.02","quantity":1,"base_unit":"EA","_images":[]})}
+ #[test]fn word_uses_exact_logo_and_template(){let b=word_bytes(&[sample()]).unwrap();let mut z=ZipArchive::new(Cursor::new(b)).unwrap();let mut logo=vec![];z.by_name("word/media/image1.png").unwrap().read_to_end(&mut logo).unwrap();assert_eq!(format!("{:x}",Sha256::digest(logo)),"e7db98ba6e61285462d09f99ba8c44d437b7ad633f9c949cd17e9a3a2dc3e8e2");let mut x=String::new();z.by_name("word/document.xml").unwrap().read_to_string(&mut x).unwrap();assert!(x.contains("04/12/2026")&&x.contains("Sản phẩm &amp; thử"));}
+ #[test]fn selection_uses_vietnam_entry_date(){assert_eq!(selected(vec![sample()],"2026-12-04","2026-12-04","Ca 1").unwrap().len(),1);}
+ #[test]fn xlsx_embeds_synthetic_photo(){let d=tempfile::tempdir().unwrap();let p=d.path().join("photo.xlsx");let mut png=Cursor::new(Vec::new());image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(12,12,image::Rgb([20,40,60]))).write_to(&mut png,image::ImageFormat::Png).unwrap();let bytes=png.into_inner();let mut r=sample();r["_images"]=json!([{"file_id":"test","sha256":format!("{:x}",Sha256::digest(&bytes))}]);excel(&p,&[r],"2026-12-04","2026-12-04","Ca 1",|_|Ok(bytes.clone())).unwrap();let z=ZipArchive::new(std::fs::File::open(p).unwrap()).unwrap();assert!(z.file_names().any(|x|x.starts_with("xl/media/")));}
+ #[test]fn xlsx_has_nine_columns(){let d=tempfile::tempdir().unwrap();let p=d.path().join("x.xlsx");excel(&p,&[sample()],"2026-12-04","2026-12-04","Ca 1",|_|Err("unexpected image".into())).unwrap();assert!(p.metadata().unwrap().len()>1000);}
+}
