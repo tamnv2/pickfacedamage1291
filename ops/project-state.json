@@ -14,37 +14,32 @@
     "branch": "work/pfd-001-cloud-run-migration",
     "pr": 22,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
-    "cloud_run_b": "SOURCE_STAGED_READ_ONLY_NOT_FEATURE_COMPLETE_NOT_DEPLOYED",
-    "usage_dashboard_c": "APPROVED_PENDING_B",
+    "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
+    "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "NOT_PERFORMED",
     "ci": "READ_ONLY_SOURCE_NODE_TEST_CI_PASS_AND_PROJECT_MEMORY_GUARD_PASS_EXACT_SHA_41537fb5",
     "runtime": "NOT_VERIFIED",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
-    "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED"
+    "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
+    "rewrite": "APPROVED_NOT_STARTED"
   },
   "change_control": {
     "serial_order": [
-      "A_PROJECT_MEMORY",
-      "B_CLOUD_RUN_GATEWAY_MIGRATION",
-      "C_CLOUD_RUN_USAGE_DASHBOARD"
+      "A_PROJECT_MEMORY_DONE",
+      "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "Owner authorized migration and rollout in this workstream; no destructive deletion or permission grants without explicit separate OWNER direction",
-    "last_checkpoint": "PFD-001-E014"
+    "release_boundary": "No Cloud Run/Cloudflare migration, provider change or stable release in this checkpoint; prior Cloud Run trial approvals suspended.",
+    "last_checkpoint": "PFD-001-E015"
   },
   "blockers": [
-    "Google Cloud project pickface-damage-1291 billing, API and IAM cannot be inspected directly with available GCP tools",
-    "No scoped GitHub OIDC WIF deployment identity yet verified for this repo, and no project-only access grant verified",
-    "My Drive owner OAuth consent and secure Secret Manager storage required for new image/folder creation; not configured or granted",
-    "Cloud Run public test HTTPS transport + Firebase active-user authentication requires explicit approval",
-    "Full Gateway parity/isolated write transactions/Windows V2 code unfinished; no deployment authorized yet"
+    "Concurrent-write and idempotency regression tests, legacy compatibility, and real Windows benchmarks not yet performed"
   ],
   "next_actions": [
-    "Await OWNER-only billing confirmation and narrowly scoped GCP IAM/WIF OAuth setup as in docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md",
-    "After permissions confirmed, implement Cloud Run V2 read legacy / write separately with idempotency, distinct operator lease and secure OAuth; run CI",
-    "Report CODE_READY for explicit OWNER view and deployment decision",
-    "Do not affect stable Windows release/runtime config/GAS until later explicit order; C only after B"
+    "Inventory v1.4.33 feature and API contracts; create isolated rewrite branch from stable main",
+    "Benchmark Rust UI; implement direct-first normal-network transport and local-first incremental sync",
+    "Implement concurrent authorized entry while preserving per-report conflicts and audit; validate before release"
   ]
 }

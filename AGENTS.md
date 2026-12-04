@@ -4,7 +4,7 @@ Repository-first canonical context. Before any substantive analysis, change or r
 
 Authority: latest explicit OWNER instruction; project scope lock; canonical repo docs + current source/CI; runtime/field evidence. Do not use any other project's data or identity.
 
-**Serial gate:** Active PFD-001 order A (durable project continuity) → B (Cloud Run migration) → C (Cloud Run usage dashboard). Never claim A/B/C DONE without committed/readback and appropriate tests, and for runtime changes real deployment evidence. Avoid claim of App Script quota zero if old app versions still run.
+**Serial gate:** OWNER 2026-12-04 paused B/C Cloud Run migration and dashboard. A remains done; active work is Rust rewrite, normal Internet optimization, and concurrent multi-user entry on existing Google infrastructure. Do not resume cloud migration without a new explicit OWNER decision. Never claim A/B/C DONE without committed/readback and appropriate tests, and for runtime changes real deployment evidence. Avoid claim of App Script quota zero if old app versions still run.
 
 **Discussion write-through:** for substantive proposals, OWNER choices, technical discoveries, progress or blockers, append a sanitized non-sensitive entry to `ops/change-continuity/PFD-001.json`, update canonical state/decisions appropriately, commit and verify readback. A readonly lookup without new material findings needn't commit. If write unavailable say CHECKPOINT_NOT_SAVED. GitHub cannot automatically capture chat by itself; each checkpoint requires an actual successful write.
 

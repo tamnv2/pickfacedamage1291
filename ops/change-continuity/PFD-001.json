@@ -6,7 +6,7 @@
   "pr": 22,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E014",
+  "last_checkpoint": "PFD-001-E015",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -284,6 +284,35 @@
         "https://developers.cloudflare.com/r2/pricing/",
         "https://developers.google.com/workspace/sheets/api/guides/batch"
       ]
+    },
+    {
+      "id": "PFD-001-E015",
+      "date_vn": "2026-12-04",
+      "topic": "OWNER locks Rust rewrite with existing Google infrastructure and simultaneous multi-user entry",
+      "kind": "DECISION",
+      "status": "APPROVED",
+      "owner_approval": true,
+      "supersedes": [
+        "PFD-001-E003",
+        "PFD-001-E005",
+        "PFD-001-E013",
+        "PFD-001-E014"
+      ],
+      "facts": [
+        "Pause Cloud Run and Cloudflare migration; do not introduce new cloud services, storage or migrate historical data",
+        "Keep current Google Apps Script gateway, Firebase Auth/RTDB, Google Sheets/Drive and GitHub release workflow; optimize standard Internet direct routes, no requirement to support internal Office relay",
+        "Rewrite desktop in Rust with redesigned smooth lightweight UI and full legacy feature parity; Tauri/Svelte/TypeScript is proposed, benchmark before locking framework",
+        "Allow multiple authorized people to create reports concurrently, without global active_operator exclusion or takeover; preserve RBAC, audit and conflict handling",
+        "Source findings: legacy global active_operator Firebase rules and OperatorLeaseManager/SessionUiBinder gates; Gateway sync_report uses ScriptLock and report_id/version/change_seq logic, which must be retained/verified for concurrent writes"
+      ],
+      "next_action": "Create isolated rewrite development branch from stable main when implementation begins; inventory features/contracts, benchmark UI, optimize direct transport and incremental sync, implement V2 concurrent-write safety, test legacy coexistence and same-report conflicts before release. No provider deploy or rules/permission changes without required approval.",
+      "evidence": [
+        "src/PickfaceDamage1291/OperatorLeaseManager.cs",
+        "src/PickfaceDamage1291/SessionUiBinder.cs",
+        "firebase/database.rules.json",
+        "apps-script/GoogleGateway/Code.gs",
+        "docs/SPEC_V2_MULTIUSER.md"
+      ]
     }
   ],
   "resume": {
@@ -292,34 +321,28 @@
       "B Cloud Run full Gateway replacement",
       "C Cloud Run usage dashboard",
       "Legacy and Cloud Run coexist; retire legacy only after an explicit future Owner command",
-      "OWNER explicitly approved V2 read-only legacy history and V2 separate own writes (old PCs see legacy only)"
+      "OWNER explicitly approved V2 read-only legacy history and V2 separate own writes (old PCs see legacy only)",
+      "2026-12-04: Rust desktop rewrite, new UI, existing Google backend only, standard Internet, multi-user concurrent entry"
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "B read-only source staged; write/API parity, Windows, GCP deploy and field verification pending",
-      "Coexistence design: isolate new test writes and active operator lease before testing",
-      "Cloud Run bootstrap/permissions plan authored; GCP permissions not verified or applied"
+      "Rust rewrite and standard-network optimization approved, implementation not started",
+      "Cloud Run draft PR22 preserved but migration paused"
     ],
     "pending_approval": [
-      "Permission grants / OAuth credential changes before live Drive access",
-      "Any destructive deletion of old Apps Script, data or services",
-      "Exact GCP IAM/Workload Identity Federation grants and API enablement",
-      "My Drive OAuth consent and server-side Secret Manager credential storage",
-      "Public HTTPS transport for Cloud Run test service protected by Firebase Auth"
+      "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Google Cloud Run provider deploy access and project identity not available in current tools",
-      "Owner-only Drive service access grant not approved yet",
-      "Need OWNER project-only cloud IAM and OAuth setup; no live GCP tools connected"
+      "Concurrent-write and idempotency regression tests, legacy compatibility, and real Windows benchmarks not yet performed"
     ],
     "next_actions": [
-      "OWNER verifies Cloud Billing in exact GCP project and approves exact scoped IAM/OAuth grants",
-      "Once verified, resume B source logic and code READY then Owner review",
-      "No Cloud Run deploy / legacy retirement yet"
+      "Inventory v1.4.33 feature and API contracts; create isolated rewrite branch from stable main",
+      "Benchmark Rust UI; implement direct-first normal-network transport and local-first incremental sync",
+      "Implement concurrent authorized entry while preserving per-report conflicts and audit; validate before release"
     ],
-    "release_boundary": "No production release evidence and no unauthorized resource/permission changes"
+    "release_boundary": "No Cloud Run/Cloudflare migration, provider change or stable release in this checkpoint; prior Cloud Run trial approvals suspended."
   }
 }

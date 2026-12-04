@@ -40,3 +40,11 @@ Authority: explicit OWNER commands and evidence stored in this repository. This 
 - Drive metadata đã xác minh root là **My Drive, không phải Shared Drive**. V2 cần danh tính có thể tạo ảnh/tệp trong My Drive theo uỷ quyền người dùng hoặc một giải pháp lưu trữ khác được OWNER duyệt; việc chia sẻ service account editor đơn thuần không đủ bảo đảm tạo file.
 
 Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đặc tả thủ tục chờ quyền, **không phải xác nhận Cloud Run đã được cấu hình**.
+
+## 2026-12-04 — OWNER chốt lại v2
+
+- Tạm dừng Cloud Run và Cloudflare; giữ Firebase, Apps Script, Google Sheets, Google Drive hiện tại. Không mở rộng scope hoặc di chuyển lịch sử.
+- Chỉ tối ưu Internet thông thường, không còn yêu cầu hỗ trợ mạng Office nội bộ. Giảm usage bằng đường trực tiếp thích hợp, đồng bộ incremental, cache và batch an toàn.
+- Viết lại desktop bằng Rust, thiết kế lại toàn bộ UI, giữ đầy đủ nghiệp vụ cũ. Tauri/Svelte/TypeScript là phương án đề xuất cần benchmark.
+- Cho nhiều tài khoản có quyền nhập đồng thời; không khóa nhập toàn hệ thống bằng active_operator. Giữ RBAC, audit, chống ghi trùng, xử lý xung đột cùng phiếu và kiểm soát offline.
+- Quyết định này tạm dừng kế hoạch B/C Cloud Run trước đây, không cho phép merge/deploy PR22 hoặc thay đổi quyền/xóa tài nguyên. Giữ bản stable hiện tại tới khi bản mới được kiểm thử và duyệt.
