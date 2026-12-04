@@ -2,7 +2,7 @@ const GATEWAY_VERSION_V1410 = '1.4.12';
 const GATEWAY_CAPABILITIES_V1410 = Object.freeze([
   'pull_changes','push_products','pull_products','append_audit','list_audit','delete_audit_range',
   'upload_log','sync_report','hard_delete_reports','get_image','rtdb_proxy',
-  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2'
+  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2'
 ]);
 
 // v1.4.10 wrapper. Legacy doPost in Code.gs is renamed to doPostLegacy_ during verified promotion.
@@ -17,6 +17,10 @@ function doPost(e) {
       return json_({ ok:true, version:GATEWAY_VERSION_V1410, capabilities:GATEWAY_CAPABILITIES_V1410 });
     }
 
+    if (action === 'rust_edit_report_v2') {
+      const auth=authenticateFirebase_(String(request.id_token||''));
+      return json_({ok:true,...rustEditReportV2_(auth,payload)});
+    }
     if (action === 'rust_commit_catalog_v2') {
       const auth = authenticateFirebase_(String(request.id_token || ''));
       return json_({ok:true,...rustCommitCatalogV2_(auth,payload)});

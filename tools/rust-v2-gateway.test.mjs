@@ -93,3 +93,19 @@ test('catalog commit plans only changed rows; retains unrelated SKU and rejects 
  assert.throws(()=>c.rustCatalogPlan_(rows,[fresh,fresh]));
  assert.equal(rows[1][1],'B');
 });
+
+test('edit checks ownership, view permissions and exact version; rejects malformed changes',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustEditV2.gs','utf8'),c);
+ const owner={role:'user',username:'a',permissions:{view_reports:true}};
+ const old={created_by:'A'};
+ assert.doesNotThrow(()=>c.rustEditAuthorize_(owner,old));
+ assert.throws(()=>c.rustEditAuthorize_({...owner,username:'b'},old));
+ assert.throws(()=>c.rustEditAuthorize_({...owner,permissions:{damage_entry:true}},old));
+ assert.doesNotThrow(()=>c.rustEditAuthorize_({role:'admin'},old));
+ assert.equal(c.rustEditVersion_(2,1),false);assert.equal(c.rustEditVersion_(2,2),true);assert.throws(()=>c.rustEditVersion_(2,0));
+ const p={operation_id:'b'.repeat(32),expected_version:2,report:{...report,location:'LTA 01.02'}};
+ assert.equal(c.rustEditValidate_(p).location,'LTA 01.02');
+ assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,location:'A01'}}));
+ assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,quantity:0}}));
+});
