@@ -109,12 +109,12 @@ fn word_bytes(rows:&[Value])->R<Vec<u8>>{
  Ok(out.finish().map_err(err)?.into_inner())
 }
 pub fn word(path:&Path,rows:&[Value])->R<()>{let bytes=word_bytes(rows)?;std::fs::write(path,bytes).map_err(err)}
-pub fn excel(path:&Path,rows:&[Value],from:&str,to:&str,shift:&str,mut load:impl FnMut(&str)->R<Vec<u8>>)->R<()>{
+pub fn excel(path:&Path,rows:&[Value],from:&str,to:&str,shift:&str,mut load:impl FnMut(&Value)->R<Vec<u8>>)->R<()>{
  if rows.is_empty(){return Err("Không có dữ liệu".into())}
  let a=NaiveDate::parse_from_str(from,"%Y-%m-%d").map_err(err)?;let b=NaiveDate::parse_from_str(to,"%Y-%m-%d").map_err(err)?;
  let range=if a==b{format!("NGÀY {}",a.format("%d/%m/%Y"))}else{format!("TỪ {} ĐẾN {}",a.format("%d/%m/%Y"),b.format("%d/%m/%Y"))};
  let mut title=format!("DANH SÁCH HÀNG HỎNG PICKFACE 1291 - {range}");if shift!="Tất cả"{title.push_str(&format!(" - {shift}"));}
- let mut wb=Workbook::new();let ws=wb.add_worksheet();ws.set_name("Hàng hỏng Pickface 1291").map_err(err)?;
+ let mut missing:Vec<(String,String,String)>=vec![];let mut wb=Workbook::new();let ws=wb.add_worksheet();ws.set_name("Hàng hỏng Pickface 1291").map_err(err)?;
  let normal=Format::new().set_font_name("Aptos").set_font_size(14).set_bold().set_border(FormatBorder::Thin).set_align(FormatAlign::VerticalCenter).set_text_wrap();
  let center=normal.clone().set_align(FormatAlign::Center);let header=center.clone().set_background_color(Color::RGB(0xD9D9D9));
  let title_fmt=Format::new().set_font_name("Aptos").set_font_size(25).set_bold().set_align(FormatAlign::Center).set_align(FormatAlign::VerticalCenter);
@@ -135,15 +135,15 @@ pub fn excel(path:&Path,rows:&[Value],from:&str,to:&str,shift:&str,mut load:impl
    let mut canvas=image::RgbImage::from_pixel(340,188,image::Rgb([255,255,255]));
    for (j,im) in images.iter().enumerate(){
     let id=val(im,"file_id");if id.is_empty(){return Err("Thiếu ID ảnh; không xuất thiếu ảnh".into())}
-    let bytes=load(&id)?;let hash=val(im,"sha256");if !hash.is_empty()&&format!("{:x}",Sha256::digest(&bytes))!=hash.to_lowercase(){return Err("Hash ảnh không khớp; dừng xuất".into());}
-    let pic=image::load_from_memory(&bytes).map_err(err)?.thumbnail(108,90).to_rgb8();
+    let bytes=load(im)?;let hash=val(im,"sha256");if !hash.is_empty()&&format!("{:x}",Sha256::digest(&bytes))!=hash.to_lowercase(){return Err("Hash ảnh không khớp; dừng xuất".into());}
+    let pic=match image::load_from_memory(&bytes){Ok(x)=>x.thumbnail(108,90).to_rgb8(),Err(_)=>{missing.push((val(r,"sku"),id.clone(),val(im,"url")));continue;}};
     let x=(j%3) as u32*113+(113-pic.width())/2;let y=(j/3) as u32*94+(94-pic.height())/2;image::imageops::replace(&mut canvas,&pic,x as i64,y as i64);
    }
    let mut png=Cursor::new(Vec::new());image::DynamicImage::ImageRgb8(canvas).write_to(&mut png,image::ImageFormat::Png).map_err(err)?;
    let img=Image::new_from_buffer(&png.into_inner()).map_err(err)?;ws.insert_image_with_offset(n,7,&img,4,4).map_err(err)?;
   }
  }
- ws.set_print_area(0,0,rows.len() as u32+1,8).map_err(err)?;wb.save(path).map_err(err)
+ ws.set_print_area(0,0,rows.len() as u32+1,8).map_err(err)?;if !missing.is_empty(){let extra=wb.add_worksheet();extra.set_name("Ảnh gốc cần mở riêng").map_err(err)?;for (i,h) in ["SKU","ID ảnh","Link Google Drive"].into_iter().enumerate(){extra.write_string(0,i as u16,h).map_err(err)?;}for (i,(sku,id,url)) in missing.iter().enumerate(){extra.write_string(i as u32+1,0,sku).map_err(err)?;extra.write_string(i as u32+1,1,id).map_err(err)?;extra.write_string(i as u32+1,2,url).map_err(err)?;}extra.set_column_width(2,80.).map_err(err)?;}wb.save(path).map_err(err)
 }
 #[cfg(test)]
 mod tests{
@@ -151,5 +151,6 @@ mod tests{
  fn sample()->Value{json!({"created_at":"2026-12-03T18:00:00Z","occurred_date":"2026-12-04","hour":1,"minute":2,"shift":"Ca 1","sku":"10000001","product_name":"Sản phẩm & thử","location":"LTA 01.02","quantity":1,"base_unit":"EA","_images":[]})}
  #[test]fn word_uses_exact_logo_and_template(){let b=word_bytes(&[sample()]).unwrap();let mut z=ZipArchive::new(Cursor::new(b)).unwrap();let mut logo=vec![];z.by_name("word/media/image1.png").unwrap().read_to_end(&mut logo).unwrap();assert_eq!(format!("{:x}",Sha256::digest(logo)),"e7db98ba6e61285462d09f99ba8c44d437b7ad633f9c949cd17e9a3a2dc3e8e2");let mut x=String::new();z.by_name("word/document.xml").unwrap().read_to_string(&mut x).unwrap();assert!(x.contains("04/12/2026")&&x.contains("Sản phẩm &amp; thử"));}
  #[test]fn selection_uses_vietnam_entry_date(){assert_eq!(selected(vec![sample()],"2026-12-04","2026-12-04","Ca 1").unwrap().len(),1);}
+ #[test]fn xlsx_embeds_synthetic_photo(){let d=tempfile::tempdir().unwrap();let p=d.path().join("photo.xlsx");let mut png=Cursor::new(Vec::new());image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(12,12,image::Rgb([20,40,60]))).write_to(&mut png,image::ImageFormat::Png).unwrap();let bytes=png.into_inner();let mut r=sample();r["_images"]=json!([{"file_id":"test","sha256":format!("{:x}",Sha256::digest(&bytes))}]);excel(&p,&[r],"2026-12-04","2026-12-04","Ca 1",|_|Ok(bytes.clone())).unwrap();let z=ZipArchive::new(std::fs::File::open(p).unwrap()).unwrap();assert!(z.file_names().any(|x|x.starts_with("xl/media/")));}
  #[test]fn xlsx_has_nine_columns(){let d=tempfile::tempdir().unwrap();let p=d.path().join("x.xlsx");excel(&p,&[sample()],"2026-12-04","2026-12-04","Ca 1",|_|Err("unexpected image".into())).unwrap();assert!(p.metadata().unwrap().len()>1000);}
 }
