@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod live;
 mod queue;
+mod export;
 use eframe::egui;
 use pickface_damage_preview::{open, recent, save, Report};
 use rusqlite::Connection;
