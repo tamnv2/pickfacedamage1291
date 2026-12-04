@@ -3,7 +3,7 @@
   "project_key": "pickface-damage-1291",
   "timezone": "Asia/Ho_Chi_Minh",
   "repository": "tamnv2/pickfacedamage1291",
-  "updated_vn": "2026-10-14",
+  "updated_vn": "2026-12-04",
   "current_change": "PFD-001",
   "accepted_base": {
     "version": "v1.4.33",
@@ -32,7 +32,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "Owner authorized migration and rollout in this workstream; no destructive deletion or permission grants without explicit separate OWNER direction",
-    "last_checkpoint": "PFD-001-E012"
+    "last_checkpoint": "PFD-001-E013"
   },
   "blockers": [
     "Google Cloud project pickface-damage-1291 billing, API and IAM cannot be inspected directly with available GCP tools",
