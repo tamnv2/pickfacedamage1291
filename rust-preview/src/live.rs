@@ -37,7 +37,43 @@ fn profile(v:&Value,uid:&str,requested:&str)->R<Profile>{
  let p=&v["permissions"];
  Ok(Profile{username:name,role,read:admin||enabled(p,"view_reports")||enabled(p,"damage_entry")||enabled(p,"sync_google"),entry:admin||enabled(p,"damage_entry")})
 }
-struct Session{uid:String,token:String,profile:Profile,expires:Instant}
+struct Session{uid:String,token:String,refresh:String,profile:Profile,expires:Instant,last_verified:Instant,capability:Option<(Instant,bool)>}
+fn direct_profile(c:&Client,uid:&str,token:&str,user:&str)->R<Profile>{
+ if uid.is_empty()||!uid.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'||c==b'_'){return Err("UID không hợp lệ".into());}
+ let r=c.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",token)]).send().map_err(|_|"Không đọc được Firebase trực tiếp")?;
+ if !r.status().is_success(){return Err("Firebase từ chối hồ sơ".into());}
+ profile(&r.json::<Value>().map_err(|_|"Hồ sơ Firebase không hợp lệ")?,uid,user)
+}
+fn firebase_key()->R<&'static str>{
+ // Reuse the existing public Firebase client configuration, not any server credential.
+ let source=include_str!("../../src/PickfaceDamage1291/CloudConfig.cs");
+ let key=source.split("FirebaseApiKey = \"").nth(1).and_then(|s|s.split('"').next()).ok_or("Thiếu cấu hình Firebase")?;
+ if !key.starts_with("AIza")||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return Err("Cấu hình Firebase không hợp lệ".into());}Ok(key)
+}
+fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
+ let now=Instant::now();
+ if s.expires.saturating_duration_since(now)<=Duration::from_secs(90){
+  let response=c.post("https://securetoken.googleapis.com/v1/token").query(&[("key",firebase_key()?)])
+   .form(&[("grant_type","refresh_token"),("refresh_token",s.refresh.as_str())]).send().map_err(|_|"Không làm mới được phiên Firebase")?;
+  if !response.status().is_success(){return Err("Phiên đã hết hạn hoặc bị thu hồi; cần đăng nhập lại".into());}
+  let j:Value=response.json().map_err(|_|"Phản hồi phiên không hợp lệ")?;
+  if string(&j,"user_id")!=s.uid{return Err("UID phiên mới không khớp".into());}
+  let token=string(&j,"id_token");let refresh=string(&j,"refresh_token");
+  if token.is_empty()||refresh.is_empty(){return Err("Thiếu thông tin phiên mới".into());}
+  let p=direct_profile(c,&s.uid,&token,&s.profile.username)?;
+  let expires=j["expires_in"].as_u64().or_else(||j["expires_in"].as_str().and_then(|x|x.parse().ok())).unwrap_or(3600).clamp(60,3600);
+  s.token=token;s.refresh=refresh;s.profile=p;s.expires=Instant::now()+Duration::from_secs(expires.saturating_sub(30));s.last_verified=Instant::now();
+ }else if check_profile&&s.last_verified.elapsed()>=Duration::from_secs(30*60){
+  s.profile=direct_profile(c,&s.uid,&s.token,&s.profile.username)?;s.last_verified=Instant::now();
+ }
+ Ok(())
+}
+fn supports_create(c:&Client,s:&mut Session)->R<bool>{
+ if let Some((at,yes))=s.capability{if at.elapsed()<Duration::from_secs(if yes{300}else{60}){return Ok(yes);}}
+ let info=post(c,json!({"action":"gateway_info","payload":{}}))?;
+ let yes=info["capabilities"].as_array().is_some_and(|a|a.iter().any(|x|x=="rust_create_report_v2"));
+ s.capability=Some((Instant::now(),yes));Ok(yes)
+}
 struct Page{changes:Vec<Value>,cursor:u64,more:bool}
 fn parse_page(v:&Value,after:u64)->R<Page>{
  let rows=v["changes"].as_array().ok_or("Thiếu danh sách thay đổi")?;
@@ -64,28 +100,27 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     session=None;
     let c=gas.as_ref().map_err(Clone::clone)?;
     let j=post(c,json!({"action":"login_by_username","username":user,"password":password}))?;
-    let uid=string(&j,"local_id");let token=string(&j,"id_token");
-    if uid.is_empty()||token.is_empty()||!uid.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'||c==b'_'){return Err("Gateway không trả phiên hợp lệ".into());}
-    let p=direct.as_ref().map_err(Clone::clone)?.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",&token)]).send().map_err(|_|"Không đọc được Firebase trực tiếp")?;
-    if !p.status().is_success(){return Err("Firebase từ chối hồ sơ".into());}
-    let p=profile(&p.json::<Value>().map_err(|_|"Hồ sơ Firebase không hợp lệ")?,&uid,&user)?;
+    let uid=string(&j,"local_id");let token=string(&j,"id_token");let refresh=string(&j,"refresh_token");
+    if uid.is_empty()||token.is_empty()||refresh.is_empty(){return Err("Gateway không trả phiên hợp lệ".into());}
+    let p=direct_profile(direct.as_ref().map_err(Clone::clone)?,&uid,&token,&user)?;
     let expires=j["expires_in"].as_u64().or_else(||j["expires_in"].as_str().and_then(|x|x.parse().ok())).unwrap_or(3600).clamp(60,3600);
-    session=Some(Session{uid,token,profile:p.clone(),expires:Instant::now()+Duration::from_secs(expires.saturating_sub(30))});
+    session=Some(Session{uid,token,refresh,profile:p.clone(),expires:Instant::now()+Duration::from_secs(expires.saturating_sub(30)),last_verified:Instant::now(),capability:None});
     Ok(Event::Login(p))
    }
    Job::QueueList=>{let s=session.as_ref().ok_or("Chưa đăng nhập")?;Ok(Event::Queue(Queue::open()?.list(&s.uid)?,"Đã tải hàng đợi local".into()))}
    Job::Save(input)=>{
-    let s=session.as_ref().ok_or("Chưa đăng nhập")?;
-    if !s.profile.entry||Instant::now()>=s.expires{return Err("Không có quyền nhập hoặc phiên hết hạn".into());}
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;
+    if s.last_verified.elapsed()>=Duration::from_secs(30*60){fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
+    if !s.profile.entry||s.last_verified.elapsed()>=Duration::from_secs(30*60){return Err("Cần xác minh lại quyền nhập; nội dung trên form được giữ nguyên".into());}
     let q=Queue::open()?;let p=queue::prepare(input)?;let id=q.save(&s.uid,&p)?;
     Ok(Event::Queue(q.list(&s.uid)?,format!("Đã lưu local: {id}. Chưa gửi Google.")))
    }
    Job::Send(id)=>{
-    let s=session.as_ref().ok_or("Chưa đăng nhập")?;
-    if !s.profile.entry||Instant::now()>=s.expires{return Err("Không có quyền nhập hoặc phiên hết hạn".into());}
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;
+    fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
+    if !s.profile.entry{return Err("Không có quyền nhập".into());}
     let q=Queue::open()?;let payload=q.payload(&s.uid,&id)?;let c=gas.as_ref().map_err(Clone::clone)?;
-    let info=post(c,json!({"action":"gateway_info","payload":{}}))?;
-    if !info["capabilities"].as_array().is_some_and(|a|a.iter().any(|x|x=="rust_create_report_v2")){
+    if !supports_create(c,s)?{
       return Err("Gateway hiện tại chưa hỗ trợ ghi Rust v2. Phiếu vẫn ở local.".into());
     }
     let result=post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload}));
@@ -99,8 +134,8 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     Ok(Event::Queue(q.list(&s.uid)?,msg))
    }
    Job::Pull(products,after)=>{
-    let s=session.as_ref().ok_or("Chưa đăng nhập")?;
-    if Instant::now()>=s.expires{return Err("Phiên đã hết hạn; đăng xuất và đăng nhập lại".into());}
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;
+    fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     if !products&&!s.profile.read{return Err("Không có quyền xem phiếu".into());}
     let data=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":if products{"pull_products"}else{"pull_changes"},"id_token":s.token,"payload":{"after_seq":after,"limit":1000}}))?;
     Ok(Event::Page(products,parse_page(&data,after)?))
@@ -136,7 +171,7 @@ impl LiveUi{
     Event::Login(p)=>{self.clear();self.status=format!("Đăng nhập thành công: {}",p.username);self.profile=Some(p);}
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
     Event::Error(e)=>self.status=e,
-    Event::Queue(items,msg)=>{self.pending=items;self.status=msg;},
+    Event::Queue(items,msg)=>{self.pending=items;if msg.starts_with("Đã lưu local:"){let shift=self.input.shift.clone();self.input=Input::default();self.input.shift=shift;}self.status=msg;},
     Event::Page(products,page)=>{
      if products{
       for r in page.changes{let id=string(&r,"sku");if !id.is_empty(){self.products.insert(id,r);}}
@@ -165,7 +200,7 @@ impl LiveUi{
    });
    if let Some(p)=self.products.get(self.input.sku.trim()){ui.label(format!("{} | {}",string(p,"product_name"),string(p,"base_unit")));}
    if ui.button("Chọn ảnh JPEG/PNG (tối đa 5)").clicked(){
-    if let Some(paths)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png"]).pick_files(){self.input.paths=paths.into_iter().take(5).collect();}
+    if let Some(paths)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png"]).pick_files(){if paths.len()>5{self.status="Chỉ được chọn tối đa 5 ảnh; lựa chọn trước được giữ nguyên".into();}else{self.input.paths=paths;}}
    }
    ui.label(format!("{} ảnh đã chọn",self.input.paths.len()));
    if ui.button("Lưu phiếu vào hàng đợi").clicked(){self.send(Job::Save(self.input.clone()),ctx);}

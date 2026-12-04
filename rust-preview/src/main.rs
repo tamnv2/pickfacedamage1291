@@ -9,7 +9,7 @@ use chrono::Local;
 
 fn main() -> eframe::Result<()> {
     let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1100.0,700.0]).with_min_inner_size([760.0,500.0]),..Default::default()};
-    eframe::run_native("PICKFACE DAMAGE 1291 | 2.0.0-alpha.3",options,Box::new(|cc|{
+    eframe::run_native("PICKFACE DAMAGE 1291 | 2.0.0-alpha.4",options,Box::new(|cc|{
         let mut fonts=egui::FontDefinitions::default();
         if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") {
             fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
@@ -48,7 +48,7 @@ impl App {
         let db=std::fs::create_dir_all(&base).map_err(|e|e.to_string()).and_then(|_|open(&path).map_err(|e|e.to_string()));
         let (db,status)=match db{Ok(c)=>(Some(c),"Sẵn sàng kiểm thử local".into()),Err(e)=>(None,e)};
         let data=db.as_ref().and_then(|c|recent(c).ok()).unwrap_or_default();
-        Self{db,data,user:"TEST-01".into(),sku:String::new(),product:String::new(),location:String::new(),quantity:"1".into(),shift:"Ca 1".into(),tab:0,status,probe_status:"Chưa kiểm tra".into(),receiver:None,dark:false,filter:String::new(),path,live:live::LiveUi::new()}
+        Self{db,data,user:"TEST-01".into(),sku:String::new(),product:String::new(),location:String::new(),quantity:"1".into(),shift:"Ca 1".into(),tab:3,status,probe_status:"Chưa kiểm tra".into(),receiver:None,dark:false,filter:String::new(),path,live:live::LiveUi::new()}
     }
     fn submit(&mut self){
         let r=Report{id:uuid::Uuid::new_v4().to_string(),user:self.user.trim().into(),sku:self.sku.trim().into(),product:self.product.trim().into(),location:self.location.trim().into(),quantity:self.quantity.parse().unwrap_or(0),shift:self.shift.clone(),occurred:Local::now().format("%Y-%m-%d %H:%M:%S").to_string()};
@@ -62,7 +62,7 @@ impl eframe::App for App{
         match rx.try_recv(){Ok(res)=>{self.probe_status=res.unwrap_or_else(|e|e);self.receiver=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.probe_status="Kiểm tra bị gián đoạn".into();self.receiver=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}
     }
     egui::TopBottomPanel::top("top").show(ctx,|ui|{
-        ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label("2.0.0-alpha.3");ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
+        ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label("2.0.0-alpha.4");ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
         ui.colored_label(egui::Color32::from_rgb(190,115,20),"BẢN THỬ NGHIỆM — gửi Google cần xác nhận và Gateway v2");
     });
     egui::SidePanel::left("nav").resizable(false).default_width(190.0).show(ctx,|ui|{

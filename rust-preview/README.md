@@ -1,2 +1,2 @@
-# v2.0.0-alpha.3
-Rust technical preview, not production replacement. Login and incremental reads, new report form, image optimization for JPEG/PNG, durable per-UID SQLite outbox, explicit send confirmation, receipt/hash validation and retry. New Google writes only when Gateway advertises rust_create_report_v2. Gateway source staged separately, not deployed by this branch. No Office relay or exclusive operator. Keep v1.4.33 for real operations pending full parity and field tests. HEIC/WEBP, edit/delete, exports, user management, audit UI, automatic session refresh and updater not complete.
+# v2.0.0-alpha.4 development candidate
+Adds direct Firebase token refresh, per-account 30-minute profile revalidation, cached capability checks, efficient SQLite outbox listing and form reset after durable save. No global lease, no automatic publishing of this incomplete candidate. Stable v1.4.33 stays unchanged. Missing full feature parity and field verification.
