@@ -160,3 +160,13 @@ test('report-only base override validation, preserves historical unit without ca
  assert.equal(ctx.rustEffectiveBaseV2_('EA',null,null),'EA');
  assert.equal(ctx.rustEffectiveBaseV2_('EA','BOX','BOX'),'BOX');
 });
+
+test('combined sync avoids unchanged sheet scans and enforces report read permission',()=>{
+ let reads=0;
+ const c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>k.startsWith('PRODUCT')?'5':'8'})},requireReportReadPermissionV140_:p=>{if(!p.permissions?.view_reports)throw Error('denied')},pullProductsV140_:()=>{reads++;return {changes:[{change_seq:5}],has_more:false}},pullReportChangesV1410_:()=>{reads++;return {changes:[{change_seq:8}],has_more:false}}});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/HardDeleteV1410.gs','utf8'),c);
+ const a={profile:{permissions:{view_reports:true}}};
+ assert.equal(c.rustSyncPagesV2_(a,{products_after:5,reports_after:8}).reports.changes.length,0);assert.equal(reads,0);
+ assert.equal(c.rustSyncPagesV2_(a,{products_after:3,reports_after:8}).products.changes.length,1);assert.equal(reads,1);
+ assert.throws(()=>c.rustSyncPagesV2_({profile:{}},{reports_after:8}));assert.throws(()=>c.rustSyncPagesV2_(a,{products_after:-1}));
+});

@@ -2,7 +2,7 @@ const GATEWAY_VERSION_V1410 = '1.4.12';
 const GATEWAY_CAPABILITIES_V1410 = Object.freeze([
   'pull_changes','push_products','pull_products','append_audit','list_audit','delete_audit_range',
   'upload_log','sync_report','hard_delete_reports','get_image','rtdb_proxy',
-  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2'
+  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2'
 ]);
 
 // v1.4.10 wrapper. Legacy doPost in Code.gs is renamed to doPostLegacy_ during verified promotion.
@@ -17,6 +17,10 @@ function doPost(e) {
       return json_({ ok:true, version:GATEWAY_VERSION_V1410, capabilities:GATEWAY_CAPABILITIES_V1410 });
     }
 
+    if (action === 'rust_sync_pages_v2') {
+      const auth=authenticateFirebase_(String(request.id_token||''));
+      return withGatewayLockV2_(()=>json_({ok:true,...rustSyncPagesV2_(auth,payload)}));
+    }
     if (action === 'rust_delete_report_v2') {
       const auth=authenticateFirebase_(String(request.id_token||''));
       return json_({ok:true,...rustDeleteReportV2_(auth,payload)});
@@ -362,3 +366,18 @@ function deleteAuditRangeV1410_(auth, payload) {
 // Same script lock as all report/catalog writers. Prevent cursor skipping across Sheet/audit snapshots.
 function withGatewayLockV2_(fn){const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Hệ thống bận, thử lại sau.');try{return fn();}finally{lock.releaseLock();}}
 function requireClientAuditEventV2_(payload){const action=String(payload.action||'');if(!action||['DAMAGE_REPORT_HARD_DELETED','DAMAGE_REPORT_HARD_DELETE_PARTIAL','AUDIT_LOGS_DELETED'].includes(action))throw new Error('Nhật ký này chỉ được tạo từ nghiệp vụ máy chủ.');}
+
+function rustSyncPagesV2_(auth,payload){
+ const p=payload.products_after,r=payload.reports_after;
+ const valid=x=>x==null||Number.isSafeInteger(x)&&x>=0;
+ if(!valid(p)||!valid(r)||(p==null&&r==null))throw new Error('Cursor không hợp lệ.');
+ if(r!=null)requireReportReadPermissionV140_(auth.profile);
+ const props=PropertiesService.getScriptProperties();
+ function page(after,key,load){
+  if(after==null)return null;
+  const raw=props.getProperty(key);
+  if(after>0&&raw!==null&&Number(raw)===after)return {changes:[],latest_seq:after,has_more:false};
+  return load({after_seq:after,limit:1000});
+ }
+ return {products:page(p,'PRODUCT_CHANGE_SEQ_V140',pullProductsV140_),reports:page(r,'REPORT_CHANGE_SEQ_V140',pullReportChangesV1410_)};
+}
