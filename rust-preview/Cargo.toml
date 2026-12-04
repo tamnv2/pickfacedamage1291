@@ -21,6 +21,9 @@ roxmltree = "0.20"
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
 rust_xlsxwriter = "0.90"
 
+calamine = "0.26"
+unicode-normalization = "0.1"
+
 [dev-dependencies]
 tempfile = "3"
 

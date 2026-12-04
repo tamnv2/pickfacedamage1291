@@ -3,6 +3,7 @@ mod live;
 mod queue;
 mod export;
 mod cache;
+mod import;
 use eframe::egui;
 use pickface_damage_preview::{open, recent, save, Report};
 use rusqlite::Connection;
