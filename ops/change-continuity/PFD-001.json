@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E028",
+  "last_checkpoint": "PFD-001-E029",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -593,6 +593,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47373377757",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372645920"
       ]
+    },
+    {
+      "id": "PFD-001-E029",
+      "date_vn": "2026-12-04",
+      "topic": "OWNER rejects simplified Rust UI; restore v1.4.33 interface and workflow parity",
+      "kind": "DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER clarified original UI must be retained, not simplified or redesigned; Rust rewrite and normal Internet/usage optimization only, preserving multi-user change.",
+        "Reviewed v1.4.33 effective UI source, including runtime patches; identified material missing features in v2.0.0: split entry photo preview, distinct tabs, date-mode list, base-unit override, Ctrl+V, logs, usage, storage controls and complete legacy workflows.",
+        "Source patch 83ff4f177229ed20829e1fd4ccdfcbf05e05a0cc restores first UI elements on work branch; internal Windows CI 47375741102 in progress; not released. Full visual/functional parity not yet verified.",
+        "v2.0.0 remains published but rejected UI, not accepted for rollout; v1.4.33 remains latest. No cloud, data, permissions or production release modifications."
+      ],
+      "next_action": "Restore remaining v1.4.33 UI and business features on Rust branch, verify against actual Windows screenshots and functional matrix before releasing corrected v2.0.1.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/83ff4f177229ed20829e1fd4ccdfcbf05e05a0cc",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47375741102"
+      ]
     }
   ],
   "resume": {
@@ -602,24 +621,25 @@
       "C Cloud Run usage dashboard",
       "Legacy and Cloud Run coexist; retire legacy only after an explicit future Owner command",
       "OWNER explicitly approved V2 read-only legacy history and V2 separate own writes (old PCs see legacy only)",
-      "2026-12-04: Rust desktop rewrite, new UI, existing Google backend only, standard Internet, multi-user concurrent entry"
+      "2026-12-04: Rust desktop rewrite, new UI, existing Google backend only, standard Internet, multi-user concurrent entry",
+      "2026-12-04 OWNER clarification: original v1.4.33 UI and business workflows are mandatory; no arbitrary redesign, Rust and normal Internet/usage optimizations only; multi-user retained."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Official v2 released; field acceptance pending"
+      "Rust v2.0.1 legacy UI and workflow parity"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Real authenticated Windows concurrent multi-user test, visual export/field performance acceptance, automatic migration of legacy pending edits/deletions/SKU/audit not verified"
+      "First UI patch pending exact CI; missing legacy features and actual Windows visual/field validation"
     ],
     "next_actions": [
-      "Use official v2 side-by-side; verify real authorized field workflow and performance before any automatic fleet migration. Preserve v1 and all existing local data."
+      "Restore remaining v1.4.33 UI and business features on Rust branch, verify against actual Windows screenshots and functional matrix before releasing corrected v2.0.1."
     ],
-    "release_boundary": "Official v2.0.0 published, opt-in only; v1.4.33 remains latest for legacy updater. No forced upgrade or destructive migration."
+    "release_boundary": "v2.0.0 public but OWNER rejects UI; v1.4.33 remains latest. No further official release until legacy parity is verified."
   }
 }
