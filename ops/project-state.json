@@ -16,14 +16,14 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "NOT_PERFORMED",
-    "ci": "ALPHA2_RUN_47337652518_IN_PROGRESS_EXACT_SHA_7bc27622",
+    "deploy": "GUARDED_ADDITIVE_GATEWAY_PENDING",
+    "ci": "ALPHA3_CI_PASS_47338562863_GATEWAY_MOCK_PASS_47338871859",
     "runtime": "NOT_VERIFIED",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "ALPHA2_SOURCE_IN_PROGRESS"
+    "rewrite": "ALPHA3_PRERELEASE_VERIFIED"
   },
   "change_control": {
     "serial_order": [
@@ -31,14 +31,14 @@
       "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "No Cloud Run/Cloudflare migration, provider change or stable release in this checkpoint; prior Cloud Run trial approvals suspended.",
-    "last_checkpoint": "PFD-001-E017"
+    "release_boundary": "No new cloud infrastructure or permission changes; preserve v1.4.33 stable; additive deployment only on exact existing Gateway target.",
+    "last_checkpoint": "PFD-001-E018"
   },
   "blockers": [
-    "Missing live write sync, image/export/admin/audit and conflict parity; field tests pending"
+    "Production concurrency/field testing and full feature parity not complete"
   ],
   "next_actions": [
-    "Verify alpha.2 CI and prerelease",
-    "Complete parity and concurrent production-safe sync"
+    "Verify exact deployment and live capability",
+    "Complete missing legacy features and stable acceptance"
   ]
 }

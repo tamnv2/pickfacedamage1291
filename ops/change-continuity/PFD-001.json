@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E017",
+  "last_checkpoint": "PFD-001-E018",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -357,6 +357,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47336107349",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47337652518"
       ]
+    },
+    {
+      "id": "PFD-001-E018",
+      "date_vn": "2026-12-04",
+      "topic": "Alpha.3 released; additive guarded existing Gateway deployment",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Alpha.2 and alpha.3 prereleases verified; alpha.3 ZIP 4,947,986 bytes; exact Rust CI 47338562863 success",
+        "Gateway create-only endpoint with authenticated entry permission, catalog check, shared lock, deterministic image names, retry/idempotency and audit; source tests 47338871859 PASS, no live production concurrency proof",
+        "Verified Drive root and exact spreadsheet/image folder direct parent; no live data test writes",
+        "Existing deployment workflow now verifies pinned URL, unique deployed target, previous version for rollback, existing live capabilities and exact remote source baseline before mutation; tests new capability after deployment and restores previous deployment on failure",
+        "No new cloud resources, no permission changes, no direct GCP IAM or billing inspection"
+      ],
+      "next_action": "Verify deployment run and live capability; complete all legacy feature parity and real-device tests before stable release",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.0-alpha.3",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47338562863",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47338871859"
+      ]
     }
   ],
   "resume": {
@@ -373,18 +394,18 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Rust alpha.2 authenticated read preview, full rewrite incomplete"
+      "Alpha.3 released; guarded existing Gateway deployment pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Missing live write sync, image/export/admin/audit and conflict parity; field tests pending"
+      "Production concurrency/field testing and full feature parity not complete"
     ],
     "next_actions": [
-      "Verify alpha.2 CI and prerelease",
-      "Complete parity and concurrent production-safe sync"
+      "Verify exact deployment and live capability",
+      "Complete missing legacy features and stable acceptance"
     ],
-    "release_boundary": "No Cloud Run/Cloudflare migration, provider change or stable release in this checkpoint; prior Cloud Run trial approvals suspended."
+    "release_boundary": "No new cloud infrastructure or permission changes; preserve v1.4.33 stable; additive deployment only on exact existing Gateway target."
   }
 }

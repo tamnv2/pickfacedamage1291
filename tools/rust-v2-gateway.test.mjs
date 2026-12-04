@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+const ctx=vm.createContext({Utilities:{base64Decode:s=>Array.from(Buffer.from(s,'base64'))},sha256BytesV140_:()=> 'hash'});
+vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustCreateV2.gs','utf8'),ctx);
+const auth={profile:{role:'user',username:'test-user',permissions:{damage_entry:true}}};
+const report={report_id:'a'.repeat(32),sku:'10000001',occurred_date:'2026-12-04',hour:8,minute:10,shift:'Ca 1',location:'A01',quantity:1,version:1,created_by:'spoof'};
+const validate=(a=auth,r=report,images=[])=>ctx.rustV2Validate_(a,{report:r,images});
+test('derive creator from authenticated profile',()=>assert.equal(validate().report.created_by,'test-user'));
+test('no operator lease required',()=>assert.equal(validate({profile:{...auth.profile,username:'other'}}).report.created_by,'other'));
+test('sync-only user cannot create',()=>assert.throws(()=>validate({profile:{role:'user',username:'u',permissions:{sync_google:true}}})));
+test('reject mutation or tombstone',()=>{assert.throws(()=>validate(auth,{...report,version:2}));assert.throws(()=>validate(auth,{...report,deleted:true}));});
+test('reject bad date, quantities, location formula',()=>{for(const r of [{...report,occurred_date:'2026-02-30'},{...report,quantity:0},{...report,quantity:1.5},{...report,location:'=1+1'}])assert.throws(()=>validate(auth,r));});
+test('reject arbitrary Drive links',()=>assert.throws(()=>validate(auth,report,[{sequence:1,mime_type:'image/jpeg',drive_file_id:'x'}])));
+test('reject invalid image bytes',()=>assert.throws(()=>validate(auth,report,[{sequence:1,mime_type:'image/jpeg',data_base64:'aGVsbG8=',sha256:'hash'}])));
+
+function fakeBackend(){
+ const state={locked:false,release:0,rows:new Map(),files:new Map(),createCount:0,failWrite:false,audits:new Set(),deleted:new Set(),duplicate:null};
+ const context=vm.createContext({
+  Utilities:{base64Decode:s=>Array.from(Buffer.from(s,'base64')),newBlob:(bytes,mime,name)=>({bytes,mime,name})},
+  sha256BytesV140_:()=> 'hash',
+  LockService:{getScriptLock:()=>({tryLock:()=>{if(state.locked)return false;state.locked=true;return true;},releaseLock:()=>{state.locked=false;state.release++;}})},
+  verifyFixedResources_:()=>{},ensureReportHeadersV140_:()=>{},
+  CFG:{IMAGE_FOLDER_ID:'test-folder',SPREADSHEET_ID:'test-sheet'},REPORT_HEADERS_V140:Array(30),
+  getDataSheet_:()=>({getRange:(row)=>({getValues:()=>[Array.from(state.rows.values())[row-2]]})}),
+  findReportRow_:(_s,id)=>{const i=Array.from(state.rows.keys()).indexOf(id);return i<0?0:i+2;},
+  findHardDeleteAuditV1410_:id=>state.deleted.has(id),
+  findFingerprintRowV140_:()=>state.duplicate,
+  buildFingerprintV140_:(r,hashes)=>JSON.stringify([r.sku,r.occurred_date,r.hour,r.minute,r.shift,r.location,r.quantity,r.product_name,r.base_unit,[...hashes].sort()]),
+  SpreadsheetApp:{openById:()=>({getSheetByName:()=>({getLastRow:()=>2,getRange:()=>({createTextFinder:()=>({matchEntireCell:()=>({findNext:()=>({getRow:()=>2})})}),getDisplayValues:()=>[['TEST SKU','EA']]})})})},
+  DriveApp:{getFolderById:()=>({
+   getFilesByName:name=>{const matches=state.files.has(name)?[state.files.get(name)]:[];return {hasNext:()=>matches.length>0,next:()=>matches.shift()};},
+   createFile:blob=>{state.createCount++;const file={getId:()=>blob.name,getUrl:()=> 'https://drive.google.com/file/d/'+blob.name,getBlob:()=>({getBytes:()=>blob.bytes})};state.files.set(blob.name,file);return file;}
+  })},
+  assertHasParent_:()=>{},
+  appendAuditV140_:(_a,p)=>state.audits.add(p.event_id),
+  existingImagesResultV140_:row=>row[30],
+  syncReportV140_:(r,images)=>{
+   if(state.failWrite)throw Error('Injected failure');
+   const row=Array(31).fill('');row[4]=r.sku;row[5]=r.product_name;row[8]=r.base_unit;row[16]=r.created_by;row[17]=1;row[20]=state.rows.size+1;row[22]=context.buildFingerprintV140_(r,images.map(i=>i.sha256));
+   row[30]=images.map(i=>({sequence:i.sequence,file_id:i.drive_file_id,url:i.drive_link,sha256:i.sha256}));state.rows.set(r.report_id,row);
+   return {report_id:r.report_id,change_seq:row[20],fingerprint:row[22],images:row[30]};
+  }
+ });
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustCreateV2.gs','utf8'),context);
+ return {state,create:(a=auth,r=report,images=[])=>context.rustV2Create_(a,{report:r,images})};
+}
+const image=[{sequence:1,mime_type:'image/jpeg',data_base64:Buffer.from([255,216,255,217]).toString('base64'),sha256:'hash'}];
+test('retry after Drive success and Sheet failure reuses image and releases lock',()=>{
+ const {state,create}=fakeBackend();state.failWrite=true;assert.throws(()=>create(auth,report,image));assert.equal(state.createCount,1);assert.equal(state.locked,false);assert.equal(state.rows.size,0);
+ state.failWrite=false;const r=create(auth,report,image);assert.equal(r.change_seq,1);assert.equal(state.createCount,1);assert.equal(state.rows.size,1);
+ create(auth,report,image);assert.equal(state.createCount,1);assert.equal(state.audits.size,1);
+});
+test('same report ID cannot be overwritten by another user or changed payload',()=>{
+ const {state,create}=fakeBackend();create();
+ assert.throws(()=>create({profile:{...auth.profile,username:'other'}}));
+ assert.throws(()=>create(auth,{...report,quantity:2}));assert.equal(state.rows.size,1);assert.equal(state.locked,false);
+});
+test('ten independent authorized accounts create separate rows',()=>{
+ const {state,create}=fakeBackend();
+ for(let i=0;i<10;i++)create({profile:{...auth.profile,username:'user'+i}},{...report,report_id:i.toString(16).padStart(32,'0'),location:'A'+i});
+ assert.equal(state.rows.size,10);assert.equal(state.audits.size,10);assert.equal(state.release,10);
+});
+test('duplicate detected before creating any image',()=>{
+ const {state,create}=fakeBackend();state.duplicate={reportId:'old'};assert.equal(create(auth,report,image).duplicate,true);assert.equal(state.createCount,0);assert.equal(state.rows.size,0);
+});
+test('reject deleted IDs and busy lock',()=>{
+ const {state,create}=fakeBackend();state.deleted.add(report.report_id);assert.throws(()=>create());assert.equal(state.locked,false);
+ state.locked=true;assert.throws(()=>create());assert.equal(state.release,1);assert.equal(state.rows.size,0);
+});

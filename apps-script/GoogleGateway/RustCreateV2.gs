@@ -1,0 +1,107 @@
+// Rust v2 create-only endpoint. All mutations share the legacy ScriptLock.
+// No permission grants, deployment, or old-client route changes in this source patch.
+function rustV2Validate_(auth, payload) {
+  const role = String(auth.profile.role || '').toLowerCase();
+  if (role !== 'admin' && !(role === 'user' && auth.profile.permissions && auth.profile.permissions.damage_entry === true))
+    throw new Error('Tài khoản không có quyền nhập hư hỏng.');
+  const src = payload.report || {};
+  const id = String(src.report_id || '');
+  if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('ID phiếu không hợp lệ.');
+  const sku = String(src.sku || '');
+  if (!/^\d{8}$/.test(sku)) throw new Error('SKU phải có 8 chữ số.');
+  const date = String(src.occurred_date || '');
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const parsed = new Date(date + 'T00:00:00Z');
+  if (!match || isNaN(parsed.getTime()) || parsed.toISOString().slice(0,10) !== date)
+    throw new Error('Ngày không hợp lệ.');
+  const hour = src.hour, minute = src.minute, quantity = src.quantity;
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59 ||
+      !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 2147483647)
+    throw new Error('Giờ hoặc số lượng không hợp lệ.');
+  const shift = String(src.shift || '');
+  if (shift !== 'Ca 1' && shift !== 'Ca 2') throw new Error('Ca không hợp lệ.');
+  const location = String(src.location || '').trim();
+  if (!location || location.length > 200 || /^[=+@-]/.test(location)) throw new Error('Vị trí không hợp lệ.');
+  if (src.deleted === true || Number(src.version || 1) !== 1) throw new Error('Chỉ tạo phiếu mới.');
+  const username = String(auth.profile.username || '');
+  if (!username || /^[=+@-]/.test(username)) throw new Error('Tên tài khoản không hợp lệ.');
+  const images = payload.images || [];
+  if (!Array.isArray(images) || images.length > 5) throw new Error('Tối đa 5 ảnh.');
+  let total = 0;
+  const prepared = images.map((x,i) => {
+    const mime = String(x.mime_type || '');
+    if (x.sequence !== i+1 || !['image/jpeg','image/png'].includes(mime) || x.drive_file_id || x.drive_link)
+      throw new Error('Ảnh không hợp lệ.');
+    const encoded = String(x.data_base64 || '');
+    if (!encoded || encoded.length > 12*1024*1024) throw new Error('Ảnh vượt giới hạn.');
+    const bytes = Utilities.base64Decode(encoded);
+    total += bytes.length;
+    if (!bytes.length || bytes.length > 8*1024*1024 || total > 12*1024*1024) throw new Error('Dung lượng ảnh vượt giới hạn.');
+    const u = n => (bytes[n]+256)%256;
+    if (mime === 'image/jpeg' ? !(bytes.length>=3 && u(0)===255 && u(1)===216 && u(2)===255) :
+        !(bytes.length>=8 && [137,80,78,71,13,10,26,10].every((v,i)=>u(i)===v)))
+      throw new Error('Nội dung ảnh không đúng định dạng.');
+    const sha = sha256BytesV140_(bytes);
+    if (sha !== String(x.sha256 || '').toLowerCase()) throw new Error('Hash ảnh không khớp.');
+    return {sequence:i+1,mime,bytes,sha};
+  });
+  return {report:{report_id:id,sku,occurred_date:date,hour,minute,shift,location,quantity,
+      version:1,created_by:username,created_at:new Date().toISOString()},images:prepared};
+}
+function rustV2Catalog_(sku) {
+  const catalog = SpreadsheetApp.openById(CFG.SPREADSHEET_ID).getSheetByName('SKU_Catalog');
+  if (!catalog || catalog.getLastRow() < 2) throw new Error('Danh mục SKU chưa sẵn sàng.');
+  const hit = catalog.getRange(2,1,catalog.getLastRow()-1,1).createTextFinder(sku).matchEntireCell(true).findNext();
+  if (!hit) throw new Error('SKU không có trong danh mục.');
+  const values = catalog.getRange(hit.getRow(),2,1,2).getDisplayValues()[0];
+  if (!values[0] || !values[1] || values.some(v=>/^[=+@-]/.test(v))) throw new Error('Tên sản phẩm hoặc Base Units không hợp lệ.');
+  return {product_name:values[0],base_unit:values[1]};
+}
+function rustV2Create_(auth,payload) {
+  const input = rustV2Validate_(auth,payload);
+  const r = input.report;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('Hệ thống bận, thử lại sau.');
+  try {
+    verifyFixedResources_();
+    ensureReportHeadersV140_();
+    const sheet = getDataSheet_();
+    const row = findReportRow_(sheet,r.report_id);
+    if (row) {
+      const old = sheet.getRange(row,1,1,REPORT_HEADERS_V140.length).getValues()[0];
+      if (old[21] === true || String(old[4]) === '__DELETED__' || String(old[16]) !== r.created_by || Number(old[17]||1) !== 1)
+        throw new Error('ID phiếu đã tồn tại hoặc đã thay đổi.');
+      r.product_name = String(old[5]); r.base_unit = String(old[8]);
+      const fp = buildFingerprintV140_(r,input.images.map(i=>i.sha));
+      if (String(old[22]||'') !== fp) throw new Error('Xung đột ID phiếu, không ghi đè.');
+      rustV2Audit_(auth,r);
+      return {report_id:r.report_id,change_seq:Number(old[20]||0),fingerprint:fp,images:existingImagesResultV140_(old)};
+    }
+    if (findHardDeleteAuditV1410_(r.report_id)) throw new Error('Phiếu đã bị xóa trước đó, không tự khôi phục.');
+    Object.assign(r,rustV2Catalog_(r.sku));
+    const fp = buildFingerprintV140_(r,input.images.map(i=>i.sha));
+    const duplicate = findFingerprintRowV140_(sheet,fp,r.report_id);
+    if (duplicate) return {report_id:r.report_id,duplicate:true,duplicate_report_id:duplicate.reportId,images:[]};
+    const folder=DriveApp.getFolderById(CFG.IMAGE_FOLDER_ID);
+    const images=input.images.map(i=>{
+      // Immutable deterministic name makes retry after partial Drive writes reuse the same object.
+      const name='PFDv2_'+r.report_id+'_'+i.sequence+'_'+i.sha+(i.mime==='image/png'?'.png':'.jpg');
+      const files=folder.getFilesByName(name);
+      let file;
+      if(files.hasNext()){
+        file=files.next();
+        if(files.hasNext() || sha256BytesV140_(file.getBlob().getBytes())!==i.sha)
+          throw new Error('Xung đột ảnh trên Drive; không ghi đè.');
+      }else{file=folder.createFile(Utilities.newBlob(i.bytes,i.mime,name));}
+      assertHasParent_(file,CFG.IMAGE_FOLDER_ID,'Ảnh phiếu');
+      return {sequence:i.sequence,drive_file_id:file.getId(),drive_link:file.getUrl(),sha256:i.sha,mime_type:i.mime};
+    });
+    const result=syncReportV140_(r,images);
+    if(result.conflict || result.duplicate) return result;
+    rustV2Audit_(auth,r);
+    return result;
+  } finally {lock.releaseLock();}
+}
+function rustV2Audit_(auth,r) {
+  appendAuditV140_(auth,{event_id:'RUST_CREATE_'+r.report_id,device_id:'rust-v2',session_id:'',action:'DAMAGE_REPORT_CREATED',client_time:r.created_at,details:{report_id:r.report_id,sku:r.sku}});
+}
