@@ -124,7 +124,7 @@ impl UserDraft{
 fn supports_create(c:&Client,s:&mut Session)->R<bool>{
  if let Some((at,yes))=s.capability{if at.elapsed()<Duration::from_secs(if yes{300}else{60}){return Ok(yes);}}
  let info=post(c,json!({"action":"gateway_info","payload":{}}))?;
- let yes=info["capabilities"].as_array().is_some_and(|a|["rust_create_report_v2","rust_created_at_v2","rust_image_fallback_v2","rust_edit_retry_v2"].iter().all(|cap|a.iter().any(|x|x==*cap)));
+ let yes=info["capabilities"].as_array().is_some_and(|a|["rust_create_report_v2","rust_created_at_v2","rust_image_fallback_v2","rust_edit_retry_v2","rust_consistent_pull_v2"].iter().all(|cap|a.iter().any(|x|x==*cap)));
  s.capability=Some((Instant::now(),yes));Ok(yes)
 }
 #[derive(Clone)]

@@ -78,16 +78,17 @@ function doPostLegacy_(e) {
     }
 
     if (action === 'pull_products') {
-      return json_({ ok: true, ...pullProductsV140_(payload) });
+      return withGatewayLockV2_(()=>json_({ ok: true, ...pullProductsV140_(payload) }));
     }
 
     if (action === 'append_audit') {
-      return json_({ ok: true, ...appendAuditV140_(auth, payload) });
+      requireClientAuditEventV2_(payload);
+      return withGatewayLockV2_(()=>json_({ ok: true, ...appendAuditV140_(auth, payload) }));
     }
 
     if (action === 'list_audit') {
       requireAdmin_(auth.profile);
-      return json_({ ok: true, ...listAuditV140_(payload) });
+      return withGatewayLockV2_(()=>json_({ ok: true, ...listAuditV140_(payload) }));
     }
 
     if (action === 'delete_audit_range') {

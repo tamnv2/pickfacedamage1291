@@ -150,3 +150,5 @@ test('raw WebP and HEIC signatures supported without re-encoding',()=>{
  assert.equal(ctx.rustImageSignature_('image/heic',Array.from(Buffer.from('0000ftypmp42'))),false);
  assert.equal(ctx.rustImageExtension_('image/heic'),'.heic');
 });
+
+test('shared snapshot lock releases even on failure and rejects client forged server deletion audit',()=>{let locked=false,releases=0;const c=vm.createContext({LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true},releaseLock:()=>{locked=false;releases++}})}});vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/HardDeleteV1410.gs','utf8'),c);assert.equal(c.withGatewayLockV2_(()=>42),42);assert.throws(()=>c.withGatewayLockV2_(()=>{throw Error('read failed')}));assert.equal(locked,false);assert.equal(releases,2);locked=true;assert.throws(()=>c.withGatewayLockV2_(()=>0));for(const action of ['DAMAGE_REPORT_HARD_DELETED','DAMAGE_REPORT_HARD_DELETE_PARTIAL','AUDIT_LOGS_DELETED'])assert.throws(()=>c.requireClientAuditEventV2_({action}));assert.doesNotThrow(()=>c.requireClientAuditEventV2_({action:'LOGIN_SUCCESS'}));});
