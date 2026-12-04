@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E019",
+  "last_checkpoint": "PFD-001-E020",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -397,6 +397,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47339866753",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47340155352"
       ]
+    },
+    {
+      "id": "PFD-001-E020",
+      "date_vn": "2026-12-04",
+      "topic": "Existing Gateway v21 deployed and live capability/stable metadata verified; alpha.3 available",
+      "kind": "TEST",
+      "status": "DEPLOYED",
+      "owner_approval": true,
+      "facts": [
+        "Deploy run 47340470979 exact main fa72c636 passed contract tests, pinned deployment target and remote baseline guards, pushed and redeployed existing Apps Script version21",
+        "Live Gateway v1.4.12 includes rust_create_report_v2, old capabilities preserved; stable metadata v1.4.33 GitHub-only verification PASS; previous version19 rollback not needed",
+        "Alpha.3 prerelease verified 4,947,986 bytes, CI 47338562863 PASS; actual authenticated report/image writes and real ten-device concurrency not field-tested",
+        "Alpha.4 source a16a759e adds direct Firebase token refresh, per-account 30-minute profile revalidation, capability TTL cache and lower-memory outbox queries; CI in_progress; candidate build only",
+        "No Cloud Run/Cloudflare resources, permission changes or production data test writes; full Rust rewrite remains incomplete"
+      ],
+      "next_action": "Finish legacy feature parity (edit/delete authorization, imports/exports exact templates, accounts/audit, offline resume, automatic retry/update, performance); real Windows and concurrent Gateway field verification; do not publish as Stable before completion.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47340470979",
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.0-alpha.3",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47340821689"
+      ]
     }
   ],
   "resume": {
@@ -413,18 +434,18 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Alpha.3 released; guarded existing Gateway deployment pending"
+      "Alpha.3 available for technical testing with deployed create-only Gateway; full Rust parity unfinished",
+      "Alpha.4 candidate build in_progress"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Production concurrency/field testing and full feature parity not complete"
+      "No authenticated production write or actual ten-device concurrency field result; exact legacy feature parity incomplete"
     ],
     "next_actions": [
-      "Verify exact deployment and live capability",
-      "Complete missing legacy features and stable acceptance"
+      "Finish full legacy parity and verify exact CI/Windows field results before stable"
     ],
-    "release_boundary": "No new cloud infrastructure or permission changes; preserve v1.4.33 stable; additive deployment only on exact existing Gateway target."
+    "release_boundary": "No new cloud services or access changes; keep v1.4.33 stable and alpha.3 prerelease; Gateway v21 additive deployed."
   }
 }
