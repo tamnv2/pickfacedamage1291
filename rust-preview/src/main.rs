@@ -26,17 +26,20 @@ fn main() -> eframe::Result<()> {
  if let Err(e)=storage::root(){let _=rfd::MessageDialog::new().set_title("Không mở được dữ liệu local").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}
  let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([540.,520.]).with_min_inner_size([520.,500.]),..Default::default()};
  eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(|cc|{
-  let mut fonts=egui::FontDefinitions::default();
-  if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\segoeui.ttf"){
-   fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
-   fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"segoe".into());
-  }
-  cc.egui_ctx.set_fonts(fonts);let mut visuals=egui::Visuals::light();visuals.panel_fill=egui::Color32::from_rgb(245,245,245);visuals.window_fill=egui::Color32::from_rgb(245,245,245);visuals.extreme_bg_color=egui::Color32::WHITE;visuals.selection.bg_fill=egui::Color32::from_rgb(190,220,249);cc.egui_ctx.set_visuals(visuals);let mut style=(*cc.egui_ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Heading,egui::FontId::proportional(21.));cc.egui_ctx.set_style(style);
+  configure_style(&cc.egui_ctx);
   let (tx,rx)=mpsc::channel();let ctx=cc.egui_ctx.clone();
   std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});
   Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None,move_rx:None,move_target:None,move_status:String::new(),was_logged_in:false}))
  }))
 }
+fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::default();
+  if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\segoeui.ttf"){
+   fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+   fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"segoe".into());
+  }
+  ctx.set_fonts(fonts);let mut visuals=egui::Visuals::light();visuals.panel_fill=egui::Color32::from_rgb(245,245,245);visuals.window_fill=egui::Color32::from_rgb(245,245,245);visuals.extreme_bg_color=egui::Color32::WHITE;visuals.selection.bg_fill=egui::Color32::from_rgb(190,220,249);ctx.set_visuals(visuals);let mut style=(*ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Heading,egui::FontId::proportional(21.));ctx.set_style(style);
+}
+#[cfg(test)]mod ui_evidence;
 fn probe()->Result<String,String>{
  let cfg:serde_json::Value=serde_json::from_str(include_str!("../../runtime-config.json")).map_err(|_|"Cấu hình sai")?;
  let u=reqwest::Url::parse(cfg["google_gateway_url"].as_str().ok_or("Thiếu URL")?).map_err(|_|"URL sai")?;
@@ -71,7 +74,7 @@ impl eframe::App for App{
    if let Some(r)=&self.legacy{match r{Ok(s) if !s.safe()=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),s.text());},Err(e)=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),e);},_=>{}}}
   });
   egui::CentralPanel::default().show(ctx,|ui|{
-   if !self.tab{egui::ScrollArea::both().id_salt("legacy_body").show(ui,|ui|self.live.show(ui,ctx));}else{
+   if !self.tab{egui::ScrollArea::vertical().id_salt("legacy_body").show(ui,|ui|self.live.show(ui,ctx));}else{
     ui.heading("Cài đặt");ui.group(|ui|{ui.strong("Google Drive / Google Sheet");ui.label("Kết nối Internet trực tiếp");
     if ui.add_enabled(self.probe_rx.is_none(),egui::Button::new("Kiểm tra Gateway")).clicked(){let (tx,rx)=mpsc::channel();self.probe_rx=Some(rx);self.probe_status="Đang kiểm tra".into();let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(probe());ctx.request_repaint();});}
     ui.label(&self.probe_status);if ui.button("Mở thư mục Google Drive").clicked(){let _=diagnostics::open_url("https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC");}});

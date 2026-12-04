@@ -17,6 +17,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup update stable
       - run: cargo test --all-targets
+      - name: Render synthetic UI evidence (no live data)
+        working-directory: rust-preview
+        shell: pwsh
+        run: |
+          $env:PFD_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'pfd-ui-evidence'
+          cargo test synthetic_legacy_ui_evidence -- --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic UI render failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-ui-evidence
+          path: ${{ runner.temp }}/pfd-ui-evidence/*.png
+          if-no-files-found: error
       - run: cargo build --release
       - name: Stage portable preview
         shell: pwsh
