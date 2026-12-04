@@ -25,6 +25,7 @@ impl Queue{
  pub fn list(&self,uid:&str)->R<Vec<Pending>>{let mut s=self.db.prepare("SELECT id,COALESCE(json_extract(payload,'$.report.sku'),'?'),status,message,COALESCE(json_array_length(payload,'$.images'),0) FROM pending WHERE uid=?1 ORDER BY created DESC LIMIT 500").map_err(err)?;
  let rows=s.query_map([uid],|r|{Ok(Pending{id:r.get(0)?,sku:r.get(1)?,status:r.get(2)?,message:r.get(3)?,images:r.get::<_,u32>(4)? as usize})}).map_err(err)?;
  rows.collect::<Result<Vec<_>,_>>().map_err(err)}
+ pub fn unsent_count(&self)->R<u64>{self.db.query_row("SELECT COUNT(*) FROM pending WHERE status IN ('PENDING','ERROR')",[],|r|r.get(0)).map_err(err)}
  pub fn pending_ids(&self,uid:&str)->R<Vec<String>>{
  let mut stmt=self.db.prepare("SELECT id FROM pending WHERE uid=?1 AND status IN ('PENDING','ERROR') ORDER BY created,id LIMIT 10").map_err(err)?;
  let rows=stmt.query_map([uid],|r|r.get::<_,String>(0)).map_err(err)?;rows.collect::<Result<Vec<_>,_>>().map_err(err)

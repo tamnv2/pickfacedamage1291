@@ -5,9 +5,15 @@ mod export;
 mod cache;
 mod import;
 mod migration;
+mod updater;
 use eframe::egui;
 use std::{sync::mpsc,time::{Duration,Instant}};
 fn main() -> eframe::Result<()> {
+ let args:Vec<_>=std::env::args_os().collect();
+ if args.get(1).and_then(|x|x.to_str())==Some("--apply-update"){
+  if let Err(e)=updater::apply(&args){let _=rfd::MessageDialog::new().set_title("Không cập nhật được").set_description(&e).set_level(rfd::MessageLevel::Error).show();}
+  return Ok(())
+ }
  let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1240.,820.]).with_min_inner_size([900.,640.]),..Default::default()};
  eframe::run_native("PICKFACE DAMAGE 1291 | 2.0.0-alpha.4",options,Box::new(|cc|{
   let mut fonts=egui::FontDefinitions::default();
@@ -18,7 +24,7 @@ fn main() -> eframe::Result<()> {
   cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(egui::Visuals::light());
   let (tx,rx)=mpsc::channel();let ctx=cc.egui_ctx.clone();
   std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});
-  Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:0,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None}))
+  Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:0,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None}))
  }))
 }
 fn probe()->Result<String,String>{
@@ -33,11 +39,13 @@ fn probe()->Result<String,String>{
  let j:serde_json::Value=r.json().map_err(|_|"Phản hồi Gateway không hợp lệ")?;if j["ok"]!=true{return Err("Gateway trả lỗi".into())}
  Ok(format!("Gateway {} | {} ms",j["version"].as_str().unwrap_or("?"),start.elapsed().as_millis()))
 }
-struct App{live:live::LiveUi,dark:bool,tab:u8,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>}
+struct App{live:live::LiveUi,dark:bool,tab:u8,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>}
 impl eframe::App for App{
  fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
   if let Some(rx)=&self.legacy_rx{match rx.try_recv(){Ok(r)=>{self.legacy=Some(r);self.legacy_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.legacy=Some(Err("Kiểm tra CSDL bị gián đoạn".into()));self.legacy_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.probe_rx{match rx.try_recv(){Ok(r)=>{self.probe_status=r.unwrap_or_else(|e|e);self.probe_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.probe_status="Kiểm tra bị gián đoạn".into();self.probe_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
+  if let Some(rx)=&self.update_rx{match rx.try_recv(){Ok(Ok(r))=>{self.update_status=if let Some(x)=&r{format!("Có bản {}",x.tag)}else{"Không có bản Stable mới hơn".into()};self.release=r;self.update_rx=None;},Ok(Err(e))=>{self.update_status=e;self.update_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Kiểm tra cập nhật bị gián đoạn".into();self.update_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
+  if let Some(rx)=&self.install_rx{match rx.try_recv(){Ok(Ok(()))=>{self.install_rx=None;ctx.send_viewport_cmd(egui::ViewportCommand::Close);},Ok(Err(e))=>{self.update_status=e;self.install_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Tải cập nhật bị gián đoạn".into();self.install_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   egui::TopBottomPanel::top("header").show(ctx,|ui|{
    ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label("2.0.0-alpha.4 — CI nội bộ");ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Giao diện tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
    ui.horizontal(|ui|{ui.selectable_value(&mut self.tab,0,"Nghiệp vụ");ui.selectable_value(&mut self.tab,1,"Kết nối và lưu trữ");});
@@ -51,6 +59,17 @@ impl eframe::App for App{
     match &self.legacy{Some(Ok(s))=>{ui.label(s.text());},Some(Err(e))=>{ui.label(e);},None=>{ui.spinner();}}
     if ui.add_enabled(self.legacy_rx.is_none(),egui::Button::new("Kiểm tra lại")).clicked(){let (tx,rx)=mpsc::channel();self.legacy_rx=Some(rx);let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});}
     ui.label("Chỉ đọc SQLite cũ; không sửa, di chuyển hoặc xóa dữ liệu.");
+    ui.separator();ui.heading("Cập nhật phần mềm");
+    if ui.add_enabled(self.update_rx.is_none()&&self.install_rx.is_none(),egui::Button::new("Kiểm tra bản chính thức trên GitHub")).clicked(){let (tx,rx)=mpsc::channel();self.update_rx=Some(rx);self.update_status="Đang kiểm tra".into();self.release=None;let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(updater::check());ctx.request_repaint();});}
+    ui.label(&self.update_status);
+    if let Some(r)=self.release.clone(){ui.label(&r.notes);let ready=self.live.ready_for_update()&&self.legacy.as_ref().is_some_and(|x|x.as_ref().is_ok_and(|s|s.safe()))&&self.install_rx.is_none();
+     if !ready{ui.label("Đăng xuất và đồng bộ hết dữ liệu local trước khi cập nhật.");}
+     if ui.add_enabled(ready,egui::Button::new(format!("Cập nhật {}",r.tag))).clicked(){self.update_confirm=true;}
+     if self.update_confirm{ui.horizontal(|ui|{ui.label("Tải trực tiếp GitHub, kiểm tra SHA-256, giữ bản sao EXE cũ và khởi động lại?");
+      if ui.add_enabled(ready,egui::Button::new("Xác nhận")).clicked(){self.update_confirm=false;let (tx,rx)=mpsc::channel();self.install_rx=Some(rx);self.update_status="Đang tải và xác minh".into();let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(updater::stage(&r));ctx.request_repaint();});}
+      if ui.button("Hủy").clicked(){self.update_confirm=false;}
+     });}
+    }
    }
   });
  }
