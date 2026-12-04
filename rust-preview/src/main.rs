@@ -20,7 +20,7 @@ fn main() -> eframe::Result<()> {
   let result=args.get(2).ok_or("Thiếu thư mục kiểm tra".to_owned()).and_then(|p|selftest::run(std::path::Path::new(p)));
   if let Err(e)=result{eprintln!("{e}");std::process::exit(1)}return Ok(())
  }
- let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1240.,820.]).with_min_inner_size([900.,640.]),..Default::default()};
+ let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1280.,860.]).with_min_inner_size([980.,680.]),..Default::default()};
  eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(|cc|{
   let mut fonts=egui::FontDefinitions::default();
   if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\segoeui.ttf"){
@@ -30,7 +30,7 @@ fn main() -> eframe::Result<()> {
   cc.egui_ctx.set_fonts(fonts);cc.egui_ctx.set_visuals(egui::Visuals::light());let mut style=(*cc.egui_ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);cc.egui_ctx.set_style(style);
   let (tx,rx)=mpsc::channel();let ctx=cc.egui_ctx.clone();
   std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});
-  Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:0,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None}))
+  Ok(Box::new(App{live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None}))
  }))
 }
 fn probe()->Result<String,String>{
@@ -45,7 +45,7 @@ fn probe()->Result<String,String>{
  let j:serde_json::Value=r.json().map_err(|_|"Phản hồi Gateway không hợp lệ")?;if j["ok"]!=true{return Err("Gateway trả lỗi".into())}
  Ok(format!("Gateway {} | {} ms",j["version"].as_str().unwrap_or("?"),start.elapsed().as_millis()))
 }
-struct App{live:live::LiveUi,dark:bool,tab:u8,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>}
+struct App{live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>}
 impl eframe::App for App{
  fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
   if let Some(rx)=&self.legacy_rx{match rx.try_recv(){Ok(r)=>{self.legacy=Some(r);self.legacy_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.legacy=Some(Err("Kiểm tra CSDL bị gián đoạn".into()));self.legacy_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
@@ -55,15 +55,18 @@ impl eframe::App for App{
   self.live.tick(ctx);
   if self.install_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang tải và xác minh gói cập nhật...");});return;}
   egui::TopBottomPanel::top("header").show(ctx,|ui|{
-   ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label(concat!("v",env!("CARGO_PKG_VERSION")));ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Giao diện tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
-   ui.horizontal(|ui|{ui.selectable_value(&mut self.tab,0,"Nghiệp vụ");ui.selectable_value(&mut self.tab,1,"Kết nối và lưu trữ");});
+   if self.live.logged_in(){
+    ui.horizontal_wrapped(|ui|{ui.heading("CẬP NHẬT HƯ HỎNG PICKFACE 1291");ui.label(self.live.header_status());ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});
+    if ctx.input(|i|i.viewport().maximized.unwrap_or(false)){ui.label("Thiết kế và phát triển bởi: tamnv2 - Chuyên viên Pick Pack 1291");}
+    self.live.tabs(ui,ctx,&mut self.tab);
+   }else{ui.horizontal(|ui|{if ui.selectable_label(!self.tab,"Đăng nhập").clicked(){self.tab=false;}if ui.selectable_label(self.tab,"Cài đặt / cập nhật").clicked(){self.tab=true;}ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});}
    if let Some(r)=&self.legacy{match r{Ok(s) if !s.safe()=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),s.text());},Err(e)=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),e);},_=>{}}}
   });
   egui::CentralPanel::default().show(ctx,|ui|{
-   if self.tab==0{self.live.show(ui,ctx);}else{
-    ui.heading("Kết nối Internet");ui.label("HTTPS trực tiếp, không relay Office.");
+   if !self.tab{egui::ScrollArea::both().id_salt("legacy_body").show(ui,|ui|self.live.show(ui,ctx));}else{
+    ui.heading("Cài đặt");ui.group(|ui|{ui.strong("Google Drive / Google Sheet");ui.label("Kết nối Internet trực tiếp");
     if ui.add_enabled(self.probe_rx.is_none(),egui::Button::new("Kiểm tra Gateway")).clicked(){let (tx,rx)=mpsc::channel();self.probe_rx=Some(rx);self.probe_status="Đang kiểm tra".into();let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(probe());ctx.request_repaint();});}
-    ui.label(&self.probe_status);ui.separator();ui.heading("Kiểm tra dữ liệu phiên bản cũ");
+    ui.label(&self.probe_status);});ui.separator();ui.heading("Dữ liệu trên máy");
     match &self.legacy{Some(Ok(s))=>{ui.label(s.text());},Some(Err(e))=>{ui.label(e);},None=>{ui.spinner();}}
     if ui.add_enabled(self.legacy_rx.is_none(),egui::Button::new("Kiểm tra lại")).clicked(){let (tx,rx)=mpsc::channel();self.legacy_rx=Some(rx);let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});}
     ui.label("Chỉ đọc SQLite cũ; không sửa, di chuyển hoặc xóa dữ liệu.");
