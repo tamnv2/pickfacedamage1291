@@ -6,6 +6,7 @@ mod cache;
 mod import;
 mod migration;
 mod updater;
+mod secure;
 use eframe::egui;
 use std::{sync::mpsc,time::{Duration,Instant}};
 fn main() -> eframe::Result<()> {
