@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E020",
+  "last_checkpoint": "PFD-001-E021",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -418,6 +418,28 @@
         "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.0-alpha.3",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47340821689"
       ]
+    },
+    {
+      "id": "PFD-001-E021",
+      "date_vn": "2026-12-04",
+      "topic": "OWNER requests official complete release only; further Rust feature parity work",
+      "kind": "DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner wants official release, not further alpha/pre-release delivery. Do not label incomplete build stable.",
+        "Alpha.4 Windows CI 47340821689 success. Commit 2061a7f9 restores legacy location normalization, report view permission, duplicate-image rejection, scoped batch sync with opt-in auto retry; CI 47357539170 success.",
+        "Commit 02ed1ce7 adds Excel export with embedded images and Word BBBG using exact existing canonical template and logo with SHA-256 check, selection by local entry date/shift; CI 47357977015 in_progress not concluded. Visual/export parity not verified.",
+        "No additional public prerelease or cloud changes this turn. Latest stable remains v1.4.33.",
+        "Remaining gaps: authenticated real multi-device write verification, full edit/delete and conflict workflow, SKU import, user/account/audit management, legacy local data migration/offline session/updater and actual Windows performance; export implementation pending full verification."
+      ],
+      "next_action": "Finish parity and resolve CI failures, validate real deployment and Windows workflow before stable publish. No intermediate public releases.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/2061a7f91ab3678fb1c3c1dca598140cef895b31",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47357539170",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/02ed1ce7dac9d20ad37a39c8b384ee3b01ecd598",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47357977015"
+      ]
     }
   ],
   "resume": {
@@ -434,18 +456,17 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed"
     ],
     "in_progress": [
-      "Alpha.3 available for technical testing with deployed create-only Gateway; full Rust parity unfinished",
-      "Alpha.4 candidate build in_progress"
+      "Rust production parity implementation; no new public prerelease requested"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "No authenticated production write or actual ten-device concurrency field result; exact legacy feature parity incomplete"
+      "Full feature parity and live authenticated multi-device/Windows field verification incomplete"
     ],
     "next_actions": [
-      "Finish full legacy parity and verify exact CI/Windows field results before stable"
+      "Complete remaining parity and verify CI/export formats and live operation, then publish official release"
     ],
-    "release_boundary": "No new cloud services or access changes; keep v1.4.33 stable and alpha.3 prerelease; Gateway v21 additive deployed."
+    "release_boundary": "Official release only when full feature parity and verification met; keep v1.4.33 stable until then. No new cloud or permission changes."
   }
 }
