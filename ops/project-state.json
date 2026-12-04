@@ -16,8 +16,8 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V23_VERIFIED_47369835228",
-    "ci": "LATEST_RUST_TESTS_PASS_FINAL_BUILD_PENDING",
+    "deploy": "GAS_V23_VERIFIED_CONSISTENT_PULL_GUARDED_DEPLOY_PENDING",
+    "ci": "PREVIOUS_EXACT_PASS_FINAL_2_0_0_PENDING",
     "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_STABLE_METADATA_PASS_NO_AUTHENTICATED_WRITE_TEST",
     "field": "NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -32,12 +32,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "No new public intermediate release. v1.4.33 remains latest stable; existing Gateway v23 verified. No production test mutations, permission changes or new cloud services.",
-    "last_checkpoint": "PFD-001-E025"
+    "last_checkpoint": "PFD-001-E026"
   },
   "blockers": [
     "Authenticated Windows multi-user field test, exact legacy parity, remaining migration gaps and final exact Windows CI"
   ],
   "next_actions": [
-    "Finish exact Windows CI if pending; validate authenticated two-account concurrent create/edit/image sync, offline reconnect, legacy migration and exports on authorized Windows devices; resolve remaining parity differences, then package canonical EXE and publish v2.0.0 Stable."
+    "Verify exact Gateway deployment and Windows CI; run executable self-test, package canonical Windows executable, and safely publish official v2 only after verification."
   ]
 }

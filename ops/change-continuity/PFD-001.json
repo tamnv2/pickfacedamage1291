@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E025",
+  "last_checkpoint": "PFD-001-E026",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -531,6 +531,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47369329955",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47370470475"
       ]
+    },
+    {
+      "id": "PFD-001-E026",
+      "date_vn": "2026-12-04",
+      "topic": "Final Rust 2.0.0 source, exact build previously passed, consistent concurrent Gateway snapshots",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Previous exact Rust Windows workflow 47370470475 completed success. Owner repeats request for actual official release.",
+        "Set version to 2.0.0, background edit retries, periodic incremental refresh, automatic initial history load, less UI blocking, offline expiry checks and executable synthetic self-test on fresh local directory.",
+        "Server locks report/catalog pulls and audit mutations to avoid cursor skipping; rejects client forged server-only deletion audit actions. Source CI 47372477681 PASS; guarded deploy against exact previously deployed v23 source.",
+        "No real records mutated, no new cloud, no permission change; Windows CI and authenticated field verification still pending."
+      ],
+      "next_action": "Verify exact Gateway deployment and Windows CI; run executable self-test, package canonical Windows executable, and safely publish official v2 only after verification.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47370470475",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372477681",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47372477502"
+      ]
     }
   ],
   "resume": {
@@ -556,7 +576,7 @@
       "Authenticated Windows multi-user field test, exact legacy parity, remaining migration gaps and final exact Windows CI"
     ],
     "next_actions": [
-      "Finish exact Windows CI if pending; validate authenticated two-account concurrent create/edit/image sync, offline reconnect, legacy migration and exports on authorized Windows devices; resolve remaining parity differences, then package canonical EXE and publish v2.0.0 Stable."
+      "Verify exact Gateway deployment and Windows CI; run executable self-test, package canonical Windows executable, and safely publish official v2 only after verification."
     ],
     "release_boundary": "No new public intermediate release. v1.4.33 remains latest stable; existing Gateway v23 verified. No production test mutations, permission changes or new cloud services."
   }

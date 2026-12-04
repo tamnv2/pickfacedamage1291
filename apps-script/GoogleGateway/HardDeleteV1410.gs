@@ -2,7 +2,7 @@ const GATEWAY_VERSION_V1410 = '1.4.12';
 const GATEWAY_CAPABILITIES_V1410 = Object.freeze([
   'pull_changes','push_products','pull_products','append_audit','list_audit','delete_audit_range',
   'upload_log','sync_report','hard_delete_reports','get_image','rtdb_proxy',
-  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2'
+  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2'
 ]);
 
 // v1.4.10 wrapper. Legacy doPost in Code.gs is renamed to doPostLegacy_ during verified promotion.
@@ -62,14 +62,14 @@ function doPost(e) {
       const idToken = String(request.id_token || '');
       const auth = authenticateFirebase_(idToken);
       requireReportReadPermissionV140_(auth.profile);
-      return json_({ ok:true, ...pullReportChangesV1410_(payload) });
+      return withGatewayLockV2_(()=>json_({ ok:true, ...pullReportChangesV1410_(payload) }));
     }
 
     if (action === 'delete_audit_range') {
       const idToken = String(request.id_token || '');
       const auth = authenticateFirebase_(idToken);
       requireAdmin_(auth.profile);
-      return json_({ ok:true, ...deleteAuditRangeV1410_(auth, payload) });
+      return withGatewayLockV2_(()=>json_({ ok:true, ...deleteAuditRangeV1410_(auth, payload) }));
     }
 
     if (action === 'release_metadata') {
@@ -349,8 +349,8 @@ function deleteAuditRangeV1410_(auth, payload) {
     if (t >= from && t <= to && action !== 'AUDIT_LOGS_DELETED' && action !== 'DAMAGE_REPORT_HARD_DELETED') deleted++;
     else kept.push(r);
   });
-  sheet.getRange(2, 1, last - 1, AUDIT_HEADERS_V140.length).clearContent();
   if (kept.length) sheet.getRange(2, 1, kept.length, AUDIT_HEADERS_V140.length).setValues(kept);
+  if (deleted>0) sheet.getRange(2+kept.length, 1, deleted, AUDIT_HEADERS_V140.length).clearContent();
   appendAuditV140_(auth, {
     event_id:Utilities.getUuid().replace(/-/g,''), device_id:'server', session_id:'', action:'AUDIT_LOGS_DELETED',
     client_time:new Date().toISOString(), details:{ from_server_time:from, to_server_time:to, deleted_count:deleted }
@@ -358,3 +358,7 @@ function deleteAuditRangeV1410_(auth, payload) {
   SpreadsheetApp.flush();
   return { deleted_count:deleted };
 }
+
+// Same script lock as all report/catalog writers. Prevent cursor skipping across Sheet/audit snapshots.
+function withGatewayLockV2_(fn){const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Hệ thống bận, thử lại sau.');try{return fn();}finally{lock.releaseLock();}}
+function requireClientAuditEventV2_(payload){const action=String(payload.action||'');if(!action||['DAMAGE_REPORT_HARD_DELETED','DAMAGE_REPORT_HARD_DELETE_PARTIAL','AUDIT_LOGS_DELETED'].includes(action))throw new Error('Nhật ký này chỉ được tạo từ nghiệp vụ máy chủ.');}
