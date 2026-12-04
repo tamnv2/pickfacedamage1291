@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+const ctx=vm.createContext({Utilities:{base64Decode:s=>Array.from(Buffer.from(s,'base64'))},sha256BytesV140_:()=> 'hash'});
+vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustCreateV2.gs','utf8'),ctx);
+const auth={profile:{role:'user',username:'test-user',permissions:{damage_entry:true}}};
+const report={report_id:'a'.repeat(32),sku:'10000001',occurred_date:'2026-12-04',hour:8,minute:10,shift:'Ca 1',location:'A01',quantity:1,version:1,created_by:'spoof'};
+const validate=(a=auth,r=report,images=[])=>ctx.rustV2Validate_(a,{report:r,images});
+test('derive creator from authenticated profile',()=>assert.equal(validate().report.created_by,'test-user'));
+test('no operator lease required',()=>assert.equal(validate({profile:{...auth.profile,username:'other'}}).report.created_by,'other'));
+test('sync-only user cannot create',()=>assert.throws(()=>validate({profile:{role:'user',username:'u',permissions:{sync_google:true}}})));
+test('reject mutation or tombstone',()=>{assert.throws(()=>validate(auth,{...report,version:2}));assert.throws(()=>validate(auth,{...report,deleted:true}));});
+test('reject bad date, quantities, location formula',()=>{for(const r of [{...report,occurred_date:'2026-02-30'},{...report,quantity:0},{...report,quantity:1.5},{...report,location:'=1+1'}])assert.throws(()=>validate(auth,r));});
+test('reject arbitrary Drive links',()=>assert.throws(()=>validate(auth,report,[{sequence:1,mime_type:'image/jpeg',drive_file_id:'x'}])));
+test('reject invalid image bytes',()=>assert.throws(()=>validate(auth,report,[{sequence:1,mime_type:'image/jpeg',data_base64:'aGVsbG8=',sha256:'hash'}])));
