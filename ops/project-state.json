@@ -32,7 +32,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "Owner authorized migration and rollout in this workstream; no destructive deletion or permission grants without explicit separate OWNER direction",
-    "last_checkpoint": "PFD-001-E013"
+    "last_checkpoint": "PFD-001-E014"
   },
   "blockers": [
     "Google Cloud project pickface-damage-1291 billing, API and IAM cannot be inspected directly with available GCP tools",
