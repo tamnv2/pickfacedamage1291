@@ -7,6 +7,7 @@ mod import;
 mod migration;
 mod updater;
 mod secure;
+mod selftest;
 use eframe::egui;
 use std::{sync::mpsc,time::{Duration,Instant}};
 fn main() -> eframe::Result<()> {
@@ -15,8 +16,12 @@ fn main() -> eframe::Result<()> {
   if let Err(e)=updater::apply(&args){let _=rfd::MessageDialog::new().set_title("Không cập nhật được").set_description(&e).set_level(rfd::MessageLevel::Error).show();}
   return Ok(())
  }
+ if args.get(1).and_then(|x|x.to_str())==Some("--self-test"){
+  let result=args.get(2).ok_or("Thiếu thư mục kiểm tra".to_owned()).and_then(|p|selftest::run(std::path::Path::new(p)));
+  if let Err(e)=result{eprintln!("{e}");std::process::exit(1)}return Ok(())
+ }
  let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1240.,820.]).with_min_inner_size([900.,640.]),..Default::default()};
- eframe::run_native("PICKFACE DAMAGE 1291 | 2.0.0-alpha.4",options,Box::new(|cc|{
+ eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(|cc|{
   let mut fonts=egui::FontDefinitions::default();
   if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\segoeui.ttf"){
    fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
@@ -50,7 +55,7 @@ impl eframe::App for App{
   self.live.tick(ctx);
   if self.install_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang tải và xác minh gói cập nhật...");});return;}
   egui::TopBottomPanel::top("header").show(ctx,|ui|{
-   ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label("2.0.0-alpha.4 — CI nội bộ");ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Giao diện tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
+   ui.horizontal(|ui|{ui.heading("PICKFACE DAMAGE 1291");ui.label(concat!("v",env!("CARGO_PKG_VERSION")));ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.checkbox(&mut self.dark,"Giao diện tối").changed(){ctx.set_visuals(if self.dark{egui::Visuals::dark()}else{egui::Visuals::light()});}});});
    ui.horizontal(|ui|{ui.selectable_value(&mut self.tab,0,"Nghiệp vụ");ui.selectable_value(&mut self.tab,1,"Kết nối và lưu trữ");});
    if let Some(r)=&self.legacy{match r{Ok(s) if !s.safe()=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),s.text());},Err(e)=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),e);},_=>{}}}
   });
