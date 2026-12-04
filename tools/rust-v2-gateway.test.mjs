@@ -109,3 +109,15 @@ test('edit checks ownership, view permissions and exact version; rejects malform
  assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,location:'A01'}}));
  assert.throws(()=>c.rustEditValidate_({...p,report:{...p.report,quantity:0}}));
 });
+
+test('edit image plan uses only existing server-owned links and rejects duplicates',()=>{
+ const c=vm.createContext({CFG:{IMAGE_FOLDER_ID:'folder'},DriveApp:{getFileById:()=>({})},assertHasParent_:()=>{}});
+ vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustEditV2.gs','utf8'),c);
+ const current={images:[{sequence:1,file_id:'existing',url:'https://drive.google.com/file/d/existing',sha256:'hash'}]};
+ const plan=c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:1}]});
+ assert.equal(plan[0].drive_file_id,'existing');
+ assert.throws(()=>c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:1},{retain_sequence:1}]}));
+ assert.throws(()=>c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:2}]}));
+ assert.throws(()=>c.rustEditImages_(auth,report,current,{image_plan:[{retain_sequence:1,file_id:'other'}]}));
+ assert.equal(c.rustEditImages_(auth,report,current,{image_plan:[]}).length,0);
+});

@@ -75,10 +75,10 @@ fn supports_create(c:&Client,s:&mut Session)->R<bool>{
  s.capability=Some((Instant::now(),yes));Ok(yes)
 }
 #[derive(Clone)]
-struct EditDraft{original:Value,input:Input,operation_id:String}
+struct EditDraft{original:Value,input:Input,operation_id:String,retained:Vec<u64>}
 impl EditDraft{
- fn from_report(r:&Value)->Self{let mut input=Input::default();input.sku=string(r,"sku");input.date=string(r,"occurred_date");input.hour=r["hour"].to_string();input.minute=r["minute"].to_string();input.shift=string(r,"shift");input.location=string(r,"location");input.qty=r["quantity"].as_f64().map(|n|n.to_string()).unwrap_or_default();Self{original:r.clone(),input,operation_id:uuid::Uuid::new_v4().simple().to_string()}}
- fn payload(&self)->R<Value>{let mut payload=queue::prepare(self.input.clone())?;let r=&mut payload["report"];r["report_id"]=self.original["report_id"].clone();Ok(json!({"report":r,"expected_version":self.original["version"],"operation_id":self.operation_id}))}
+ fn from_report(r:&Value)->Self{let mut input=Input::default();input.sku=string(r,"sku");input.date=string(r,"occurred_date");input.hour=r["hour"].to_string();input.minute=r["minute"].to_string();input.shift=string(r,"shift");input.location=string(r,"location");input.qty=r["quantity"].as_f64().map(|n|n.to_string()).unwrap_or_default();Self{original:r.clone(),input,operation_id:uuid::Uuid::new_v4().simple().to_string(),retained:r["_images"].as_array().into_iter().flatten().filter_map(|x|x["sequence"].as_u64()).collect()}}
+ fn payload(&self)->R<Value>{let mut payload=queue::prepare(self.input.clone())?;let mut plan:Vec<Value>=self.retained.iter().map(|s|json!({"retain_sequence":s})).collect();plan.extend(payload["images"].as_array().ok_or("Thiếu ảnh")?.iter().cloned());if plan.len()>5{return Err("Tối đa 5 ảnh".into())}let r=&mut payload["report"];r["report_id"]=self.original["report_id"].clone();Ok(json!({"report":r,"image_plan":plan,"expected_version":self.original["version"],"operation_id":self.operation_id}))}
 }
 fn may_edit(p:&Profile,r:&Value)->bool{p.role.eq_ignore_ascii_case("admin")||p.read&&!string(r,"created_by").is_empty()&&string(r,"created_by").eq_ignore_ascii_case(&p.username)}
 struct Page{changes:Vec<Value>,cursor:u64,more:bool}
@@ -305,7 +305,7 @@ impl LiveUi{
  }
  fn edit_panel(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
   if let Some(d)=self.edit.as_mut(){
-   ui.separator();ui.heading(format!("Sửa phiếu {} | Ver {}",string(&d.original,"sku"),d.original["version"]));ui.label("Giữ nguyên tất cả ảnh và người/ngày tạo. Sửa dữ liệu khi online.");
+   ui.separator();ui.heading(format!("Sửa phiếu {} | Ver {}",string(&d.original,"sku"),d.original["version"]));ui.label("Giữ nguyên người/ngày tạo. Ảnh bỏ khỏi phiếu không bị xóa vật lý trên Drive.");
    ui.add_enabled_ui(!self.busy&&!self.edit_confirm,|ui|{
     egui::Grid::new("edit_fields").num_columns(2).show(ui,|ui|{
      ui.label("SKU");ui.text_edit_singleline(&mut d.input.sku);ui.end_row();
@@ -314,7 +314,11 @@ impl LiveUi{
      ui.label("Ca");ui.horizontal(|ui|{for sh in ["Ca 1","Ca 2"]{ui.selectable_value(&mut d.input.shift,sh.into(),sh);}});ui.end_row();
      ui.label("Vị trí");ui.text_edit_singleline(&mut d.input.location);ui.end_row();
      ui.label("Số lượng");ui.text_edit_singleline(&mut d.input.qty);ui.end_row();
-    });if ui.button("Lưu thay đổi").clicked(){self.edit_confirm=true;}
+    });
+    let mut remove=None;for (idx,seq) in d.retained.iter().enumerate(){ui.horizontal(|ui|{ui.label(format!("Ảnh hiện tại {seq}"));if ui.button("Bỏ khỏi phiếu").clicked(){remove=Some(idx);}});}if let Some(i)=remove{d.retained.remove(i);}
+    let mut remove_new=None;for (idx,path) in d.input.paths.iter().enumerate(){ui.horizontal(|ui|{ui.label(path.file_name().unwrap_or_default().to_string_lossy());if ui.button("Bỏ").clicked(){remove_new=Some(idx);}});}if let Some(i)=remove_new{d.input.paths.remove(i);}
+    if ui.button("Thêm ảnh").clicked(){if let Some(files)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png"]).pick_files(){if d.retained.len()+d.input.paths.len()+files.len()<=5{d.input.paths.extend(files);}else{self.status="Tối đa 5 ảnh; giữ nguyên lựa chọn trước".into();}}}
+    if ui.button("Lưu thay đổi").clicked(){self.edit_confirm=true;}
    });
    let mut send=false;let mut cancel=false;
    ui.horizontal(|ui|{
