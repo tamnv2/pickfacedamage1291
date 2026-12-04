@@ -143,3 +143,10 @@ test('edit retry confirms exact outcome without overwriting later revision',()=>
  assert.equal(c.rustEditMatchesRetry_(auth,input,{...current,report:{...old,version:3}},p),false);
  assert.equal(c.rustEditMatchesRetry_(auth,input,current,{...p,image_plan:[{retain_sequence:1,retain_sha256:'b'.repeat(64)}]}),false);
 });
+
+test('raw WebP and HEIC signatures supported without re-encoding',()=>{
+ assert.equal(ctx.rustImageSignature_('image/webp',Array.from(Buffer.from('RIFF1234WEBP'))),true);
+ assert.equal(ctx.rustImageSignature_('image/heic',Array.from(Buffer.from('0000ftypheic'))),true);
+ assert.equal(ctx.rustImageSignature_('image/heic',Array.from(Buffer.from('0000ftypmp42'))),false);
+ assert.equal(ctx.rustImageExtension_('image/heic'),'.heic');
+});

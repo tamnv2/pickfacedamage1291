@@ -53,6 +53,18 @@ impl Queue{
  if n!=1{return Err("Phiếu không còn chờ gửi".into())}Ok(())
  }
 }
+pub fn preserve_originals(uid:&str,id:&str,paths:&[PathBuf],images:&[Value])->R<()>{
+ if paths.len()!=images.len()||!uid.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'||x==b'_')||!id.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'){return Err("Đường dẫn lưu ảnh không hợp lệ".into())}
+ let root=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("Thiếu LocalAppData")?.join("PickfaceDamage1291-RustPreview").join("originals").join(uid).join(id);
+ if !paths.is_empty(){std::fs::create_dir_all(&root).map_err(err)?;}
+ for (i,(p,im)) in paths.iter().zip(images).enumerate(){
+  let raw=std::fs::read(p).map_err(err)?;if raw.len()>32*1024*1024{return Err("Ảnh gốc vượt giới hạn".into())}
+  let hash=format!("{:x}",Sha256::digest(&raw));if im["original_sha256"]!=hash{return Err("Ảnh gốc đã thay đổi trong lúc lưu".into())}
+  let target=root.join(format!("{}-{}.original",i+1,hash));
+  match std::fs::OpenOptions::new().write(true).create_new(true).open(&target){Ok(mut f)=>{use std::io::Write;f.write_all(&raw).map_err(err)?;f.sync_all().map_err(err)?;},Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>{if std::fs::read(&target).map_err(err)?!=raw{return Err("Ảnh gốc local xung đột".into())}},Err(e)=>return Err(err(e))}
+ }
+ Ok(())
+}
 pub fn normalize_location(raw:&str)->R<String>{
  let t=raw.trim();let lower=t.to_ascii_lowercase();let t=if lower.starts_with("lta "){&t[4..]}else if lower.starts_with("shelving "){&t[9..]}else{t};
  let parts:Vec<_>=t.split('.').map(str::trim).collect();
@@ -70,24 +82,29 @@ pub fn prepare(i:Input)->R<Value>{
  for (idx,p) in i.paths.iter().enumerate(){
    let meta=std::fs::metadata(p).map_err(err)?;if !meta.is_file()||meta.len()>32*1024*1024{return Err("Ảnh không hợp lệ hoặc vượt 32 MB".into());}
    let raw=std::fs::read(p).map_err(err)?;
-   let fmt=image::guess_format(&raw).map_err(|_|"Chỉ hỗ trợ JPEG/PNG")?;
-   if !matches!(fmt,ImageFormat::Jpeg|ImageFormat::Png){return Err("Bản này chỉ hỗ trợ JPEG/PNG".into());}
-   let mut reader=image::ImageReader::with_format(Cursor::new(&raw),fmt);
-   let mut limits=image::Limits::default();limits.max_image_width=Some(12000);limits.max_image_height=Some(12000);limits.max_alloc=Some(256*1024*1024);reader.limits(limits);
-   let mut decoder=reader.into_decoder().map_err(err)?;
-   use image::ImageDecoder;
-   let orientation=decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
-   let mut img=image::DynamicImage::from_decoder(decoder).map_err(err)?;
-   let (w,h)=img.dimensions();
-   let (bytes,mime)=if raw.len()<=1024*1024&&w.max(h)<=2560{(raw,if fmt==ImageFormat::Jpeg{"image/jpeg"}else{"image/png"})}else{
-     img.apply_orientation(orientation);let img=img.resize(2560,2560,image::imageops::FilterType::Triangle).to_rgba8();
-     let rgb=image::RgbImage::from_fn(img.width(),img.height(),|x,y|{let p=img.get_pixel(x,y).0;let a=p[3] as u16;image::Rgb([0,1,2].map(|c|((p[c] as u16*a+255*(255-a)+127)/255) as u8))});
-     let mut out=vec![];image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out,90).encode_image(&rgb).map_err(err)?;
-     if out.len()<raw.len(){(out,"image/jpeg")}else{(raw,if fmt==ImageFormat::Jpeg{"image/jpeg"}else{"image/png"})}
+   let original_sha=format!("{:x}",Sha256::digest(&raw));
+   let mime=match image::guess_format(&raw).ok(){
+    Some(ImageFormat::Jpeg)=>"image/jpeg",Some(ImageFormat::Png)=>"image/png",Some(ImageFormat::WebP)=>"image/webp",
+    _ if raw.len()>=12&&&raw[4..8]==b"ftyp"&&[b"heic",b"heix",b"hevc",b"hevx",b"mif1",b"msf1",b"heim",b"heis"].iter().any(|b|raw[8..12]==b[..])=>"image/heic",
+    _=>return Err("Chỉ hỗ trợ JPEG, PNG, WEBP, HEIC/HEIF".into())
    };
+   let optimized=(||->R<Option<Vec<u8>>>{
+    let fmt=match mime{"image/jpeg"=>ImageFormat::Jpeg,"image/png"=>ImageFormat::Png,"image/webp"=>ImageFormat::WebP,_=>return Ok(None)};
+    let mut reader=image::ImageReader::with_format(Cursor::new(&raw),fmt);let mut limits=image::Limits::default();limits.max_image_width=Some(12000);limits.max_image_height=Some(12000);limits.max_alloc=Some(256*1024*1024);reader.limits(limits);
+    let mut decoder=reader.into_decoder().map_err(err)?;use image::ImageDecoder;
+    let orientation=decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img=image::DynamicImage::from_decoder(decoder).map_err(err)?;let (w,h)=img.dimensions();
+    if raw.len()<=1024*1024&&w.max(h)<=2560{return Ok(None)}
+    img.apply_orientation(orientation);let img=img.resize(2560,2560,image::imageops::FilterType::Triangle).to_rgba8();
+    let rgb=image::RgbImage::from_fn(img.width(),img.height(),|x,y|{let p=img.get_pixel(x,y).0;let a=p[3] as u16;image::Rgb([0,1,2].map(|c|((p[c] as u16*a+255*(255-a)+127)/255) as u8))});
+    let mut out=vec![];image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out,90).encode_image(&rgb).map_err(err)?;
+    Ok(if out.len()<raw.len(){Some(out)}else{None})
+   })();
+   // Preserve original bytes if the codec cannot read the image, matching v1.4.33.
+   let (bytes,mime)=match optimized{Ok(Some(out))=>(out,"image/jpeg"),_=>(raw,mime)};
    total+=bytes.len();if bytes.len()>8*1024*1024||total>12*1024*1024{return Err("Ảnh vượt giới hạn 8 MB/ảnh hoặc 12 MB/phiếu".into());}
    let sha=format!("{:x}",Sha256::digest(&bytes));if !hashes.insert(sha.clone()){return Err("Có ảnh trùng trong phiếu.".into());}
-   images.push(json!({"sequence":idx+1,"mime_type":mime,"sha256":sha,"data_base64":STANDARD.encode(&bytes)}));
+   images.push(json!({"sequence":idx+1,"mime_type":mime,"sha256":sha,"original_sha256":original_sha,"data_base64":STANDARD.encode(&bytes)}));
  }
  Ok(json!({"report":{"report_id":uuid::Uuid::new_v4().simple().to_string(),"sku":sku,"occurred_date":i.date,"hour":h,"minute":m,"shift":i.shift,"location":loc,"quantity":q,"version":1,"created_at":chrono::Utc::now().to_rfc3339()},"images":images}))
 }

@@ -32,7 +32,7 @@ function rustV2Validate_(auth, payload) {
   let total = 0;
   const prepared = images.map((x,i) => {
     const mime = String(x.mime_type || '');
-    if (x.sequence !== i+1 || !['image/jpeg','image/png'].includes(mime) || x.drive_file_id || x.drive_link)
+    if (x.sequence !== i+1 || !['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(mime) || x.drive_file_id || x.drive_link)
       throw new Error('Ảnh không hợp lệ.');
     const encoded = String(x.data_base64 || '');
     if (!encoded || encoded.length > 12*1024*1024) throw new Error('Ảnh vượt giới hạn.');
@@ -40,9 +40,7 @@ function rustV2Validate_(auth, payload) {
     total += bytes.length;
     if (!bytes.length || bytes.length > 8*1024*1024 || total > 12*1024*1024) throw new Error('Dung lượng ảnh vượt giới hạn.');
     const u = n => (bytes[n]+256)%256;
-    if (mime === 'image/jpeg' ? !(bytes.length>=3 && u(0)===255 && u(1)===216 && u(2)===255) :
-        !(bytes.length>=8 && [137,80,78,71,13,10,26,10].every((v,i)=>u(i)===v)))
-      throw new Error('Nội dung ảnh không đúng định dạng.');
+    if (!rustImageSignature_(mime,bytes)) throw new Error('Nội dung ảnh không đúng định dạng.');
     const sha = sha256BytesV140_(bytes);
     if (sha !== String(x.sha256 || '').toLowerCase()) throw new Error('Hash ảnh không khớp.');
     return {sequence:i+1,mime,bytes,sha};
@@ -87,7 +85,7 @@ function rustV2Create_(auth,payload) {
     const folder=DriveApp.getFolderById(CFG.IMAGE_FOLDER_ID);
     const images=input.images.map(i=>{
       // Immutable deterministic name makes retry after partial Drive writes reuse the same object.
-      const name='PFDv2_'+r.report_id+'_'+i.sequence+'_'+i.sha+(i.mime==='image/png'?'.png':'.jpg');
+      const name='PFDv2_'+r.report_id+'_'+i.sequence+'_'+i.sha+rustImageExtension_(i.mime);
       const files=folder.getFilesByName(name);
       let file;
       if(files.hasNext()){
@@ -106,4 +104,15 @@ function rustV2Create_(auth,payload) {
 }
 function rustV2Audit_(auth,r) {
   appendAuditV140_(auth,{event_id:'RUST_CREATE_'+r.report_id,device_id:'rust-v2',session_id:'',action:'DAMAGE_REPORT_CREATED',client_time:r.created_at,details:{report_id:r.report_id,sku:r.sku}});
+}
+
+function rustImageExtension_(mime){return ({'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','image/heic':'.heic','image/heif':'.heif'})[mime]||'.img';}
+function rustImageSignature_(mime,bytes){
+ const u=n=>(bytes[n]+256)%256;
+ const text=(start,len)=>Array.from({length:len},(_,i)=>String.fromCharCode(u(start+i))).join('');
+ if(mime==='image/jpeg')return bytes.length>=3&&u(0)===255&&u(1)===216&&u(2)===255;
+ if(mime==='image/png')return bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>u(i)===v);
+ if(mime==='image/webp')return bytes.length>=12&&text(0,4)==='RIFF'&&text(8,4)==='WEBP';
+ if(mime==='image/heic'||mime==='image/heif')return bytes.length>=12&&text(4,4)==='ftyp'&&['heic','heix','hevc','hevx','mif1','msf1','heim','heis'].includes(text(8,4));
+ return false;
 }

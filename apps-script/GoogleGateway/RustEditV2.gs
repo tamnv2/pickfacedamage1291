@@ -97,7 +97,7 @@ function rustEditMaterialize_(r,plan){
  const folder=DriveApp.getFolderById(CFG.IMAGE_FOLDER_ID);
  return plan.map(i=>{
   if(i.drive_file_id)return i;
-  const name='PFDv2_'+r.report_id+'_'+i.sequence+'_'+i.sha256+(i.mime_type==='image/png'?'.png':'.jpg');
+  const name='PFDv2_'+r.report_id+'_'+i.sequence+'_'+i.sha256+rustImageExtension_(i.mime_type);
   const files=folder.getFilesByName(name);let file;
   if(files.hasNext()){file=files.next();if(files.hasNext()||sha256BytesV140_(file.getBlob().getBytes())!==i.sha256)throw new Error('Xung đột ảnh trên Drive.');}
   else{file=folder.createFile(Utilities.newBlob(i.bytes,i.mime_type,name));}

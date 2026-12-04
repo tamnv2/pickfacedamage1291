@@ -198,7 +198,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;
     if !s.profile.entry{return Err("Không có quyền nhập".into())}
     if s.last_verified.elapsed()>=Duration::from_secs(OFFLINE_LIMIT){return Err("Phiên local quá 8 giờ; xác minh lại online. Nội dung form được giữ.".into())}
-    let q=Queue::open()?;let p=queue::prepare(input)?;let id=q.save(&s.uid,&p)?;
+    let q=Queue::open()?;let paths=input.paths.clone();let p=queue::prepare(input)?;queue::preserve_originals(&s.uid,p["report"]["report_id"].as_str().ok_or("Thiếu ID")?,&paths,p["images"].as_array().ok_or("Thiếu ảnh")?)?;let id=q.save(&s.uid,&p)?;
     Ok(Event::Queue(q.list(&s.uid)?,format!("Đã lưu local: {id}. Chưa gửi Google.")))
    }
    Job::Send(id)=>{
@@ -318,7 +318,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    }
    Job::Edit(draft)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !may_edit(&s.profile,&draft.original){return Err("Không có quyền sửa phiếu".into())}
-    let q=Queue::open()?;let op=q.save_edit(&s.uid,&draft.payload()?)?;
+    let q=Queue::open()?;let payload=draft.payload()?;let originals:Vec<Value>=payload["image_plan"].as_array().ok_or("Thiếu ảnh")?.iter().filter(|im|im["retain_sequence"].is_null()).cloned().collect();queue::preserve_originals(&s.uid,&draft.operation_id,&draft.input.paths,&originals)?;let op=q.save_edit(&s.uid,&payload)?;
     let msg=if s.offline{"Đã lưu chỉnh sửa local".into()}else{match fresh(direct.as_ref().map_err(Clone::clone)?,s,true){Ok(())=>sync_edit(gas.as_ref().map_err(Clone::clone)?,s,&q,&op).unwrap_or_else(|e|e),Err(e) if e.starts_with("AUTH_REVOKED:")=>return Err(e),Err(e)=>format!("Đã lưu local, chưa đồng bộ: {e}")}};
     Ok(Event::EditQueue(q.edits(&s.uid)?,msg,true))
    }
@@ -447,8 +447,8 @@ impl LiveUi{
     ui.label("Số lượng");ui.text_edit_singleline(&mut self.input.qty);ui.end_row();
    });
    if let Some(p)=self.products.get(self.input.sku.trim()){ui.label(format!("{} | {}",string(p,"product_name"),string(p,"base_unit")));}
-   if ui.button("Chọn ảnh JPEG/PNG (tối đa 5)").clicked(){
-    if let Some(paths)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png"]).pick_files(){if paths.len()>5{self.status="Chỉ được chọn tối đa 5 ảnh; lựa chọn trước được giữ nguyên".into();}else{self.input.paths=paths;}}
+   if ui.button("Chọn ảnh (tối đa 5)").clicked(){
+    if let Some(paths)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png","webp","heic","heif"]).pick_files(){if paths.len()>5{self.status="Chỉ được chọn tối đa 5 ảnh; lựa chọn trước được giữ nguyên".into();}else{self.input.paths=paths;}}
    }
    ui.label(format!("{} ảnh đã chọn",self.input.paths.len()));
    let valid=self.products.contains_key(self.input.sku.trim());if !valid{ui.label("SKU chưa có trong danh mục local. Cập nhật danh mục trước khi gửi.");}
@@ -483,7 +483,7 @@ impl LiveUi{
     });
     let mut remove=None;for (idx,seq) in d.retained.iter().enumerate(){ui.horizontal(|ui|{ui.label(format!("Ảnh hiện tại {seq}"));if ui.button("Bỏ khỏi phiếu").clicked(){remove=Some(idx);}});}if let Some(i)=remove{d.retained.remove(i);}
     let mut remove_new=None;for (idx,path) in d.input.paths.iter().enumerate(){ui.horizontal(|ui|{ui.label(path.file_name().unwrap_or_default().to_string_lossy());if ui.button("Bỏ").clicked(){remove_new=Some(idx);}});}if let Some(i)=remove_new{d.input.paths.remove(i);}
-    if ui.button("Thêm ảnh").clicked(){if let Some(files)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png"]).pick_files(){if d.retained.len()+d.input.paths.len()+files.len()<=5{d.input.paths.extend(files);}else{self.status="Tối đa 5 ảnh; giữ nguyên lựa chọn trước".into();}}}
+    if ui.button("Thêm ảnh").clicked(){if let Some(files)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png","webp","heic","heif"]).pick_files(){if d.retained.len()+d.input.paths.len()+files.len()<=5{d.input.paths.extend(files);}else{self.status="Tối đa 5 ảnh; giữ nguyên lựa chọn trước".into();}}}
     if ui.button("Lưu thay đổi").clicked(){self.edit_confirm=true;}
    });
    let mut send=false;let mut cancel=false;
