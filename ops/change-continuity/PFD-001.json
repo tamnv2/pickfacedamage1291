@@ -6,7 +6,7 @@
   "pr": 22,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E013",
+  "last_checkpoint": "PFD-001-E014",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -256,6 +256,33 @@
         "src/PickfaceDamage1291/UiRuntimeFixesV2.cs",
         "src/PickfaceDamage1291/NetworkHttpClientFactory.cs",
         "https://github.com/tamnv2/pickfacedamage1291/pull/22"
+      ]
+    },
+    {
+      "id": "PFD-001-E014",
+      "date_vn": "2026-12-04",
+      "topic": "Cloudflare primary storage and Google historical mirror proposal",
+      "kind": "PROPOSAL",
+      "status": "PROPOSED",
+      "owner_approval": null,
+      "facts": [
+        "OWNER confirms existing Workers Paid $5 monthly subscription and asks about cloud storage plus hourly or realtime Google Sheets/Drive replication",
+        "Propose D1 as operational source of truth, private R2 for images, local SQLite outbox, server-side durable replication outbox with retries and hourly reconciliation; near-realtime asynchronous batched replication preferred, hourly-only remains viable",
+        "Use immutable report IDs, revision IDs, idempotent retry, destination checkpoints, audit and explicit sync status; retain Firebase Auth and prior legacy/V2 separation during trial",
+        "R2/D1 usage limits and charges shared at account level; actual remaining allowance unknown; Google OAuth for My Drive still requires project-scoped approval",
+        "Cloudflare provider scope expansion and resource access not authorized by plan confirmation; no Cloudflare actions or GCP permissions/deploy performed"
+      ],
+      "alternatives": [
+        "Hourly-only batch replication",
+        "Realtime asynchronous replication with hourly reconciliation",
+        "Retain existing Google Cloud Run plan if scope expansion not approved"
+      ],
+      "next_action": "Owner decides architecture, retention and isolated Cloudflare resource scope explicitly before provider access; benchmark and design parity before implementation",
+      "evidence": [
+        "https://developers.cloudflare.com/workers/configuration/cron-triggers/",
+        "https://developers.cloudflare.com/workers/platform/pricing/",
+        "https://developers.cloudflare.com/r2/pricing/",
+        "https://developers.google.com/workspace/sheets/api/guides/batch"
       ]
     }
   ],
