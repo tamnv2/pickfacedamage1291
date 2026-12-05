@@ -27,7 +27,8 @@ function doPost(e) {
     }
     if (action === 'rust_delete_report_v2') {
       const auth=authenticateFirebase_(String(request.id_token||''));
-      return json_({ok:true,...rustDeleteReportV2_(auth,payload)});
+      requireAdmin_(auth.profile);
+      throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
     }
     if (action === 'rust_edit_report_v2') {
       const auth=authenticateFirebase_(String(request.id_token||''));
@@ -57,6 +58,7 @@ function doPost(e) {
       const idToken = String(request.id_token || '');
       const auth = authenticateFirebase_(idToken);
       requireAdmin_(auth.profile);
+      throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
       const lock = LockService.getScriptLock();
       if (!lock.tryLock(10000)) throw new Error('Hệ thống đang xử lý dữ liệu khác. Hãy thử lại sau vài giây.');
       try {

@@ -27,7 +27,7 @@ pub(crate) fn post(c:&Client,body:Value)->R<Value>{
  crate::diagnostics::meter("apps_script_requests",1);crate::diagnostics::meter("apps_script_upload_bytes",raw.len() as u64);
  let r=c.post(gateway()?).header("Content-Type","application/json").body(raw).send().map_err(|_|"NETWORK_UNAVAILABLE: Gateway chưa phản hồi")?;
  if !r.status().is_success(){return Err(format!("Gateway HTTP {}",r.status().as_u16()));}
- let mut bytes=Vec::new();use std::io::Read;r.take(limit+1).read_to_end(&mut bytes).map_err(|_|"Không đọc được phản hồi Gateway")?;crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=serde_json::from_slice(&bytes).map_err(|_|"Gateway không trả JSON hợp lệ")?;
+ let mut bytes=Vec::new();use std::io::Read;r.take(limit+1).read_to_end(&mut bytes).map_err(|_|"NETWORK_UNAVAILABLE: Không đọc được phản hồi Gateway")?;crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=serde_json::from_slice(&bytes).map_err(|_|"Gateway không trả JSON hợp lệ")?;
  if !enabled(&j,"ok"){let e=j["error"].as_str().unwrap_or("");for code in ["DEVICE_REVOKED","DEVICE_INVALID","DEVICE_PENDING"]{if e.contains(code){return Err(format!("AUTH_REVOKED: {code}"))}}for code in ["OWNER_REQUIRED","OWNER_EXPIRED","OWNER_DENIED","OWNER_INVALID","DEVICE_REGISTRY_FULL","DEVICE_OPERATION_DENIED"]{if e.contains(code){return Err(code.into())}}return Err("Gateway từ chối yêu cầu hoặc phiên đã hết hạn.".into());}
  Ok(j)
 }
@@ -296,14 +296,14 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    }
    Job::Send(id)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Kết nối lại trước khi gửi Google".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;if !s.profile.entry{return Err("Không có quyền nhập".into());}
-    let q=Queue::open()?;let msg=sync_one(gas.as_ref().map_err(Clone::clone)?,s,&q,&id).unwrap_or_else(|e|e);Ok(Event::Queue(q.list(&s.uid)?,msg))
+    let q=Queue::open()?;let msg=match sync_one(gas.as_ref().map_err(Clone::clone)?,s,&q,&id){Ok(m)=>m,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")=>return Err(e),Err(e)=>e};Ok(Event::Queue(q.list(&s.uid)?,msg))
    }
    Job::SyncPending=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Kết nối lại trước khi đồng bộ".into())}if !s.profile.entry{return Err("Không có quyền nhập".into());}let q=Queue::open()?;let ids=q.pending_ids(&s.uid)?;
     if ids.is_empty(){return Ok(Event::Queue(q.list(&s.uid)?,"Không còn phiếu chờ".into()));}
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;if !s.profile.entry{return Err("Quyền nhập đã thay đổi".into());}
     let c=gas.as_ref().map_err(Clone::clone)?;let mut done=0;
-    for id in ids{match sync_one(c,s,&q,&id){Ok(_)=>done+=1,Err(e)=>return Ok(Event::Queue(q.list(&s.uid)?,format!("Đã xử lý {done} phiếu. Dừng retry: {e}")))}}
+    for id in ids{match sync_one(c,s,&q,&id){Ok(_)=>done+=1,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")=>return Err(e),Err(e)=>return Ok(Event::Queue(q.list(&s.uid)?,format!("Đã xử lý {done} phiếu. Dừng retry: {e}")))}}
     Ok(Event::Queue(q.list(&s.uid)?,format!("Đã xử lý {done} phiếu chờ")))
    }
    Job::ResetPassword(user)=>{
@@ -495,14 +495,14 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::Edit(draft)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !may_edit(&s.profile,&draft.original){return Err("Không có quyền sửa phiếu".into())}
     let q=Queue::open()?;let payload=draft.payload()?;let originals:Vec<Value>=payload["image_plan"].as_array().ok_or("Thiếu ảnh")?.iter().filter(|im|im["retain_sequence"].is_null()).cloned().collect();queue::preserve_originals(&s.uid,&draft.operation_id,&draft.input.paths,&originals)?;let op=q.save_edit(&s.uid,&payload)?;
-    let msg=if s.offline{"Đã lưu chỉnh sửa local".into()}else{match fresh(direct.as_ref().map_err(Clone::clone)?,s,true){Ok(())=>sync_edit(gas.as_ref().map_err(Clone::clone)?,s,&q,&op).unwrap_or_else(|e|e),Err(e) if e.starts_with("AUTH_REVOKED:")=>return Err(e),Err(e)=>format!("Đã lưu local, chưa đồng bộ: {e}")}};
+    let msg=if s.offline{"Đã lưu chỉnh sửa local".into()}else{match fresh(direct.as_ref().map_err(Clone::clone)?,s,true){Ok(())=>match sync_edit(gas.as_ref().map_err(Clone::clone)?,s,&q,&op){Ok(m)=>m,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")=>{s.offline=true;format!("Đã lưu local, chưa đồng bộ: {e}")},Err(e) if e.starts_with("AUTH_REVOKED:")=>return Err(e),Err(e)=>e},Err(e) if e.starts_with("AUTH_REVOKED:")=>return Err(e),Err(e)=>{if e.starts_with("NETWORK_UNAVAILABLE:"){s.offline=true;}format!("Đã lưu local, chưa đồng bộ: {e}")}}};
     Ok(Event::EditQueue(q.edits(&s.uid)?,msg,true))
    }
    Job::SyncEdits=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần online".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     if !s.profile.read{return Err("Không có quyền sửa lịch sử".into())}
     let q=Queue::open()?;let c=gas.as_ref().map_err(Clone::clone)?;let mut done=0;
-    for op in q.pending_edit_ids(&s.uid)?{match sync_edit(c,s,&q,&op){Ok(_)=>done+=1,Err(e)=>return Ok(Event::EditQueue(q.edits(&s.uid)?,format!("Đã xử lý {done} chỉnh sửa; còn chờ: {e}"),false))}}
+    for op in q.pending_edit_ids(&s.uid)?{match sync_edit(c,s,&q,&op){Ok(_)=>done+=1,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")=>return Err(e),Err(e)=>return Ok(Event::EditQueue(q.edits(&s.uid)?,format!("Đã xử lý {done} chỉnh sửa; còn chờ: {e}"),false))}}
     Ok(Event::EditQueue(q.edits(&s.uid)?,format!("Đã xử lý {done} chỉnh sửa"),false))
    }
    Job::EditList=>{let s=session.as_ref().ok_or("Chưa đăng nhập")?;Ok(Event::EditQueue(Queue::open()?.edits(&s.uid)?,"Đã tải chỉnh sửa chờ".into(),false))}
@@ -624,12 +624,12 @@ impl LiveUi{
   match event{
    Some(Ok(event))=>{if !matches!(&event,Event::Permissions(_)){self.busy=false;self.saving=false;}match event{
     Event::DevicePending(msg)=>{self.status=msg;self.next_device=Instant::now()+crate::device::retry_interval();},
-    Event::ConnectionLost(msg)=>{self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();self.status=msg;},
+    Event::ConnectionLost(msg)=>{self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();self.status=msg;self.load_edits=true;},
     Event::Trash(rows,next)=>{self.trash_rows=rows;self.trash_next=next;self.status="Đã tải thùng rác".into();},
     Event::NetworkChanged=>{self.status="Đã đổi chính sách kết nối; phiên đăng nhập được giữ nguyên".into();},
     Event::Permissions(p)=>{if self.profile.is_some(){if !p.read{self.selected_reports.clear();self.delete_many.clear();self.reports.clear();self.report_loaded=false;self.edit=None;self.edit_confirm=false;self.image_report=None;self.view_image=None;self.edit_queue.clear();}if !business(&p){self.admin_rows.clear();self.admin_view=false;self.delete_target=None;self.delete_password.clear();}if !p.entry{self.pending.clear();self.auto_sync=false;self.confirm=None;}if !p.entry&&self.entry_view{self.entry_view=false;self.show_products=!p.read&&p.import;self.account_view=!p.read&&!p.import;}if !self.entry_view&&!self.admin_view&&!self.account_view&&((self.show_products&&!p.import)||(!self.show_products&&!p.read)){self.show_products=p.import;self.account_view=!p.read&&!p.import;}self.profile=Some(p);}ctx.request_repaint();},
     Event::Login(p,cached,offline)=>{let draft=std::mem::take(&mut self.input);self.clear();self.input=draft;self.offline=offline;self.auto_sync=!offline;self.catalog_refresh=!offline;self.report_refresh=!offline&&p.read;self.load_edits=p.read;self.audit_due=!offline;self.usage_due=!offline;self.logs_due=!offline;self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=offline&&cached.reports_complete;self.status=format!("Thiết bị đã duyệt: {} | dữ liệu local đã nạp",p.username);self.entry_view=p.entry;self.show_products=!p.read&&p.import;self.account_view=!p.entry&&!p.read&&!p.import;self.profile=Some(p);if offline{self.status="Phiên offline: chỉ lưu phiếu local, cần kết nối lại để gửi".into();}self.send(Job::QueueList,ctx);}
-    Event::Reconnected(p,cached)=>{self.offline=false;self.auto_sync=true;self.catalog_refresh=true;self.report_refresh=p.read;self.load_edits=p.read;self.audit_due=true;self.usage_due=true;self.logs_due=true;self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=false;self.profile=Some(p);self.status="Đã xác minh lại tài khoản online".into();},
+    Event::Reconnected(p,cached)=>{self.offline=false;self.next_sync=Instant::now();self.next_edit=Instant::now();self.auto_sync=true;self.catalog_refresh=true;self.report_refresh=p.read;self.load_edits=p.read;self.audit_due=true;self.usage_due=true;self.logs_due=true;self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=false;self.profile=Some(p);self.status="Đã xác minh lại ID máy online".into();self.send(Job::QueueList,ctx);},
     Event::SessionInvalid(msg)=>{let draft=self.input.clone();self.clear();self.input=draft;self.status=msg;self.next_device=Instant::now()+crate::device::retry_interval();},
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
     Event::Error(e)=>{self.report_loaded=false;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.status=e;},
@@ -639,7 +639,7 @@ impl LiveUi{
     Event::AccountChanged(msg)=>{self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.status=msg;},
     Event::UserSaved(msg)=>{self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.admin_rows.clear();self.status=msg;},
     Event::ImageReady(img,label)=>{let tex=ctx.load_texture("report_photo",img,egui::TextureOptions::LINEAR);self.view_image=Some((tex,label));self.image_zoom=1.;self.status="Đã tải ảnh".into();},
-    Event::EditQueue(rows,msg,clear)=>{self.edit_queue=rows;if clear{self.edit=None;self.edit_confirm=false;}if !self.offline&&!msg.starts_with("Đã tải"){self.report_loaded=false;self.report_refresh=true;}self.status=msg;},
+    Event::EditQueue(rows,msg,clear)=>{if msg.contains("NETWORK_UNAVAILABLE:"){self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();}self.edit_queue=rows;if clear{self.edit=None;self.edit_confirm=false;}if !self.offline&&!msg.starts_with("Đã tải"){self.report_loaded=false;self.report_refresh=true;}self.status=msg;},
     Event::LocalSkuSaved(rows,msg)=>{self.local_skus=rows;self.import_confirm=false;self.sku_approve=None;if msg.starts_with("Đã xác nhận"){self.catalog_refresh=true;}self.status=msg;},
     Event::AuditDeleted(msg)=>{self.audit_delete_confirm=false;self.audit_password.clear();self.admin_rows.clear();self.status=msg;},
     Event::AuditFlushed=>{self.audit_due=false;self.status="Đã đồng bộ nhật ký chờ".into();},

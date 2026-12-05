@@ -38,13 +38,14 @@ fn save_protected(p:&PathBuf,v:&Value)->R<()>{
  crate::secure::replace(&tmp,p)
 }
 fn load()->R<Identity>{
- let id=hardware_id()?;let p=path("identity.dpapi")?;
+ let binding=hardware_id()?;let p=path("identity.dpapi")?;
  if let Some(v)=read_protected(&p)?{
   let secret=v["secret"].as_str().filter(|s|hex(s,64)).ok_or("Credential thiết bị không hợp lệ")?;
-  if v["id"]!=id{return Err("Định danh Windows đã thay đổi; không tự ghi đè credential cũ".into())}
-  return Ok(Identity{id,secret:secret.into()})
+  let id=v["id"].as_str().filter(|s|valid_id(s)).ok_or("ID máy không hợp lệ")?;
+  if v["binding"]!=binding{return Err("Định danh Windows đã thay đổi; không tự ghi đè credential cũ".into())}
+  return Ok(Identity{id:id.into(),secret:secret.into()})
  }
- let secret=nonce();save_protected(&p,&json!({"id":id,"secret":secret}))?;Ok(Identity{id,secret})
+ let id=format!("pc-{}",uuid::Uuid::new_v4().simple());let secret=nonce();save_protected(&p,&json!({"id":id,"binding":binding,"secret":secret}))?;Ok(Identity{id,secret})
 }
 pub fn identity()->R<Identity>{ID.get_or_init(load).clone()}
 impl Identity{

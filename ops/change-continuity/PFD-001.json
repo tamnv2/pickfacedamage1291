@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E042",
+  "last_checkpoint": "PFD-001-E044",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -865,6 +865,47 @@
         "apps-script/GoogleGateway/DeviceV210.gs",
         "tools/device-v210.test.mjs"
       ]
+    },
+    {
+      "id": "PFD-001-E043",
+      "date_vn": "2026-12-05",
+      "topic": "Canonical handoff for PFD-004 staged v2.1.0",
+      "kind": "CHECKPOINT",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Working branch work/pfd-004-device-tray at 66a6e0f8dad2a11694260ac44455524ba3b32fba. First integrated commit 2e9e7914 CI Windows and Gateway success, latest Gateway job passed but latest Windows job in progress when checked.",
+        "New source includes automatic pending enrollment, one-time approval, equal normal device rights, ephemeral owner authentication, tray/autostart/icon, offline queue and reversible report operations. Actual deployment not performed. No official v2.1.0 release.",
+        "Implementation choices not separately approved: 15-minute OWNER session, 8-hour verified offline lease, 300 device records in existing ScriptProperties; OWNER Firebase alias default tamnv2 must be verified. Current identity secret is DPAPI protected per Windows profile; switching profiles on same PC needs explicit recovery design.",
+        "Windows field tests, exact effective v1.4.33 interface comparison, cross-machine production-safe end-to-end, interrupted audit recovery and old pending queue transition remain release gates. No destructive data changes."
+      ],
+      "next_action": "Check run 47513006489; fix failures, inspect UI and actual tray behavior; verify owner alias and device recovery, then deploy existing scoped Gateway and publish only after checks.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-004-device-tray",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47512298637",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47512703451",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47513006489"
+      ]
+    },
+    {
+      "id": "PFD-001-E044",
+      "date_vn": "2026-12-05",
+      "topic": "Continue OWNER-approved v2.1.0; final build/deployment protection",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Exact 66a6e0f8 Windows and Gateway CI passed; Rust tests 39, release binary self-test passed.",
+        "Random stable device ID per Windows profile with DPAPI and local machine binding; no deterministic public identity squatting across profiles. New Windows user profile enrolls separately.",
+        "Network errors now transition online device to offline and reconnect resumes queues. Protect soft-deleted/device-managed rows from legacy raw sync and disable legacy hard delete routes; prior clients retain create/read and non-device edit, must upgrade for deletion.",
+        "No real business data modified; production deployment and actual two-PC tests not yet verified."
+      ],
+      "next_action": "Run exact branch CI and package; deploy pinned Gateway with live negative auth and capability checks; publish verified EXE without replacing legacy latest.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47513006489",
+        "rust-preview/src/device.rs",
+        "apps-script/GoogleGateway/Code.gs"
+      ]
     }
   ],
   "resume": {
@@ -898,7 +939,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify exact latest commit CI, inspect UI artifacts, resolve failures and perform actual authorized device tests; only then consider live Gateway and EXE release."
+      "Run exact branch CI and package; deploy pinned Gateway with live negative auth and capability checks; publish verified EXE without replacing legacy latest."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

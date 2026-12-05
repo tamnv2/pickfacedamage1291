@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "PFD004_EARLY_CI_PASS_LATEST_BUILD_PENDING",
+    "ci": "PFD004_PREVIOUS_FULL_PASS_FINAL_BUILD_PENDING",
     "runtime": "V2_0_2_EXE_SELFTEST_AND_DEFAULT_HTTPS_PASS",
     "field": "OWNER_REJECTED_V2_0_2_GUI__OTHER_FIELD_VALIDATION_NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -34,7 +34,9 @@
       "zip_digest": "sha256:283b03a8056b083b9b2174d5d98e5fea4e7d8fbc0328a6ca29d059b8fc143ff1",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.2"
     },
-    "next_change": "PFD-004_V2_1_0_CODE_IN_PROGRESS"
+    "next_change": "PFD-004_V2_1_0_CODE_IN_PROGRESS",
+    "pfd004_source_sha": "66a6e0f8dad2a11694260ac44455524ba3b32fba",
+    "pfd004_ci_run": 47513006489
   },
   "change_control": {
     "serial_order": [
@@ -43,12 +45,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E042"
+    "last_checkpoint": "PFD-001-E044"
   },
   "blockers": [
-    "Native Windows tray and latest device audit tests pending; v1.4.33 GUI comparison not verified; actual OWNER alias and authorized device tests pending; live Gateway unchanged"
+    "Latest Windows CI pending; effective GUI parity and field validation pending; actual owner alias and per-Windows-profile device recovery need verification; live Gateway unchanged"
   ],
   "next_actions": [
-    "Verify exact latest commit CI, inspect UI artifacts, resolve failures and perform actual authorized device tests; only then consider live Gateway and EXE release."
+    "Run exact branch CI and package; deploy pinned Gateway with live negative auth and capability checks; publish verified EXE without replacing legacy latest."
   ]
 }
