@@ -82,3 +82,9 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 - Mở app không đăng nhập thủ công; dùng ID máy thay thông tin user. Nhiều ID cùng nhập, sửa phiếu của nhau; lưu lịch sử thao tác. Không suy diễn thành quyền xóa phiếu/lịch sử hoặc quản trị toàn hệ thống.
 - Đề xuất kỹ thuật chưa chốt chi tiết: ID ổn định và xác thực thiết bị bằng credential riêng có thể thu hồi, lưu bảo mật; không dùng ID máy đơn thuần làm xác thực. Giữ dữ liệu, lịch sử, phiên bản phiếu, cơ chế chống ghi trùng và hạ tầng Google hiện hữu.
 - Phiên này chỉ xác nhận yêu cầu; chưa sửa code, deploy hay thay đổi quyền.
+
+## 2026-12-05 — OWNER chốt PFD-004 / v2.1.0
+
+- Cho điều chỉnh nhẹ bố cục nhưng giữ giao diện v1.4.33. ID máy tự sinh/đăng ký; OWNER duyệt một lần cho quyền nghiệp vụ. Mọi máy duyệt cùng nhập, sửa, xuất, cập nhật SKU và xóa mềm/khôi phục có xác nhận và audit. Xử lý xung đột bằng lựa chọn người dùng, offline nhập/sửa local và tự đồng bộ.
+- Quản lý máy chỉ OWNER; quyền OWNER kích hoạt từng phiên, không lưu vĩnh viễn. Đề xuất kỹ thuật: phiên 15 phút, xác minh tài khoản OWNER hiện có khi cần, tự hết hạn. Auto-start tùy chọn mặc định tắt, X xuống tray.
+- Không bỏ xác thực máy chủ, không cấp quyền dữ liệu cho ID chưa duyệt, không xóa cứng/ảnh/audit. Giữ toàn bộ tài nguyên trong scope.

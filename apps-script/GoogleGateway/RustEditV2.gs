@@ -2,7 +2,7 @@
 // reordered or omitted, but never permanently deleted by this action.
 function rustEditAuthorize_(profile,old) {
  const role=String(profile.role||'').toLowerCase();
- if(role==='admin')return;
+ if(role==='admin'||(role==='user'&&profile.device_verified===true&&profile.permissions?.view_reports===true))return;
  if(role!=='user'||profile.permissions?.view_reports!==true||
     !old.created_by||String(old.created_by).toLowerCase()!==String(profile.username||'').toLowerCase())
    throw new Error('USER chỉ được sửa phiếu của mình và phải có quyền xem lịch sử.');
@@ -38,7 +38,7 @@ function rustEditReportV2_(auth,payload){
   if(!rustEditVersion_(old.version,expected)){
    if(rustEditMatchesRetry_(auth,input,current,payload)){
     const receipt={report_id:old.report_id,version:old.version,change_seq:current.change_seq,fingerprint:current.fingerprint,images:current.images};
-    try{appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:old.updated_at,details:{report_id:old.report_id,version:old.version,recovered:true}});}
+    try{appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:auth.device_id||'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:old.updated_at,details:{report_id:old.report_id,version:old.version,recovered:true}});}
     catch(_){return {...receipt,audit_pending:true};}
     return receipt;
    }
@@ -59,7 +59,7 @@ function rustEditReportV2_(auth,payload){
   if(result.conflict||result.duplicate)return result;
   // A successful data write with failed audit is explicitly reported; never claim an audited success.
   try{
-   appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:r.updated_at,details:{report_id:r.report_id,before:old,after:r,image_count:images.length}});
+   appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:auth.device_id||'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:r.updated_at,details:{report_id:r.report_id,before:old,after:r,image_count:images.length}});
   }catch(_){return {...result,version:r.version,audit_pending:true};}
   return {...result,version:r.version};
  }finally{lock.releaseLock();}
