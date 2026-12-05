@@ -98,3 +98,8 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 
 - OWNER xác nhận kích hoạt `admin` đã hoạt động. Chốt giao diện theo ba ảnh đã duyệt, yêu cầu giống hình và giữ nghiệp vụ.
 - OWNER yêu cầu mã số >=8 chữ số chứa HHmm trong ±10 phút theo giờ Việt Nam. Đây không phải bí mật, không đủ xác thực quyền quản trị; không triển khai quyền OWNER chỉ bằng mã giờ. Giữ xác thực thực sự và ghi rõ khác biệt nếu bổ sung kiểm tra mã giờ.
+
+## 2026-12-05 — PFD-006 sửa khay hệ thống và nội dung giao diện
+
+- OWNER báo mở/thoát/nhấp đúp icon khay hệ thống treo, nội dung các tab chưa giống ảnh đã duyệt. Phải đối chiếu trực tiếp 3 ảnh gốc và giữ nghiệp vụ.
+- OWNER yêu cầu chỉ nhập mã giờ, không hiện hướng dẫn thuật toán. Không hiển thị thuật toán trên UI; không cấp OWNER chỉ bằng mã dễ đoán. Giữ bảo vệ admin thực sự, ghi rõ khác biệt.

@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E054",
+  "last_checkpoint": "PFD-001-E055",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1089,6 +1089,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47527853959",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47528042536"
       ]
+    },
+    {
+      "id": "PFD-001-E055",
+      "date_vn": "2026-12-05",
+      "topic": "OWNER rejects v2.1.1 content layout and tray runtime; PFD-006 correction",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner reports tray right-click Open/Exit and double-click hang; UI tabs acceptable but panel contents rejected; requests exact approved mockups and code-only activation with no algorithm text.",
+        "Reopened all three original mockups. Native tray own message pump on dedicated OS thread, restore actual HWND before repaint and dispatch; no dependency on hidden GL redraw for initial wake. No actual Windows tray validation yet.",
+        "Rework actual Rust widget spacing, section headers, full-size form fields/buttons, proportional panels, image preview, owner panel and shared styling. Remove public UI explanation of clock rule. Retain verified admin authentication; predictable clock code alone cannot protect OWNER-only device approval on a public repo. No Gateway changes."
+      ],
+      "next_action": "Finish report filters/table and edit dialog, test actual native tray lifecycle and exact latest Windows build, inspect rendered screenshots; no claim of pixel-perfect or field pass until verified.",
+      "evidence": [
+        "rust-preview/src/tray.rs",
+        "rust-preview/src/design.rs",
+        "rust-preview/src/live.rs"
+      ]
     }
   ],
   "resume": {
@@ -1114,7 +1133,9 @@
       "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified.",
       "PFD-005 v2.1.1 official publication, verified executable and synthetic UI render evidence, Gateway v28."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-006 tray correction and mockup content layout"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1122,7 +1143,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "OWNER update Rust EXE to v2.1.1, compare actual UI and verify OWNER workflow; no further deployment pending."
+      "Finish report filters/table and edit dialog, test actual native tray lifecycle and exact latest Windows build, inspect rendered screenshots; no claim of pixel-perfect or field pass until verified."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

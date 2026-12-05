@@ -1,25 +1,54 @@
 use eframe::egui;
-pub enum Command{Open,Exit}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]pub enum Command{Open,Exit}
 #[cfg(windows)]
-pub struct Tray{_icon:tray_icon::TrayIcon,rx:std::sync::mpsc::Receiver<Command>}
-#[cfg(not(windows))]
-pub struct Tray;
+pub struct Tray{thread_id:u32,hwnd:isize,rx:std::sync::mpsc::Receiver<Command>}
+#[cfg(not(windows))]pub struct Tray;
+#[cfg(windows)]
+fn dispatch(hwnd:isize,tx:&std::sync::mpsc::Sender<Command>,ctx:&egui::Context,command:Command){
+ // Wake the native window before asking eframe for a frame. Hidden GL surfaces
+ // do not reliably deliver redraws; posting only an egui repaint can stall.
+ use windows_sys::Win32::{UI::WindowsAndMessaging::{ShowWindowAsync,IsWindow,IsIconic,SW_RESTORE,SW_SHOW,SetForegroundWindow,PostMessageW,WM_NULL},Graphics::Gdi::InvalidateRect};
+ let w=hwnd as windows_sys::Win32::Foundation::HWND;
+ unsafe{if IsWindow(w)==0{return}ShowWindowAsync(w,if IsIconic(w)!=0{SW_RESTORE}else{SW_SHOW});SetForegroundWindow(w);}
+ if tx.send(command).is_ok(){ctx.request_repaint();unsafe{InvalidateRect(w,std::ptr::null(),0);PostMessageW(w,WM_NULL,0,0);}}
+}
 impl Tray{
  #[cfg(windows)]
- pub fn new(ctx:&egui::Context)->Result<Self,String>{
+ pub fn new(ctx:&egui::Context,hwnd:isize)->Result<Self,String>{
   use tray_icon::{Icon,TrayIconBuilder,TrayIconEvent,MouseButton,menu::{Menu,MenuItem,MenuEvent}};
-  let menu=Menu::new();let open=MenuItem::new("Mở Pickface Damage 1291",true,None);let exit=MenuItem::new("Thoát phần mềm",true,None);
-  menu.append(&open).map_err(|e|e.to_string())?;menu.append(&exit).map_err(|e|e.to_string())?;
-  let open_id=open.id().clone();let exit_id=exit.id().clone();let(tx,rx)=std::sync::mpsc::channel();
-  let icon=TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("Pickface Damage 1291").with_menu_on_left_click(false).with_icon(Icon::from_rgba(crate::icon_art::rgba(64),64,64).map_err(|e|e.to_string())?).build().map_err(|e|e.to_string())?;
-  let c=ctx.clone();let t=tx.clone();MenuEvent::set_event_handler(Some(move|event:MenuEvent|{let command=if event.id==open_id{Some(Command::Open)}else if event.id==exit_id{Some(Command::Exit)}else{None};if let Some(v)=command{let _=t.send(v);c.request_repaint();}}));
-  let c=ctx.clone();TrayIconEvent::set_event_handler(Some(move|event:TrayIconEvent|{if matches!(event,TrayIconEvent::DoubleClick{button:MouseButton::Left,..}){let _=tx.send(Command::Open);c.request_repaint();}}));
-  Ok(Self{_icon:icon,rx})
+  use windows_sys::Win32::{System::Threading::GetCurrentThreadId,UI::WindowsAndMessaging::{GetMessageW,PeekMessageW,TranslateMessage,DispatchMessageW,MSG,PM_NOREMOVE}};
+  let (tx,rx)=std::sync::mpsc::channel();let (ready_tx,ready_rx)=std::sync::mpsc::sync_channel(1);let ctx=ctx.clone();
+  std::thread::Builder::new().name("pfd-native-tray".into()).spawn(move||{
+   // This OS thread owns the icon and its menu. TrackPopupMenu never blocks
+   // the render thread. A native message pump keeps running while GUI is hidden.
+   let mut msg:MSG=unsafe{std::mem::zeroed()};unsafe{PeekMessageW(&mut msg,std::ptr::null_mut(),0,0,PM_NOREMOVE);}
+   let build=(||->Result<_,String>{
+    let menu=Menu::new();let open=MenuItem::new("Mở Pickface Damage 1291",true,None);let exit=MenuItem::new("Thoát phần mềm",true,None);
+    menu.append(&open).map_err(|e|e.to_string())?;menu.append(&exit).map_err(|e|e.to_string())?;
+    let open_id=open.id().clone();let exit_id=exit.id().clone();
+    let icon=TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("Pickface Damage 1291").with_menu_on_left_click(false).with_icon(Icon::from_rgba(crate::icon_art::rgba(64),64,64).map_err(|e|e.to_string())?).build().map_err(|e|e.to_string())?;
+    let c=ctx.clone();let t=tx.clone();MenuEvent::set_event_handler(Some(move|event:MenuEvent|{if event.id==open_id{dispatch(hwnd,&t,&c,Command::Open)}else if event.id==exit_id{dispatch(hwnd,&t,&c,Command::Exit)}}));
+    let c=ctx.clone();TrayIconEvent::set_event_handler(Some(move|event:TrayIconEvent|{if matches!(event,TrayIconEvent::DoubleClick{button:MouseButton::Left,..}){dispatch(hwnd,&tx,&c,Command::Open);}}));
+    Ok(icon)
+   })();
+   let _icon=match build{Ok(v)=>v,Err(e)=>{let _=ready_tx.send(Err(e));return;}};
+   if ready_tx.send(Ok(unsafe{GetCurrentThreadId()})).is_err(){return}
+   unsafe{while GetMessageW(&mut msg,std::ptr::null_mut(),0,0)>0{TranslateMessage(&msg);DispatchMessageW(&msg);}}
+  }).map_err(|e|e.to_string())?;
+  let thread_id=ready_rx.recv_timeout(std::time::Duration::from_secs(5)).map_err(|_|"Không khởi tạo được khay hệ thống")??;
+  Ok(Self{thread_id,hwnd,rx})
  }
- #[cfg(not(windows))]pub fn new(_: &egui::Context)->Result<Self,String>{Err("Chỉ hỗ trợ khay Windows".into())}
+ #[cfg(not(windows))]pub fn new(_: &egui::Context,_:isize)->Result<Self,String>{Err("Chỉ hỗ trợ khay Windows".into())}
  #[cfg(windows)]pub fn next(&self)->Option<Command>{self.rx.try_recv().ok()}
  #[cfg(not(windows))]pub fn next(&self)->Option<Command>{None}
+ #[cfg(windows)]pub fn hide(&self){unsafe{windows_sys::Win32::UI::WindowsAndMessaging::ShowWindowAsync(self.hwnd as _,windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE);}}
+ #[cfg(not(windows))]pub fn hide(&self){}
 }
+#[cfg(windows)]impl Drop for Tray{fn drop(&mut self){unsafe{windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(self.thread_id,windows_sys::Win32::UI::WindowsAndMessaging::WM_QUIT,0,0);}}}
+#[cfg(windows)]pub fn hwnd(cc:&eframe::CreationContext<'_>)->Result<isize,String>{
+ use raw_window_handle::{HasWindowHandle,RawWindowHandle};match cc.window_handle().map_err(|e|e.to_string())?.as_raw(){RawWindowHandle::Win32(w)=>Ok(w.hwnd.get()),_=>Err("Không tìm thấy cửa sổ Windows".into())}
+}
+#[cfg(not(windows))]pub fn hwnd(_: &eframe::CreationContext<'_>)->Result<isize,String>{Err("Chỉ hỗ trợ Windows".into())}
 const RUN_NAME:&str="PickfaceDamage1291";
 #[cfg(windows)]
 fn run_value()->Result<String,String>{let p=std::env::current_exe().map_err(|e|e.to_string())?;let s=p.to_str().ok_or("Đường dẫn EXE không hợp lệ")?;if s.contains('"'){return Err("Đường dẫn EXE không hợp lệ".into())}Ok(format!("\"{}\" --autostart",s))}

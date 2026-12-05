@@ -19,7 +19,7 @@ impl Panel{
     Action::Load=>{if self.active(){self.rows=v["devices"].as_array().cloned().unwrap_or_default();self.status="Đã tải danh sách thiết bị".into();}},
     Action::Set=>{self.status="Đã cập nhật trạng thái thiết bị".into();self.list(ctx);},
     Action::End=>{self.forget();self.status="Đã kết thúc phiên OWNER".into();}
-   },Err(e)=>{if matches!(action,Action::Start|Action::End)||e.starts_with("OWNER_"){self.forget();}self.status=if e=="OWNER_CLOCK_INVALID"{"Mã giờ chưa hợp lệ hoặc nằm ngoài khoảng ±10 phút.".into()}else{e};}
+   },Err(e)=>{if matches!(action,Action::Start|Action::End)||e.starts_with("OWNER_"){self.forget();}self.status=if e.starts_with("OWNER_"){"Xác thực OWNER không thành công.".into()}else{e};}
   }}
   if let Some(t)=self.expires{ctx.request_repaint_after(t.saturating_duration_since(Instant::now()).min(if self.open{Duration::from_secs(1)}else{Duration::from_secs(900)}));}
  }
@@ -29,15 +29,15 @@ impl Panel{
   ui.horizontal_top(|ui|{
    ui.allocate_ui_with_layout(egui::vec2(left,0.),egui::Layout::top_down(egui::Align::Min),|ui|{
     ui.set_width(left);ui.set_max_width(left);
-    design::panel(ui,|ui|{ui.set_width(left-26.);ui.set_min_height((ctx.screen_rect().height()-165.).max(420.));design::heading(ui,"key","Kích hoạt OWNER");
-     egui::Frame::new().fill(egui::Color32::from_rgb(232,243,255)).stroke(egui::Stroke::new(1.,egui::Color32::from_rgb(197,221,249))).corner_radius(5).inner_margin(egui::Margin::same(12)).show(ui,|ui|{ui.strong("Xác thực OWNER để phê duyệt máy tính");ui.label("Máy nghiệp vụ không cần tài khoản. Quyền quản lý chỉ có hiệu lực trong từng phiên 15 phút.");});
+    design::section(ui,"key","Kích hoạt OWNER",|ui|{ui.set_width(left-34.);ui.set_min_height((ctx.screen_rect().height()-235.).max(420.));
+     design::info(ui,"Xác thực OWNER để phê duyệt máy tính","Sau khi kích hoạt, bạn có thể quản lý danh sách máy tính đã đăng ký. Quyền quản lý chỉ có hiệu lực trong từng phiên.");
      ui.add_space(12.);
      ui.label("Tài khoản OWNER");ui.add_enabled(false,egui::TextEdit::singleline(&mut "admin".to_owned()).desired_width(f32::INFINITY));
      if !self.active(){
       ui.add_enabled_ui(self.pending.is_none(),|ui|{
        ui.label("Mật khẩu OWNER *");ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(f32::INFINITY));
-       ui.label("Mã giờ *");ui.add(egui::TextEdit::singleline(&mut self.clock_code).password(true).char_limit(128).desired_width(f32::INFINITY));
-       ui.label("Tối thiểu 8 chữ số; có cụm HHmm trong ±10 phút theo giờ Việt Nam. Mã giờ không thay thế xác thực OWNER.");
+       ui.label("Mã kích hoạt *");ui.add(egui::TextEdit::singleline(&mut self.clock_code).password(true).char_limit(128).desired_width(f32::INFINITY));
+       
        ui.add_space(12.);
        let valid=!self.password.is_empty()&&self.clock_code.len()>=8&&self.clock_code.bytes().all(|b|b.is_ascii_digit());
        if ui.add_enabled(valid,design::primary("Kích hoạt OWNER").min_size(egui::vec2(ui.available_width(),42.))).clicked(){let nonce=crate::device::nonce();self.nonce=Some(nonce.clone());let password=std::mem::take(&mut self.password);let clock=std::mem::take(&mut self.clock_code);self.send(ctx,Action::Start,"owner_start_clock",json!({"username":"admin","password":password,"clock_code":clock,"session_nonce":nonce}));}
@@ -51,8 +51,8 @@ impl Panel{
    });
    ui.allocate_ui_with_layout(egui::vec2(right,0.),egui::Layout::top_down(egui::Align::Min),|ui|{
     ui.set_width(right);ui.set_max_width(right);
-    design::panel(ui,|ui|{ui.set_width(right-26.);ui.set_min_height((ctx.screen_rect().height()-165.).max(420.));design::heading(ui,"device","Quản lý máy tính");
-     egui::Frame::new().fill(egui::Color32::from_rgb(232,243,255)).corner_radius(5).inner_margin(egui::Margin::same(12)).show(ui,|ui|{ui.strong("Máy tính tự đăng ký và cần OWNER duyệt một lần");ui.label("Sau khi duyệt, máy được sử dụng nghiệp vụ bình thường. Thu hồi sẽ chặn quyền truy cập.");});
+    design::section(ui,"device","Quản lý máy tính",|ui|{ui.set_width(right-34.);ui.set_min_height((ctx.screen_rect().height()-235.).max(420.));
+     design::info(ui,"Máy tính tự đăng ký và cần được OWNER phê duyệt một lần","Khi cài đặt ứng dụng, máy tính sẽ tự động đăng ký vào hệ thống. Sau khi phê duyệt, máy có thể sử dụng bình thường.");
      if !self.active(){ui.add_space(15.);ui.label("Xác thực OWNER để xem danh sách và quản lý thiết bị.");return;}
      ui.horizontal_wrapped(|ui|{
       ui.add(egui::TextEdit::singleline(&mut self.search).desired_width(190.).hint_text("Tìm theo ID máy..."));

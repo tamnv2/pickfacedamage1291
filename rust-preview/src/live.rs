@@ -733,7 +733,7 @@ impl LiveUi{
   if !ctx.wants_keyboard_input()&&ctx.input(|i|i.modifiers.ctrl&&i.key_pressed(egui::Key::V)){self.paste_photo(ctx);}
 
   self.preview_entry(ctx);
-  let available=ui.available_width();let left=(available*0.425-6.).max(300.);let right=(available-left-10.).max(300.);
+  let available=ui.available_width();let left=(available*0.43-8.).max(300.);let right=(available-left-16.).max(300.);
   ui.horizontal_top(|ui|{
    ui.allocate_ui_with_layout(egui::vec2(left,0.),egui::Layout::top_down(egui::Align::Min),|ui|{
     ui.set_width(left);ui.set_max_width(left);
@@ -742,51 +742,51 @@ impl LiveUi{
      let product=self.products.get(self.input.sku.trim());
      let name=product.map(|v|string(v,"product_name")).unwrap_or_default();
      let base=product.map(|v|string(v,"base_unit")).unwrap_or_default();
-     crate::design::panel(ui,|ui|{ui.set_width(left-26.);crate::design::heading(ui,"box","1. Thông tin sản phẩm");
-      let field=(left-185.).max(95.);
-      egui::Grid::new("product_input").num_columns(2).min_col_width(140.).show(ui,|ui|{
-       ui.label("SKU *");if ui.add(egui::TextEdit::singleline(&mut self.input.sku).desired_width(field)).changed(){self.input.base_override=None;}ui.end_row();
-       ui.label("Tên sản phẩm");let mut text=name.clone();ui.add(egui::TextEdit::multiline(&mut text).desired_rows(1).desired_width(field).interactive(false));ui.end_row();
-       ui.label("Base Units");let mut text=self.input.base_override.as_ref().filter(|x|!x.is_empty()).cloned().unwrap_or_else(||base.clone());ui.add(egui::TextEdit::singleline(&mut text).desired_width(field).interactive(false));ui.end_row();
+     crate::design::section(ui,"box","1. Thông tin sản phẩm",|ui|{ui.set_width(left-34.);
+      let label_width=(left*0.35).max(145.);let field=(left-label_width-55.).max(95.);
+      egui::Grid::new("product_input").num_columns(2).min_col_width(label_width).spacing([12.,10.]).show(ui,|ui|{
+       ui.label("SKU *");if crate::design::field(ui,&mut self.input.sku,field,true).changed(){self.input.base_override=None;}ui.end_row();
+       ui.label("Tên sản phẩm");let mut text=name.clone();crate::design::field(ui,&mut text,field,false);ui.end_row();
+       ui.label("Base Units");let mut text=self.input.base_override.as_ref().filter(|x|!x.is_empty()).cloned().unwrap_or_else(||base.clone());crate::design::field(ui,&mut text,field,false);ui.end_row();
        ui.label("Điều chỉnh Base Units");let mut on=self.input.base_override.is_some();if ui.checkbox(&mut on,"Thay đổi Base Units thực tế hư hỏng").changed(){self.input.base_override=if on{Some(String::new())}else{None};}ui.end_row();
        if let Some(v)=self.input.base_override.as_mut(){ui.label("Base Units thực tế");egui::ComboBox::from_id_salt("actual_base").selected_text(if v.is_empty(){"Chọn Base Units"}else{v.as_str()}).show_ui(ui,|ui|{for unit in &units{ui.selectable_value(v,unit.clone(),unit);}});ui.end_row();}
       });
       if !self.input.sku.is_empty()&&name.is_empty(){ui.colored_label(egui::Color32::from_rgb(160,35,35),"Sản phẩm không có trong cơ sở dữ liệu, hãy kiểm tra lại.");}
      });
      ui.add_space(8.);
-     crate::design::panel(ui,|ui|{ui.set_width(left-26.);crate::design::heading(ui,"tag","2. Thông tin phát hiện hư hỏng");
-      let field=(left-185.).max(95.);
-      egui::Grid::new("occurrence_input").num_columns(2).min_col_width(140.).show(ui,|ui|{
-       ui.label("Vị trí phát hiện *");let loc=ui.add(egui::TextEdit::singleline(&mut self.input.location).desired_width(field));if loc.lost_focus(){if let Ok(v)=queue::normalize_location(&self.input.location){self.input.location=v;}}ui.end_row();
+     crate::design::section(ui,"tag","2. Thông tin phát hiện hư hỏng",|ui|{ui.set_width(left-34.);
+      let label_width=(left*0.35).max(145.);let field=(left-label_width-55.).max(95.);
+      egui::Grid::new("occurrence_input").num_columns(2).min_col_width(label_width).spacing([12.,10.]).show(ui,|ui|{
+       ui.label("Vị trí phát hiện *");let loc=crate::design::field(ui,&mut self.input.location,field,true);if loc.lost_focus(){if let Ok(v)=queue::normalize_location(&self.input.location){self.input.location=v;}}ui.end_row();
        ui.label("Ngày phát hiện *");if let Ok(mut date)=chrono::NaiveDate::parse_from_str(&self.input.date,"%Y-%m-%d"){if ui.add(egui_extras::DatePickerButton::new(&mut date).format("%d/%m/%Y")).changed(){self.input.date=date.format("%Y-%m-%d").to_string();}}else{ui.text_edit_singleline(&mut self.input.date);}ui.end_row();
        ui.label("Giờ phát hiện *");ui.horizontal(|ui|{crate::design::time(ui,"entry_hour",&mut self.input.hour,24);ui.label(":");crate::design::time(ui,"entry_min",&mut self.input.minute,60);});ui.end_row();
-       ui.label("Số lượng hư hỏng *");ui.add(egui::TextEdit::singleline(&mut self.input.qty).desired_width(field));ui.end_row();
+       ui.label("Số lượng hư hỏng *");crate::design::field(ui,&mut self.input.qty,field,true);ui.end_row();
        ui.label("Ca ghi nhận *");ui.horizontal(|ui|{ui.radio_value(&mut self.input.shift,"Ca 1".into(),"Ca 1");ui.radio_value(&mut self.input.shift,"Ca 2".into(),"Ca 2");});ui.end_row();
       });
      });
      ui.add_space(8.);
-     crate::design::panel(ui,|ui|{ui.set_width(left-26.);crate::design::heading(ui,"save","4. Lưu và đồng bộ");
+     crate::design::section(ui,"save","4. Lưu và đồng bộ",|ui|{ui.set_width(left-34.);
       let valid=self.products.get(self.input.sku.trim()).is_some_and(|p|!string(p,"base_unit").is_empty())&&self.input.base_override.as_ref().is_none_or(|x|!x.is_empty())&&queue::normalize_location(&self.input.location).is_ok()&&chrono::NaiveDate::parse_from_str(&self.input.date,"%Y-%m-%d").is_ok()&&self.input.hour.parse::<u32>().is_ok_and(|n|n<24)&&self.input.minute.parse::<u32>().is_ok_and(|n|n<60)&&self.input.qty.parse::<u32>().is_ok_and(|n|n>0&&n<=999999999)&&matches!(self.input.shift.as_str(),"Ca 1"|"Ca 2");
-      if ui.add_enabled(valid&&!self.busy,egui::Button::new(egui::RichText::new("Gửi thông tin hư hỏng").color(egui::Color32::WHITE).strong()).fill(egui::Color32::from_rgb(0,104,180)).min_size(egui::vec2((left-38.).max(90.),42.))).clicked(){self.send(Job::Save(self.input.clone()),ctx);}
+      if crate::design::icon_button(ui,"send","Gửi thông tin hư hỏng",valid&&!self.busy,true,egui::vec2((left-34.).max(90.),50.)).clicked(){self.send(Job::Save(self.input.clone()),ctx);}
       if !valid{ui.colored_label(egui::Color32::from_rgb(160,35,35),"Vui lòng nhập đầy đủ thông tin bắt buộc (*).");}
-      ui.label(&self.status);
+      egui::Frame::new().fill(crate::design::HEADER).stroke(egui::Stroke::new(1.,crate::design::BORDER)).corner_radius(5).inner_margin(egui::Margin::same(12)).show(ui,|ui|{ui.set_width(ui.available_width());crate::design::status(ui,!self.busy,&self.status);});
      });
     });
    });
    ui.allocate_ui_with_layout(egui::vec2(right,0.),egui::Layout::top_down(egui::Align::Min),|ui|{
     ui.set_width(right);ui.set_max_width(right);
-    crate::design::panel(ui,|ui|{ui.set_width(right-26.);crate::design::heading(ui,"image","3. Hình ảnh hiện trạng — tối đa 5 ảnh");
+    crate::design::section(ui,"image","3. Hình ảnh hiện trạng — tối đa 5 ảnh",|ui|{ui.set_width(right-34.);
      ui.add_enabled_ui(!self.saving,|ui|{
       ui.horizontal_wrapped(|ui|{
-       if ui.button("+ Thêm ảnh").clicked(){if let Some(paths)=rfd::FileDialog::new().add_filter("Hình ảnh",&["jpg","jpeg","png","webp","heic","heif"]).pick_files(){let mut added=0;for path in paths{if self.input.paths.len()>=5{break;}if !self.input.paths.contains(&path){self.input.paths.push(path);added+=1;}}if added>0{self.entry_selected=self.input.paths.len()-1;}self.status=format!("{} / 5 ảnh",self.input.paths.len());}}
-       if ui.add_enabled(self.input.paths.len()<5&&self.paste_rx.is_none(),egui::Button::new("Dán ảnh (Ctrl+V)")).clicked(){self.paste_photo(ctx);}
-       if ui.add_enabled(!self.input.paths.is_empty(),egui::Button::new("Xoá ảnh đã chọn")).clicked(){if self.entry_selected<self.input.paths.len(){self.input.paths.remove(self.entry_selected);}}
+       if crate::design::icon_button(ui,"plus","Thêm ảnh",true,false,egui::vec2(135.,40.)).clicked(){if let Some(paths)=rfd::FileDialog::new().add_filter("Hình ảnh",&["jpg","jpeg","png","webp","heic","heif"]).pick_files(){let mut added=0;for path in paths{if self.input.paths.len()>=5{break;}if !self.input.paths.contains(&path){self.input.paths.push(path);added+=1;}}if added>0{self.entry_selected=self.input.paths.len()-1;}self.status=format!("{} / 5 ảnh",self.input.paths.len());}}
+       if crate::design::icon_button(ui,"clipboard","Dán ảnh (Ctrl+V)",self.input.paths.len()<5&&self.paste_rx.is_none(),false,egui::vec2(180.,40.)).clicked(){self.paste_photo(ctx);}
+       if crate::design::icon_button(ui,"trash","Xóa ảnh đã chọn",!self.input.paths.is_empty(),false,egui::vec2(180.,40.)).clicked(){if self.entry_selected<self.input.paths.len(){self.input.paths.remove(self.entry_selected);}}
       });
      });
-     let area=egui::vec2((right-30.).max(90.),(ctx.screen_rect().height()-286.).clamp(220.,650.));
+     let area=egui::vec2((right-36.).max(90.),(ctx.screen_rect().height()-395.).clamp(220.,720.));
      egui::Frame::default().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.,crate::design::BORDER)).corner_radius(4).show(ui,|ui|{
       ui.allocate_ui_with_layout(area,egui::Layout::centered_and_justified(egui::Direction::TopDown),|ui|{
-       if let Some(tex)=&self.entry_photo{let size=tex.size_vec2();let scale=(area.x/size.x).min(area.y/size.y).min(1.);ui.add(egui::Image::new((tex.id(),size*scale)));}else if self.preview_rx.is_some(){ui.spinner();}else{ui.label(egui::RichText::new(if self.preview_error.is_empty(){"Chưa chọn ảnh"}else{&self.preview_error}).color(egui::Color32::DARK_GRAY));}
+       if let Some(tex)=&self.entry_photo{let size=tex.size_vec2();let scale=(area.x*0.72/size.x).min(area.y*0.75/size.y);ui.add(egui::Image::new((tex.id(),size*scale)));}else if self.preview_rx.is_some(){ui.spinner();}else{ui.label(egui::RichText::new(if self.preview_error.is_empty(){"Chưa chọn ảnh"}else{&self.preview_error}).color(egui::Color32::DARK_GRAY));}
       });
      });
      ui.label(format!("{} / 5 ảnh",self.input.paths.len()));
@@ -857,7 +857,7 @@ impl LiveUi{
   if let Some(id)=self.archive_confirm.clone(){ui.label("Xác nhận không gửi chỉnh sửa local này? Bản local vẫn được lưu; không xóa dữ liệu Google.");ui.horizontal(|ui|{if ui.add_enabled(!self.busy,egui::Button::new("Xác nhận")).clicked(){self.archive_confirm=None;self.send(Job::ArchiveEdit(id),ctx);}if ui.button("Hủy").clicked(){self.archive_confirm=None;}});}
  }
  fn admin_panel(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
-  ui.heading(if self.audit_view{"Lịch sử"}else{"Quản lý nhân sự"});
+  crate::design::heading(ui,"history",if self.audit_view{"Lịch sử hoạt động"}else{"Quản lý nhân sự"});
   ui.horizontal(|ui|{
    if false&&ui.add_enabled(!self.busy,egui::Button::new("Tạo USER")).clicked(){self.user_draft=Some(UserDraft::new());self.admin_confirm=false;self.admin_password.clear();}
    if false&&ui.add_enabled(!self.busy,egui::Button::new("Danh sách tài khoản")).clicked(){self.send(Job::AdminRead(false,None),ctx);}
@@ -888,7 +888,7 @@ impl LiveUi{
   }
  }
  fn logs_panel(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
-  ui.group(|ui|{ui.strong("Nhật ký chẩn đoán ứng dụng");
+  crate::design::section(ui,"logs","Nhật ký chẩn đoán ứng dụng",|ui|{
    ui.label("Nhật ký ghi thao tác, thời gian xử lý và trạng thái. Không ghi password, token, nội dung phiếu hoặc ảnh.");
    ui.label(&self.logs_status);
    ui.horizontal_wrapped(|ui|{
@@ -903,9 +903,9 @@ impl LiveUi{
  }
  pub fn logout_from_settings(&mut self,ctx:&egui::Context){if self.profile.is_some()&&!self.busy{self.clear();self.send(Job::Logout,ctx);}}
  pub fn settings_session(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
-  ui.group(|ui|{ui.strong("Định danh thiết bị");ui.label(self.header_status());ui.label("Máy được duyệt một lần; tự kết nối khi mở phần mềm.");});
+  crate::design::panel(ui,|ui|{ui.strong("Định danh thiết bị");ui.label(self.header_status());ui.label("Máy được duyệt một lần; tự kết nối khi mở phần mềm.");});
   if self.profile.as_ref().is_some_and(business){
-   ui.group(|ui|{ui.strong("Theo dõi giới hạn free / mức sử dụng toàn mô hình — ADMIN");
+   crate::design::panel(ui,|ui|{ui.strong("Theo dõi giới hạn free / mức sử dụng toàn mô hình — ADMIN");
     if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Đồng bộ & làm mới")).clicked(){self.send(Job::Usage(true),ctx);}
     ui.label(&self.usage_status);
     let local=crate::diagnostics::usage();let remote=&self.usage_aggregate;
@@ -956,7 +956,7 @@ impl LiveUi{
  }
  pub fn show(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
   if self.profile.is_none(){
-   ui.group(|ui|{ui.heading("Kích hoạt thiết bị");#[cfg(not(test))]if let Ok(id)=crate::device::identity(){ui.label(format!("ID máy: {}",id.id));}#[cfg(test)]ui.label("ID máy: pc-minh-hoa");
+   crate::design::section(ui,"device","Kích hoạt thiết bị",|ui|{#[cfg(not(test))]if let Ok(id)=crate::device::identity(){ui.label(format!("ID máy: {}",id.id));}#[cfg(test)]ui.label("ID máy: pc-minh-hoa");
    ui.label("Máy tự đăng ký. Sau khi OWNER duyệt một lần, ứng dụng tự kết nối, không cần tài khoản.");
    if ui.add_enabled(!self.busy,egui::Button::new("Kiểm tra trạng thái thiết bị")).clicked(){self.send(Job::DeviceConnect,ctx);}});
   }else{
@@ -965,7 +965,7 @@ impl LiveUi{
    if self.profile.is_some(){
     if self.offline{ui.colored_label(egui::Color32::from_rgb(180,105,30),"OFFLINE — lưu local, chưa gửi Google");if ui.add_enabled(!self.busy,egui::Button::new("Kết nối lại và xác minh")).clicked(){self.send(Job::Reconnect,ctx);}}
     if self.trash_view{
-     ui.heading("Thùng rác — phiếu xóa mềm");
+     crate::design::heading(ui,"trash","Thùng rác — phiếu xóa mềm");
      ui.horizontal(|ui|{if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Làm mới")).clicked(){self.send(Job::Trash(1),ctx);}if let Some(next)=self.trash_next{if ui.add_enabled(!self.busy,egui::Button::new("Trang tiếp")).clicked(){self.send(Job::Trash(next),ctx);}}});
      let mut selected=None;egui::Grid::new("trash_grid").striped(true).show(ui,|ui|{for h in ["SKU","Tên sản phẩm","Số lượng","Máy xóa","Thời gian","Thao tác"]{ui.strong(h);}ui.end_row();for row in &self.trash_rows{let r=&row["report"];for k in ["sku","product_name"]{ui.label(string(r,k));}ui.label(r["quantity"].to_string());ui.label(string(row,"deleted_by"));ui.label(string(row,"deleted_at"));if ui.add_enabled(!self.busy,egui::Button::new("Khôi phục")).clicked(){selected=Some(r.clone());}ui.end_row();}});
      if selected.is_some(){self.restore_target=selected;}

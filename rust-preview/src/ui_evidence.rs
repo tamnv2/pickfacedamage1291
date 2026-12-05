@@ -43,8 +43,8 @@ fn render(tab:u8,w:u32,h:u32)->image::RgbaImage{
  let ctx=egui::Context::default();crate::configure_style(&ctx);ctx.set_pixels_per_point(1.);
  let mut app=crate::live::LiveUi::synthetic(&ctx,if tab>=9{1}else{tab});let mut owner=if tab>=9{crate::device_admin::Panel::synthetic(tab==10)}else{crate::device_admin::Panel::new()};let mut settings=false;let mut atlases=HashMap::new();
  let mut result=None;
- for _ in 0..3{
-  let raw=egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(w as f32,h as f32))),..Default::default()};
+ for frame in 0..8{
+  let raw=egui::RawInput{time:Some(frame as f64*0.2),screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(w as f32,h as f32))),..Default::default()};
   let out=ctx.run(raw,|ctx|{
    crate::app_header(ctx,&mut app,&mut settings,&mut owner);
    egui::TopBottomPanel::bottom("status_strip").frame(egui::Frame::new().fill(crate::design::HEADER).inner_margin(egui::Margin::symmetric(16,8))).show(ctx,|ui|app.status_strip(ui));
@@ -58,7 +58,7 @@ fn render(tab:u8,w:u32,h:u32)->image::RgbaImage{
 fn synthetic_legacy_ui_evidence(){
  let out=std::env::var_os("PFD_UI_EVIDENCE").map(std::path::PathBuf::from);
  if let Some(p)=&out{std::fs::create_dir_all(p).unwrap();}
- for (tab,w,h,name) in [(0,980,680,"device-pending"),(1,1280,860,"entry"),(1,980,680,"entry-minimum"),(2,1280,860,"reports"),(3,1280,860,"sku"),(4,1280,860,"trash"),(5,1280,860,"audit"),(7,1280,860,"logs"),(8,1280,860,"edit"),(9,1280,860,"owner-locked"),(10,1280,860,"owner-active"),(10,980,680,"owner-minimum")]{
+ for (tab,w,h,name) in [(0,980,680,"device-pending"),(1,1408,1006,"entry"),(1,980,680,"entry-minimum"),(2,1408,1006,"reports"),(3,1408,1006,"sku"),(4,1408,1006,"trash"),(5,1408,1006,"audit"),(7,1408,1006,"logs"),(8,1408,1006,"edit"),(9,1408,1006,"owner-locked"),(10,1408,1006,"owner-active"),(10,980,680,"owner-minimum")]{
   let img=render(tab,w,h);assert!(img.pixels().any(|p|p[0]<100&&p[1]<100&&p[2]<100),"empty render {name}");
   if let Some(p)=&out{img.save(p.join(format!("{name}.png"))).unwrap();if matches!(name,"entry"|"reports"|"owner-locked"|"owner-active"|"edit"){let mut buf=vec![];let rgb=image::DynamicImage::ImageRgba8(img).resize(800,650,image::imageops::FilterType::Triangle).to_rgb8();image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf,75).encode_image(&rgb).unwrap();println!("PFD_UI_{name}:{}",base64::engine::general_purpose::STANDARD.encode(buf));}}
  }
