@@ -10,13 +10,56 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: pickface-damage-1291-gas-production
   cancel-in-progress: false
 
 jobs:
+  candidate:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require exact tested source and successful Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          SOURCE=75903b37ffb21cf98f901ce52e8cec793bcfbcbe
+          RUN=47526970542
+          python3 tools/project_memory_guard.py
+          git fetch --no-tags origin "$SOURCE"
+          git diff --exit-code "$SOURCE" HEAD -- rust-preview runtime-config.json src apps-script firebase tools
+          for attempt in $(seq 1 76); do
+            gh api "repos/$REPO/actions/runs/$RUN" > run.json
+            python3 -c 'import json; r=json.load(open("run.json")); assert r["head_sha"]=="75903b37ffb21cf98f901ce52e8cec793bcfbcbe" and r["head_branch"]=="work/pfd-005-ui"'
+            STATUS=$(python3 -c 'import json; print(json.load(open("run.json"))["status"])')
+            if [ "$STATUS" = completed ]; then break; fi
+            sleep 15
+          done
+          python3 -c 'import json; r=json.load(open("run.json")); assert r["status"]=="completed" and r["conclusion"]=="success"'
+          gh api "repos/$REPO/actions/runs/$RUN/artifacts" > artifacts.json
+          python3 -c 'import json; a=[x for x in json.load(open("artifacts.json"))["artifacts"] if x["name"]=="pfd-v211-verified-exe" and not x["expired"]]; assert len(a)==1 and a[0]["size_in_bytes"]>0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd-v211-verified-exe
+          run-id: 47526970542
+          github-token: ${{ github.token }}
+          path: verified
+      - name: Verify package before production deploy
+        run: |
+          cd verified
+          sha256sum -c SHA256.txt
+          python3 -c 'import json,pathlib; r=json.load(open("selftest.json")); assert r["ok"] and r["version"]=="2.1.1" and r["live_writes"]==False; assert pathlib.Path("PickfaceDamage1291.exe").read_bytes()[:2]==b"MZ"'
   deploy:
+    needs: candidate
     if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -37,14 +80,14 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Verify narrowly scoped OWNER alias hotfix and test
+      - name: Verify exact scoped Gateway hotfix and regression tests
         shell: bash
         run: |
           set -euo pipefail
           python3 tools/project_memory_guard.py
-          BASE=3927829e0d14341aee88f1467bfd7a49a6268ee2
-          git diff --exit-code "$BASE" HEAD -- rust-preview runtime-config.json src firebase
+          BASE=1aecc332c52ba9365605793d98630728fddc5084
           test "$(git diff --name-only "$BASE" HEAD -- apps-script/GoogleGateway)" = 'apps-script/GoogleGateway/DeviceV210.gs'
+          git diff --exit-code "$BASE" HEAD -- runtime-config.json src firebase
           node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs
 
       - name: Verify project scope
@@ -155,8 +198,8 @@ jobs:
           REMOTE="$REMOTE" python3 - <<'PY'
           import os, pathlib, subprocess, json
           root=pathlib.Path(os.environ['REMOTE'])/'source'
-          approved=['3927829e0d14341aee88f1467bfd7a49a6268ee2']
-          if os.environ.get('PREVIOUS_VERSION')!='26': raise SystemExit('Expected deployed Apps Script version 26')
+          approved=['1aecc332c52ba9365605793d98630728fddc5084']
+          if os.environ.get('PREVIOUS_VERSION')!='27': raise SystemExit('Expected deployed Apps Script version 27')
           files={p.name:p for p in root.iterdir() if p.is_file()}
           def matches(old):
               expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
@@ -255,6 +298,17 @@ jobs:
           console.log('Unauthenticated device denied (no enrollment or data mutation).');
           NODE
 
+      - name: Verify live clock route rejects invalid device without data writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESPONSE="$(curl --fail --silent --show-error --max-time 30 -L -H 'Content-Type: application/json' --data '{"action":"device_v210","operation":"owner_start_clock","device":{"device_id":"invalid","secret":"invalid"},"payload":{}}' "$GATEWAY_URL")"
+          RESPONSE="$RESPONSE" node <<'NODE'
+          const j=JSON.parse(process.env.RESPONSE);
+          if(j.ok!==false||!String(j.error||'').includes('DEVICE_INVALID'))process.exit(1);
+          console.log('Clock route rejects unauthenticated devices.');
+          NODE
+
       - name: Verify updater metadata stays GitHub-only
         shell: bash
         run: |
@@ -296,3 +350,78 @@ jobs:
         run: |
           rm -f "$HOME/.clasprc.json" .clasp.json
 
+
+  publish-v211:
+    needs: [candidate, deploy]
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd-v211-verified-exe
+          run-id: 47526970542
+          github-token: ${{ github.token }}
+          path: verified
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd005-ui-evidence
+          run-id: 47526970542
+          github-token: ${{ github.token }}
+          path: ui-evidence
+      - name: Verify and package exact tested EXE
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd verified && sha256sum -c SHA256.txt)
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          v=pathlib.Path('verified')
+          r=json.loads((v/'selftest.json').read_text())
+          assert r['ok'] and r['version']=='2.1.1' and not r['live_writes']
+          exe=(v/'PickfaceDamage1291.exe').read_bytes()
+          assert exe[:2]==b'MZ'
+          out=pathlib.Path('publish');out.mkdir()
+          n='PickfaceDamage1291-win-x64-v2.1.1.zip'
+          with zipfile.ZipFile(out/n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              z.writestr('PickfaceDamage1291.exe',exe)
+              z.write('docs/releases/v2.1.1.md','README.md')
+              z.write(v/'SHA256.txt','SHA256.txt')
+              z.write(v/'selftest.json','selftest.json')
+          (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.1','source_sha':'75903b37ffb21cf98f901ce52e8cec793bcfbcbe','ci_run':47526970542,'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED'},indent=2))
+          PY
+          (cd publish && sha256sum -c SHA256SUMS.txt)
+          python3 -c 'import pathlib,zipfile; p=pathlib.Path("ui-evidence"); names=["entry","reports","edit","owner-locked","owner-active"]; assert all((p/(x+".png")).is_file() for x in names); z=zipfile.ZipFile("publish/UI-evidence-v2.1.1.zip","w",zipfile.ZIP_DEFLATED); [z.write(f,f.name) for f in sorted(p.glob("*.png"))]; z.close()'
+      - name: Publish official opt-in release and verify byte readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          TAG=v2.1.1
+          ZIP=PickfaceDamage1291-win-x64-v2.1.1.zip
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then echo 'Refuse overwrite of existing release'; exit 1; fi
+          gh release create "$TAG" "publish/$ZIP" publish/SHA256SUMS.txt publish/build-evidence.json publish/UI-evidence-v2.1.1.zip --repo "$REPO" --target "$GITHUB_SHA" --title "Pickface Damage 1291 v2.1.1 — Giao diện mới & OWNER" --notes-file docs/releases/v2.1.1.md --draft --latest=false
+          RID="$(gh api "repos/$REPO/releases" --paginate --jq '.[] | select(.tag_name=="v2.1.1" and .draft==true) | .id')"
+          test -n "$RID"
+          AID="$(gh api "repos/$REPO/releases/$RID/assets" --jq '.[] | select(.name=="PickfaceDamage1291-win-x64-v2.1.1.zip") | .id')"
+          test -n "$AID"
+          gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$AID" > readback.zip
+          cmp "publish/$ZIP" readback.zip
+          gh api --method PATCH "repos/$REPO/releases/$RID" -F draft=false -F prerelease=false -f make_latest=false >/dev/null
+          gh api "repos/$REPO/releases/tags/$TAG" > receipt.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.1.1' and not r['draft'] and not r['prerelease']
+          n='PickfaceDamage1291-win-x64-v2.1.1.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
+          assert a['size']==len(b)
+          assert not a.get('digest') or a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+          print(r['html_url'],len(b),hashlib.sha256(b).hexdigest())
+          PY
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
