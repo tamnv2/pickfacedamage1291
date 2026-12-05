@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E046",
+  "last_checkpoint": "PFD-001-E047",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -941,6 +941,26 @@
         ".github/workflows/deploy-apps-script.yml",
         "docs/releases/v2.1.0.md"
       ]
+    },
+    {
+      "id": "PFD-001-E047",
+      "date_vn": "2026-12-05",
+      "topic": "PFD-004 official v2.1.0 publication verified",
+      "kind": "RELEASE",
+      "status": "RELEASED",
+      "owner_approval": true,
+      "facts": [
+        "Exact final source dadab4eac5192e7c475d583f59b55ab5f97daaae: Windows Rust 39/39, Gateway 30/30, EXE self-test and package SHA-256 verified. CI run 47518276873.",
+        "Initial deploy correctly refused stale baseline (5d134a1). Verified previous successful Gateway v25 source b062179ab9af42d4941cb749638c8e2717682a7b (run 47380097653), then pinned exact v25 source/version. Production workflow 47519103291 passed all jobs; existing scoped Gateway updated to Apps Script v26, live capability and invalid-device rejection PASS, no live business mutation.",
+        "Official v2.1.0 non-draft release verified byte readback; ZIP 7074514 bytes SHA-256 256e43ceb2bf1beec74df81a5661c880d861d34e81be9d717029465f0a6ba4ce. v1.4.33 remains Latest. No forced upgrade.",
+        "Not field-verified: actual OWNER credentials, real two-machine operation, physical dual-network behavior, exact v1.4.33 GUI parity and resource benchmark. No FIELD_PASS or OWNER_PASS claimed."
+      ],
+      "next_action": "Owner may install official v2.1.0 voluntarily and verify the real Windows/device workflows; preserve existing pending local records and original v1.4.33 until migration is safe.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.0",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47518276873",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47519103291"
+      ]
     }
   ],
   "resume": {
@@ -962,11 +982,10 @@
       "v2.0.1 official publication and exact CI verified; v2.0.2 network source submitted, not tested.",
       "Previous v2.0.2 exact source CI and synthetic executable PASS (36 tests); strengthened diagnostic and resource lifecycle source pending CI.",
       "Final v2.0.2 source Windows CI PASS: 37 tests, ten UI renders, native EXE self-test and live default-network read-only HTTPS.",
-      "Official v2.0.2 public opt-in release verified, exact release workflow PASS."
+      "Official v2.0.2 public opt-in release verified, exact release workflow PASS.",
+      "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified."
     ],
-    "in_progress": [
-      "PFD-004 device identity and original GUI implementation"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -974,7 +993,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Inspect gated production workflow, confirm successful Gateway deployment and non-draft release asset receipt; record actual result."
+      "Owner may install official v2.1.0 voluntarily and verify the real Windows/device workflows; preserve existing pending local records and original v1.4.33 until migration is safe."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

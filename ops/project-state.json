@@ -16,27 +16,29 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "PFD004_GATED_PRODUCTION_WORKFLOW_PENDING",
-    "ci": "PFD004_EXACT_FINAL_SOURCE_GATE_PENDING",
-    "runtime": "V2_0_2_EXE_SELFTEST_AND_DEFAULT_HTTPS_PASS",
-    "field": "OWNER_REJECTED_V2_0_2_GUI__OTHER_FIELD_VALIDATION_NOT_VERIFIED",
+    "deploy": "GAS_V26_LIVE_CAPABILITY_AND_NEGATIVE_AUTH_PASS",
+    "ci": "PFD004_FINAL_CI_PASS_39_RUST_30_GATEWAY",
+    "runtime": "V2_1_0_EXE_SELFTEST_PASS",
+    "field": "NOT_VERIFIED_ACTUAL_OWNER_TWO_PC_GUI_WIFI_RESOURCE",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_0_2_OFFICIAL_OPT_IN_PUBLISHED",
-    "source_sha": "712dbc68421c83cdcbf67dfecfc9bcc0d5618fe0",
+    "rewrite": "V2_1_0_OFFICIAL_OPT_IN_PUBLISHED",
+    "source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "release": {
-      "tag": "v2.0.2",
-      "published_at": "2026-12-05T10:28:21Z",
-      "source_commit": "5740e3440343caefce5c9c006173b88acdb6e5a3",
-      "workflow_run": 47509515563,
-      "zip_bytes": 6976193,
-      "zip_digest": "sha256:283b03a8056b083b9b2174d5d98e5fea4e7d8fbc0328a6ca29d059b8fc143ff1",
-      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.2"
+      "tag": "v2.1.0",
+      "published_at": "2026-12-05T12:21:22Z",
+      "source_commit": "3927829e0d14341aee88f1467bfd7a49a6268ee2",
+      "workflow_run": 47519103291,
+      "zip_bytes": 7074514,
+      "zip_digest": "sha256:256e43ceb2bf1beec74df81a5661c880d861d34e81be9d717029465f0a6ba4ce",
+      "exe_sha256": "1e9114a1adf15101f32816fce3f4c87562887620d73d1abc782584f1d5b45623",
+      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.0"
     },
-    "next_change": "PFD-004_V2_1_0_CODE_IN_PROGRESS",
+    "next_change": "PFD004_RELEASED_FIELD_NOT_VERIFIED",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
-    "pfd004_ci_run": 47518276873
+    "pfd004_ci_run": 47518276873,
+    "pfd004_deploy_run": 47519103291
   },
   "change_control": {
     "serial_order": [
@@ -45,12 +47,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E046"
+    "last_checkpoint": "PFD-001-E047"
   },
   "blockers": [
-    "Exact final CI and production release receipt pending; actual OWNER login, physical two-PC and UI fidelity not field verified"
+    "Field validation not performed: actual OWNER login, two Windows PCs, physical Wi-Fi/Ethernet, exact legacy GUI and CPU/RAM. Official release completed."
   ],
   "next_actions": [
-    "Inspect gated production workflow, confirm successful Gateway deployment and non-draft release asset receipt; record actual result."
+    "Owner may install official v2.1.0 voluntarily and verify the real Windows/device workflows; preserve existing pending local records and original v1.4.33 until migration is safe."
   ]
 }
