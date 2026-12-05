@@ -28,7 +28,7 @@ pub(crate) fn post(c:&Client,body:Value)->R<Value>{
  let r=c.post(gateway()?).header("Content-Type","application/json").body(raw).send().map_err(|_|"NETWORK_UNAVAILABLE: Gateway chưa phản hồi")?;
  if !r.status().is_success(){return Err(format!("Gateway HTTP {}",r.status().as_u16()));}
  let mut bytes=Vec::new();use std::io::Read;r.take(limit+1).read_to_end(&mut bytes).map_err(|_|"NETWORK_UNAVAILABLE: Không đọc được phản hồi Gateway")?;crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=serde_json::from_slice(&bytes).map_err(|_|"Gateway không trả JSON hợp lệ")?;
- if !enabled(&j,"ok"){let e=j["error"].as_str().unwrap_or("");for code in ["DEVICE_REVOKED","DEVICE_INVALID","DEVICE_PENDING"]{if e.contains(code){return Err(format!("AUTH_REVOKED: {code}"))}}for code in ["OWNER_REQUIRED","OWNER_EXPIRED","OWNER_DENIED","OWNER_INVALID","DEVICE_REGISTRY_FULL","DEVICE_OPERATION_DENIED"]{if e.contains(code){return Err(code.into())}}return Err("Gateway từ chối yêu cầu hoặc phiên đã hết hạn.".into());}
+ if !enabled(&j,"ok"){let e=j["error"].as_str().unwrap_or("");for code in ["DEVICE_REVOKED","DEVICE_INVALID","DEVICE_PENDING"]{if e.contains(code){return Err(format!("AUTH_REVOKED: {code}"))}}for code in ["OWNER_REQUIRED","OWNER_EXPIRED","OWNER_DENIED","OWNER_INVALID","OWNER_CLOCK_INVALID","DEVICE_REGISTRY_FULL","DEVICE_OPERATION_DENIED"]{if e.contains(code){return Err(code.into())}}return Err("Gateway từ chối yêu cầu hoặc phiên đã hết hạn.".into());}
  Ok(j)
 }
 #[derive(Clone,Debug,PartialEq,Eq)]
@@ -675,7 +675,7 @@ impl LiveUi{
    if let Some(p)=&self.profile{let(r,_)=ui.allocate_exact_size(egui::vec2(17.,17.),egui::Sense::hover());crate::design::icon(ui.painter(),r,"device",crate::design::TEXT);ui.label(format!("ID máy: {}",p.username));ui.separator();crate::design::status(ui,!self.offline,if self.offline{"Google Offline"}else{"Google Online"});}else{crate::design::status(ui,false,"Chờ xác minh thiết bị");}
  }
  pub fn status_strip(&self,ui:&mut egui::Ui){
-  ui.horizontal(|ui|{crate::design::status(ui,!self.busy&&!self.offline&&self.profile.is_some(),if self.busy{"Đang xử lý"}else if self.offline{"Offline"}else if self.profile.is_none(){"Chờ duyệt"}else{"Sẵn sàng"});ui.add(egui::Label::new(&self.status).truncate()).on_hover_text(&self.status);ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{ui.label(format!("Dữ liệu chờ đồng bộ: {}",self.pending.iter().filter(|p|p.status!="SYNCED").count()+self.edit_queue.iter().filter(|(_,_,s,_)|s!="SYNCED").count()));});});
+  ui.horizontal(|ui|{crate::design::status(ui,!self.busy&&!self.offline&&self.profile.is_some(),if self.busy{"Đang xử lý"}else if self.offline{"Offline"}else if self.profile.is_none(){"Chờ duyệt"}else{"Sẵn sàng"});ui.add_sized([(ui.available_width()-240.).max(80.),24.],egui::Label::new(&self.status).truncate()).on_hover_text(&self.status);ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{ui.label(format!("Dữ liệu chờ đồng bộ: {}",self.pending.iter().filter(|p|p.status!="SYNCED").count()+self.edit_queue.iter().filter(|(_,_,s,_)|s!="SYNCED").count()));});});
  }
  pub fn tabs(&mut self,ui:&mut egui::Ui,ctx:&egui::Context,settings:&mut bool,owner:&mut bool){
   let Some(p)=self.profile.clone() else{return;};let mut change=None;let active=!*settings&&!*owner;

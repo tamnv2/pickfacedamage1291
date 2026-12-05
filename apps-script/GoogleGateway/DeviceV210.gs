@@ -43,6 +43,21 @@ function deviceV210Auth_(d){
 }
 // Only the existing project OWNER account may elevate; no permanent owner flag
 // on a device. Credential confirmation is required again for every new session.
+// A clock pattern is a format/recency check, NOT an authentication factor.
+// Keep the independently authenticated OWNER credential mandatory.
+function deviceV211ClockValid_(value,now){
+ if(typeof value!=='string'||!/^\d{8,128}$/.test(value)||!Number.isFinite(now))return false;
+ for(let i=-10;i<=10;i++){
+  const vn=new Date(now+(420+i)*60000);
+  const hhmm=String(vn.getUTCHours()).padStart(2,'0')+String(vn.getUTCMinutes()).padStart(2,'0');
+  if(value.includes(hhmm))return true;
+ }
+ return false;
+}
+function deviceV211OwnerStartClock_(d,p){
+ if(!deviceV211ClockValid_(p?.clock_code,Date.now()))throw Error('OWNER_CLOCK_INVALID');
+ return deviceV210OwnerStart_(d,p);
+}
 function deviceV210OwnerStart_(d,p){
  if(!deviceV210Secret_(p?.session_nonce)||typeof p.username!=='string'||typeof p.password!=='string'||!p.password||p.password.length>512)throw Error('OWNER_INVALID');
  const expected=DEVICE_OWNER_USERNAME_V210;
@@ -147,9 +162,10 @@ function deviceV210Trash_(p){
 function deviceV210Dispatch_(request){
  const op=String(request.operation||''),p=request.payload||{},credential=request.device;
  if(op==='enroll')return deviceV210Enroll_(credential);
- const d=deviceV210Get_(credential,['status','owner_start','owner_end','devices_list','device_set_status'].includes(op));
+ const d=deviceV210Get_(credential,['status','owner_start','owner_start_clock','owner_end','devices_list','device_set_status'].includes(op));
  if(op==='status')return deviceV210Public_(d);
  if(op==='owner_start')return deviceV210OwnerStart_(d,p);
+ if(op==='owner_start_clock')return deviceV211OwnerStartClock_(d,p);
  if(['owner_end','devices_list','device_set_status'].includes(op))return deviceV210Manage_(d,p,op);
  verifyFixedResources_();
  const auth=deviceV210Auth_(d);

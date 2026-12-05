@@ -1,0 +1,55 @@
+name: Verify PFD-005 interface and Rust source (no deployment)
+on:
+  push:
+    branches: [work/pfd-005-ui]
+permissions:
+  contents: read
+jobs:
+  gateway:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/project_memory_guard.py
+      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs
+  windows:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: rust-preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Lockfile failed' }
+          $env:PFD_UI_EVIDENCE=Join-Path $env:RUNNER_TEMP 'pfd-ui'
+          cargo test --locked --all-targets
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          cargo test --locked synthetic_legacy_ui_evidence -- --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'UI rendering failed' }
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          $exe=(Resolve-Path target/release/pickface-damage-preview.exe).Path
+          $dir=Join-Path $env:RUNNER_TEMP ('pfd-selftest-'+[guid]::NewGuid().ToString('N'))
+          $p=Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'EXE selftest failed'}
+          $r=Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
+          if($r.ok -ne $true -or $r.version -ne '2.1.1' -or $r.live_writes -ne $false){throw 'Wrong selftest'}
+          $out=Join-Path $env:RUNNER_TEMP 'pfd-v211'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          Copy-Item $exe (Join-Path $out 'PickfaceDamage1291.exe')
+          Copy-Item (Join-Path $dir 'result.json') (Join-Path $out 'selftest.json')
+          $hash=(Get-FileHash (Join-Path $out 'PickfaceDamage1291.exe') -Algorithm SHA256).Hash.ToLower()
+          "$hash  PickfaceDamage1291.exe" | Set-Content -Encoding ascii (Join-Path $out 'SHA256.txt')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfd-v211-verified-exe
+          path: ${{ runner.temp }}/pfd-v211/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pfd005-ui-evidence
+          path: ${{ runner.temp }}/pfd-ui/*.png
+          if-no-files-found: ignore

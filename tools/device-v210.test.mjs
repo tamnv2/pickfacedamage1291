@@ -100,3 +100,23 @@ test('OWNER hotfix accepts confirmed admin only; rejects old username, wrong pas
  assert.throws(()=>f.run(f.a,'devices_list',{owner_nonce:f.nonce}),/OWNER_EXPIRED/);
  f.elevate();f.set(f.a,'approved');assert.equal(f.run(f.a,'status').status,'approved');
 });
+
+test('clock pattern uses Vietnam server time, inclusive range and midnight rollover',()=>{
+ const f=fake(),at=Date.parse('2026-12-05T13:41:00Z');
+ for(const s of ['20453433','12342041','99992051','20310000','00002031'])assert.equal(f.c.deviceV211ClockValid_(s,at),true,s);
+ for(const s of ['20293433','20523433','abcd2041','2041','2041 1234','２０４１２３４５',''])assert.equal(f.c.deviceV211ClockValid_(s,at),false,s);
+ const midnight=Date.parse('2026-12-05T17:03:00Z');
+ assert.equal(f.c.deviceV211ClockValid_('11112354',midnight),true);
+ assert.equal(f.c.deviceV211ClockValid_('00130000',midnight),true);
+ assert.equal(f.c.deviceV211ClockValid_('11112352',midnight),false);
+});
+test('clock code cannot grant OWNER without real admin authentication',()=>{
+ const f=fake();f.run(f.a,'enroll');const vn=new Date(Date.now()+420*60000);const clock_code=String(vn.getUTCHours()).padStart(2,'0')+String(vn.getUTCMinutes()).padStart(2,'0')+'9876';
+ const p={username:'admin',session_nonce:f.nonce,clock_code};
+ assert.throws(()=>f.run(f.a,'owner_start_clock',p),/OWNER_INVALID/);
+ assert.throws(()=>f.run(f.a,'owner_start_clock',{...p,password:'wrong'}),/bad/);
+ assert.throws(()=>f.run(f.a,'owner_start_clock',{...p,username:'other',password:'synthetic-test'}),/OWNER_DENIED/);
+ assert.throws(()=>f.run(f.a,'owner_start_clock',{...p,clock_code:'bad',password:'synthetic-test'}),/OWNER_CLOCK_INVALID/);
+ assert.throws(()=>f.set(f.a,'approved'),/OWNER_REQUIRED/);
+ assert(f.run(f.a,'owner_start_clock',{...p,password:'synthetic-test'}).expires_at>Date.now());
+});

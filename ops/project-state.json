@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V27_OWNER_ADMIN_ALIAS_LIVE_NEGATIVE_AUTH_PASS",
-    "ci": "PFD004_FINAL_CI_PASS_39_RUST_30_GATEWAY",
+    "ci": "PFD005_EXACT_SOURCE_CI_PENDING",
     "runtime": "V2_1_0_EXE_SELFTEST_PASS",
     "field": "OWNER_ADMIN_AUTH_CONFIRMED_OTHER_FIELD_PENDING",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -48,12 +48,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E050"
+    "last_checkpoint": "PFD-001-E051"
   },
   "blockers": [
     "Time-only password cannot verify OWNER; retain real authentication. Mockup parity and actual Windows field verification pending."
   ],
   "next_actions": [
-    "Finish owner UI, secure clock validation, build exact Windows EXE, inspect actual renders and gate official publication."
+    "Verify exact source Windows and Gateway CI, inspect UI renders and release only after successful gated deploy."
   ]
 }
