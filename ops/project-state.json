@@ -11,15 +11,15 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
+    "branch": "work/pfd-006-ui-tray",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V28_LIVE_VERIFIED",
-    "ci": "PFD005_WINDOWS_39_GATEWAY_33_PASS",
+    "deploy": "GAS_V28_UNCHANGED",
+    "ci": "PFD006_GATEWAY_PASS_WINDOWS_RUNTIME_PENDING",
     "runtime": "V2_1_1_EXE_SELFTEST_PASS",
-    "field": "OWNER_ADMIN_AUTH_CONFIRMED_OTHER_FIELD_PENDING",
+    "field": "OWNER_REJECTED_V211_UI_AND_TRAY",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
@@ -34,14 +34,16 @@
       "zip_digest": "sha256:2d270454b9a1c2287c847f1665945dc6a5951c502c2357f11c80813480398af3",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.1"
     },
-    "next_change": "PFD005_RELEASED_FIELD_PENDING",
+    "next_change": "PFD006_NATIVE_TRAY_AND_UI_VERIFICATION_PENDING",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
     "owner_alias_hotfix_run": 47521400640,
     "pfd005_ci_run": 47526970542,
     "pfd005_deploy_run": 47527853959,
-    "pfd005_publish_run": 47528042536
+    "pfd005_publish_run": 47528042536,
+    "pfd006_source_sha": "2f30942e98ba2b875ce0bb97c0def675a81da6c1",
+    "pfd006_ci_run": 47530555770
   },
   "change_control": {
     "serial_order": [
@@ -50,12 +52,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E054"
+    "last_checkpoint": "PFD-001-E061"
   },
   "blockers": [
-    "Exact pixel parity and actual Windows field acceptance not verified; clock-only authentication intentionally not enabled."
+    "Previous eframe lifecycle failed without captured cause; latest Win32/eframe diagnostics pending. Exact UI field acceptance not established. Code-only activation requires temporary authenticated device lease."
   ],
   "next_actions": [
-    "OWNER update Rust EXE to v2.1.1, compare actual UI and verify OWNER workflow; no further deployment pending."
+    "Inspect exact CI 47530555770, actual render evidence and native/eframe test results. Fix any real failure; deploy/publish only after exact gates and disclose differences."
   ]
 }

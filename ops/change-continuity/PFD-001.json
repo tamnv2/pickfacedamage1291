@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E054",
+  "last_checkpoint": "PFD-001-E061",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1089,6 +1089,134 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47527853959",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47528042536"
       ]
+    },
+    {
+      "id": "PFD-001-E055",
+      "date_vn": "2026-12-05",
+      "topic": "OWNER rejects v2.1.1 content layout and tray runtime; PFD-006 correction",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner reports tray right-click Open/Exit and double-click hang; UI tabs acceptable but panel contents rejected; requests exact approved mockups and code-only activation with no algorithm text.",
+        "Reopened all three original mockups. Native tray own message pump on dedicated OS thread, restore actual HWND before repaint and dispatch; no dependency on hidden GL redraw for initial wake. No actual Windows tray validation yet.",
+        "Rework actual Rust widget spacing, section headers, full-size form fields/buttons, proportional panels, image preview, owner panel and shared styling. Remove public UI explanation of clock rule. Retain verified admin authentication; predictable clock code alone cannot protect OWNER-only device approval on a public repo. No Gateway changes."
+      ],
+      "next_action": "Finish report filters/table and edit dialog, test actual native tray lifecycle and exact latest Windows build, inspect rendered screenshots; no claim of pixel-perfect or field pass until verified.",
+      "evidence": [
+        "rust-preview/src/tray.rs",
+        "rust-preview/src/design.rs",
+        "rust-preview/src/live.rs"
+      ]
+    },
+    {
+      "id": "PFD-001-E056",
+      "date_vn": "2026-12-05",
+      "topic": "PFD-006 match report toolbar and table with common UI components",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Report filter and main actions restructured into two horizontal rows; retained extra export and display controls in overflow menu. Table bordered section, visible action icons, selected row highlighting, increased row heights, edit confirmation buttons grouped. Owner device table fills panel; credential algorithm no longer shown in client labels/errors.",
+        "Original mockup content proportions explicitly used, default 1408x1006 client area; user-specific screen/DPI parity unverified. No server authentication changes."
+      ],
+      "next_action": "Inspect exact build, native tray runtime test and UI renders before promotion.",
+      "evidence": [
+        "rust-preview/src/live.rs",
+        "rust-preview/src/device_admin.rs",
+        "rust-preview/src/design.rs"
+      ]
+    },
+    {
+      "id": "PFD-001-E057",
+      "date_vn": "2026-12-05",
+      "topic": "Require real HWND tray lifecycle test before release",
+      "kind": "TEST",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "New isolated EXE --tray-self-test exercises native HWND hide/reopen twice and exit from hidden via same dispatch and GUI queue, with independent watchdog and 40s CI gate. Does not access production device identity, network, or data. Programmatic dispatch, not physical shell mouse interaction.",
+        "CI not yet verified; release blocked on build and native lifecycle."
+      ],
+      "next_action": "Review exact latest Windows CI and actual render artifacts; fix failures before official release.",
+      "evidence": [
+        "rust-preview/src/tray.rs",
+        ".github/workflows/verify-ui-v212.yml"
+      ]
+    },
+    {
+      "id": "PFD-001-E058",
+      "date_vn": "2026-12-05",
+      "topic": "PFD-006 one-field OWNER activation on temporarily verified device",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "To implement the requested one-field activation without granting everyone OWNER, added separate temporary device verification using existing admin password once per 60-minute runtime lease. Only a random device-bound grant digest stored server-side; no password/token stored. Each activation uses only numeric clock code, session at most 15 minutes and cannot outlive lease. Client grant RAM-only, cleared on hide/exit, expiration, explicit cancellation. Ordinary approved or pending devices without independently verified grant cannot elevate. No algorithm text on UI. This is an implementation compromise, not the requested unconditional clock-only authorization.",
+        "Tests cover wrong credentials, cross-device lease misuse, code bounds, lease expiration, ending active session, cancellation. Existing legacy auth routes retained. No production deploy yet."
+      ],
+      "next_action": "Verify CI, native tray and UI evidence; deploy scoped Gateway only after tests, disclose temporary verification requirement.",
+      "evidence": [
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "rust-preview/src/device_admin.rs",
+        "tools/device-v210.test.mjs"
+      ]
+    },
+    {
+      "id": "PFD-001-E059",
+      "date_vn": "2026-12-05",
+      "topic": "PFD-006 refine actual rendered layout and safe exit UX",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Inspected intermediate build f2b913d8 actual render images: entry lower area clipped, edit footer not visible, navigation too narrow. Refined panel margins, photo height, tab widths, bold typography, table header and status pills, single Base Units dropdown, fixed edit footer and explicit draft exit confirmation. Retain existing report date display logic in overflow rather than changing semantics.",
+        "Temporary OWNER verification approach documented; source public means rule cannot be secret, but no algorithm hint in app. Actual native tray runtime and exact newest UI evidence remain gated."
+      ],
+      "next_action": "Check final Windows build and tray test, compare exact latest images and publish only if verified.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47529492201",
+        "rust-preview/src/live.rs",
+        "rust-preview/src/main.rs",
+        "rust-preview/src/device_admin.rs"
+      ]
+    },
+    {
+      "id": "PFD-001-E060",
+      "date_vn": "2026-12-05",
+      "topic": "Tray test returned exit 1; add diagnostic and independent native HWND test",
+      "kind": "TEST",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Intermediate exact e080a772 compiled and 39 Rust tests passed; native eframe lifecycle process returned 1 with no diagnostic captured (run 47529894105). This is not PASS. Separate real Win32 window and tray-thread message-pump test, and retained real eframe window test with explicit error JSON. Only a specifically identified unavailable GL environment may mark eframe field NOT_ASSESSED; any lifecycle failure remains blocking.",
+        "Test messages accepted only in isolated harness, not regular app. Both Open and Exit exercise the native tray thread pump and common dispatch path. No actual business writes or credential access."
+      ],
+      "next_action": "Read exact latest CI and diagnostic evidence, resolve native tray failure; publish only on tested source with honest UI and field limitations.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47529894105",
+        "rust-preview/src/tray.rs",
+        ".github/workflows/verify-ui-v212.yml"
+      ]
+    },
+    {
+      "id": "PFD-001-E061",
+      "date_vn": "2026-12-05",
+      "topic": "PFD-006 canonical checkpoint during native tray regression",
+      "kind": "CHECKPOINT",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner rejects v2.1.1 actual UI and tray open/exit. Working branch work/pfd-006-ui-tray at 2f30942e98ba2b875ce0bb97c0def675a81da6c1, verification run 47530555770. Earlier Windows build 47529492201 passed; later eframe runtime test runs 47529651298 and 47529894105 failed with exit 1 and no diagnostic (not accepted). Latest test separates real Win32 tray pump from eframe GUI and captures actual errors.",
+        "All three original mockups were reopened; layout is rebuilt using actual widgets. Previous renders exposed clipping and missing edit footer; corrected source. Exact latest render review and GUI field acceptance pending.",
+        "Single code-only activation screen after separate temporary 60-minute OWNER device verification, real admin credential required for that step; each elevation 15 minutes, cleared on hide/exit. This differs from unrestricted predictable code-only request; no change to production authentication yet. No algorithm explanation in app."
+      ],
+      "next_action": "Inspect exact CI 47530555770, actual render evidence and native/eframe test results. Fix any real failure; deploy/publish only after exact gates and disclose differences.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-006-ui-tray",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47530555770",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47529894105"
+      ]
     }
   ],
   "resume": {
@@ -1114,7 +1242,9 @@
       "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified.",
       "PFD-005 v2.1.1 official publication, verified executable and synthetic UI render evidence, Gateway v28."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-006 tray correction and mockup content layout"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1122,7 +1252,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "OWNER update Rust EXE to v2.1.1, compare actual UI and verify OWNER workflow; no further deployment pending."
+      "Inspect exact CI 47530555770, actual render evidence and native/eframe test results. Fix any real failure; deploy/publish only after exact gates and disclose differences."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
