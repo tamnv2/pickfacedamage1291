@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E048",
+  "last_checkpoint": "PFD-001-E049",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -980,6 +980,21 @@
         "tools/device-v210.test.mjs",
         ".github/workflows/deploy-apps-script.yml"
       ]
+    },
+    {
+      "id": "PFD-001-E049",
+      "date_vn": "2026-12-05",
+      "topic": "OWNER admin alias hotfix deployed",
+      "kind": "TEST",
+      "status": "DEPLOYED",
+      "owner_approval": true,
+      "facts": [
+        "Gateway tests 31/31 passed, previous exact source matched, deployed v27, live capability and negative authentication checks passed; legacy metadata v1.4.33 passed. No password reset or device enrollment or business data mutation in verification. Actual OWNER credentials not tested."
+      ],
+      "next_action": "OWNER replace prefilled tamnv2 with admin and enter current old password locally; real auth not tested.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47521400640"
+      ]
     }
   ],
   "resume": {
@@ -1012,7 +1027,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify exact hotfix CI and deployed Gateway receipt, then ask owner to type admin in existing v2.1.0 username field and authenticate locally."
+      "OWNER replace prefilled tamnv2 with admin and enter current old password locally; real auth not tested."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
