@@ -47,7 +47,7 @@ fn main() -> eframe::Result<()> {
   std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});
   let (tray,tray_status)=match tray::hwnd(cc).and_then(|h|tray::Tray::new(&cc.egui_ctx,h)){Ok(v)=>(Some(v),String::new()),Err(e)=>(None,format!("Khay hệ thống không khả dụng: {e}"))};
   let hidden=auto&&tray.is_some();if hidden{if let Some(t)=&tray{t.hide();}}
-  Ok(Box::new(App{tray,tray_status,hidden,allow_close:false,autostart:tray::autostart().unwrap_or(false),owner:device_admin::Panel::new(),live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None,move_rx:None,move_target:None,move_status:String::new(),was_logged_in:false}))
+  Ok(Box::new(App{tray,tray_status,hidden,allow_close:false,exit_confirm:false,autostart:tray::autostart().unwrap_or(false),owner:device_admin::Panel::new(),live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None,move_rx:None,move_target:None,move_status:String::new(),was_logged_in:false}))
  }))
 }
 fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::default();
@@ -55,6 +55,9 @@ fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::de
    fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"segoe".into());
   }
+  let mut bold=fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+  if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\seguisb.ttf"){fonts.font_data.insert("segoe-semibold".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));bold.insert(0,"segoe-semibold".into());}
+  fonts.families.insert(egui::FontFamily::Name("pfd-semibold".into()),bold);
   ctx.set_fonts(fonts);
   let mut v=egui::Visuals::light();v.panel_fill=design::BG;v.window_fill=egui::Color32::WHITE;v.extreme_bg_color=egui::Color32::WHITE;v.faint_bg_color=egui::Color32::from_rgb(243,245,248);v.override_text_color=Some(design::TEXT);v.selection.bg_fill=egui::Color32::from_rgb(202,226,250);v.selection.stroke=egui::Stroke::new(1.,design::BLUE);v.window_corner_radius=egui::CornerRadius::same(7);v.window_stroke=egui::Stroke::new(1.,design::BORDER);v.window_shadow=egui::Shadow{offset:[0,5],blur:14,spread:1,color:egui::Color32::from_black_alpha(45)};v.clip_rect_margin=0.;
   for w in [&mut v.widgets.inactive,&mut v.widgets.hovered,&mut v.widgets.active,&mut v.widgets.noninteractive]{w.corner_radius=egui::CornerRadius::same(4);w.bg_stroke=egui::Stroke::new(1.,design::BORDER);w.fg_stroke=egui::Stroke::new(1.,design::TEXT);}
@@ -68,14 +71,17 @@ fn probe()->Result<String,String>{
  let route=if e["route"]=="wifi_ipv4"{format!("Wi-Fi IPv4 | {} kết nối TCP đã xác minh",e["verified_new_tcp_dials"].as_u64().unwrap_or(0))}else{"Mạng mặc định".into()};
  Ok(format!("Gateway {} | {} ms | {}",r["gateway_version"].as_str().unwrap_or("?"),r["elapsed_ms"].as_u64().unwrap_or(0),route))
 }
-struct App{tray:Option<tray::Tray>,tray_status:String,hidden:bool,allow_close:bool,autostart:bool,owner:device_admin::Panel,live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String,was_logged_in:bool}
+struct App{tray:Option<tray::Tray>,tray_status:String,hidden:bool,allow_close:bool,exit_confirm:bool,autostart:bool,owner:device_admin::Panel,live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String,was_logged_in:bool}
 impl eframe::App for App{
  fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
   if ctx.input(|i|i.viewport().close_requested())&&!self.allow_close&&self.tray.is_some(){ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);self.owner.forget();self.hidden=true;if let Some(t)=&self.tray{t.hide();}}
   while let Some(command)=self.tray.as_ref().and_then(|t|t.next()){
    match command{
     tray::Command::Open=>{self.hidden=false;ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));ctx.send_viewport_cmd(egui::ViewportCommand::Focus);}
-    tray::Command::Exit=>{if self.live.can_exit()&&self.install_rx.is_none()&&self.move_rx.is_none(){self.owner.forget();self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);return;}else{self.hidden=false;ctx.send_viewport_cmd(egui::ViewportCommand::Focus);self.tray_status="Chưa thể thoát: hoàn tất hoặc hủy bản nháp/thao tác đang chạy.".into();}}
+    tray::Command::Exit=>{self.hidden=false;ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+     if self.live.can_exit()&&self.install_rx.is_none()&&self.move_rx.is_none(){self.owner.forget();self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);return;}
+     if self.live.idle_for_exit()&&self.install_rx.is_none()&&self.move_rx.is_none(){self.exit_confirm=true;}else{self.tray_status="Đang lưu hoặc đồng bộ. Chưa thể thoát an toàn; thử lại khi thao tác hoàn tất.".into();}
+    }
    }
   }
   if let Some(rx)=&self.legacy_rx{match rx.try_recv(){Ok(r)=>{self.legacy=Some(r);self.legacy_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.legacy=Some(Err("Kiểm tra CSDL bị gián đoạn".into()));self.legacy_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
@@ -87,6 +93,7 @@ impl eframe::App for App{
   if self.move_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang sao chép và xác minh nơi lưu trữ...");});return;}
   if self.install_rx.is_none()&&self.move_rx.is_none(){self.live.tick(ctx);}self.owner.tick(ctx);
   if self.hidden{ctx.request_repaint_after(Duration::from_secs(5));return;}
+  if self.exit_confirm{let mut opened=true;egui::Window::new("Thoát phần mềm").open(&mut opened).anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO).collapsible(false).resizable(false).show(ctx,|ui|{ui.label("Có bản nháp chưa lưu. Thoát và bỏ bản nháp này? Dữ liệu đã lưu và hàng đợi đồng bộ vẫn được giữ nguyên.");ui.horizontal(|ui|{if ui.add_enabled(self.live.idle_for_exit()&&self.install_rx.is_none()&&self.move_rx.is_none(),design::primary("Thoát")).clicked(){self.exit_confirm=false;self.owner.forget();self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);}if ui.button("Hủy").clicked(){self.exit_confirm=false;}});});if !opened{self.exit_confirm=false;}}
   let logged=self.live.logged_in();if logged!=self.was_logged_in{self.was_logged_in=logged;self.tab=false;}
   if self.install_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang tải và xác minh gói cập nhật...");});return;}
   app_header(ctx,&mut self.live,&mut self.tab,&mut self.owner);
@@ -135,10 +142,10 @@ impl eframe::App for App{
 
 fn app_header(ctx:&egui::Context,live:&mut live::LiveUi,settings:&mut bool,owner:&mut device_admin::Panel){
  egui::TopBottomPanel::top("header").frame(egui::Frame::new().fill(design::HEADER).inner_margin(egui::Margin::symmetric(16,9))).show(ctx,|ui|{
-  ui.horizontal_wrapped(|ui|{let(r,_)=ui.allocate_exact_size(egui::vec2(24.,24.),egui::Sense::hover());design::icon(ui.painter(),r,"box",design::BLUE);ui.label(egui::RichText::new("CẬP NHẬT HƯ HỎNG PICKFACE 1291").size(19.).strong());ui.separator();live.connection_header(ui);ui.separator();ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});
+  ui.horizontal_wrapped(|ui|{let(r,_)=ui.allocate_exact_size(egui::vec2(24.,24.),egui::Sense::hover());design::icon(ui.painter(),r,"box",design::BLUE);ui.label(egui::RichText::new("CẬP NHẬT HƯ HỎNG PICKFACE 1291").font(design::bold_font(21.)));ui.separator();live.connection_header(ui);ui.separator();ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});
  });
  egui::TopBottomPanel::top("navigation").frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(egui::Margin::symmetric(16,4))).show(ctx,|ui|{
-  ui.horizontal_wrapped(|ui|{ui.spacing_mut().item_spacing.x=2.;
+  ui.horizontal_wrapped(|ui|{ui.spacing_mut().item_spacing.x=0.;
    if live.logged_in(){live.tabs(ui,ctx,settings,&mut owner.open);}else{
     if design::tab(ui,!*settings&&!owner.open,"device","Định danh máy",true).clicked(){*settings=false;owner.open=false;}
     if design::tab(ui,*settings&&!owner.open,"settings","Cài đặt",true).clicked(){*settings=true;owner.open=false;}

@@ -48,7 +48,7 @@ impl Panel{
        }
       });
      }else{
-      design::panel(ui,|ui|{design::status(ui,true,"Đã kích hoạt OWNER");let remaining=self.expires.unwrap().saturating_duration_since(Instant::now()).as_secs();ui.label(format!("Thời gian còn lại: {:02}:{:02}",remaining/60,remaining%60));
+      design::panel(ui,|ui|{ui.set_width(ui.available_width());design::status(ui,true,"Đã kích hoạt OWNER");let remaining=self.expires.unwrap().saturating_duration_since(Instant::now()).as_secs();ui.label(format!("Thời gian còn lại: {:02}:{:02}",remaining/60,remaining%60));
       if ui.add_enabled(self.pending.is_none(),egui::Button::new("Kết thúc quyền OWNER")).clicked(){if let Some(n)=self.nonce.clone(){self.send(ctx,Action::End,"owner_end",json!({"owner_nonce":n}));}}});
      }
      ui.add_space(8.);ui.label(&self.status);if self.pending.is_some(){ui.spinner();}
@@ -58,7 +58,7 @@ impl Panel{
     ui.set_width(right);ui.set_max_width(right);
     design::section(ui,"device","Quản lý máy tính",|ui|{ui.set_width(right-34.);ui.set_min_height((ctx.screen_rect().height()-235.).max(420.));
      design::info(ui,"Máy tính tự đăng ký và cần được OWNER phê duyệt một lần","Khi cài đặt ứng dụng, máy tính sẽ tự động đăng ký vào hệ thống. Sau khi phê duyệt, máy có thể sử dụng bình thường.");
-     if !self.active(){ui.add_space(15.);ui.label("Xác thực OWNER để xem danh sách và quản lý thiết bị.");return;}
+     if !self.active(){ui.add_space(15.);ui.label("Xác thực OWNER để xem danh sách và quản lý thiết bị.");egui::Frame::new().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.,design::BORDER)).corner_radius(5).inner_margin(egui::Margin::same(16)).show(ui,|ui|{ui.set_width(ui.available_width());ui.set_min_height((ctx.screen_rect().height()-420.).max(180.));ui.horizontal_wrapped(|ui|{for title in ["ID máy","Trạng thái","Đăng ký lúc","Phê duyệt lúc","Thao tác"]{ui.strong(title);ui.separator();}});ui.separator();});return;}
      ui.horizontal_wrapped(|ui|{
       ui.add(egui::TextEdit::singleline(&mut self.search).desired_width((right*0.40-35.).max(150.)).hint_text("Tìm theo ID máy..."));
       egui::ComboBox::from_id_salt("device_filter").width((right*0.28-25.).max(115.)).selected_text(&self.filter).show_ui(ui,|ui|{for name in ["Tất cả trạng thái","Chờ duyệt","Đã duyệt","Đã thu hồi"]{ui.selectable_value(&mut self.filter,name.to_owned(),name);}});
@@ -67,16 +67,17 @@ impl Panel{
      let status=|v:&Value|match v["status"].as_str(){Some("approved")=>"Đã duyệt",Some("revoked")=>"Đã thu hồi",_=>"Chờ duyệt"};
      let rows:Vec<_>=self.rows.iter().filter(|v|v["device_id"].as_str().unwrap_or("").to_lowercase().contains(&self.search.to_lowercase())&&(self.filter=="Tất cả trạng thái"||self.filter==status(v))).collect();
      let mut chosen=None;
-     egui::ScrollArea::horizontal().id_salt("owner_table_scroll").show(ui,|ui|{
+     egui::Frame::new().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.,design::BORDER)).corner_radius(5).show(ui,|ui|{egui::ScrollArea::horizontal().id_salt("owner_table_scroll").show(ui,|ui|{
       egui_extras::TableBuilder::new(ui).striped(true).resizable(true).min_scrolled_height((ctx.screen_rect().height()-420.).max(180.)).max_scroll_height((ctx.screen_rect().height()-420.).max(180.)).cell_layout(egui::Layout::left_to_right(egui::Align::Center))
        .column(egui_extras::Column::initial((right*0.19).max(115.))).column(egui_extras::Column::initial(125.)).column(egui_extras::Column::initial(150.)).column(egui_extras::Column::initial(150.)).column(egui_extras::Column::remainder().at_least(100.))
-       .header(34.,|mut header|{for text in ["ID máy","Trạng thái","Đăng ký lúc","Phê duyệt lúc","Thao tác"]{header.col(|ui|{ui.strong(text);});}})
+       .header(34.,|mut header|{for text in ["ID máy","Trạng thái","Đăng ký lúc","Phê duyệt lúc","Thao tác"]{header.col(|ui|{design::header_cell(ui,text);});}})
        .body(|body|{body.rows(50.,rows.len(),|mut row|{let v=rows[row.index()];let id=v["device_id"].as_str().unwrap_or("");let approved=v["status"]=="approved";
         row.col(|ui|{ui.add(egui::Label::new(id).truncate()).on_hover_text(id);});
-        row.col(|ui|{ui.colored_label(if approved{egui::Color32::from_rgb(22,125,56)}else if v["status"]=="revoked"{egui::Color32::from_rgb(170,35,35)}else{egui::Color32::from_rgb(172,96,15)},status(v));});
+        row.col(|ui|{design::pill(ui,status(v));});
         for k in ["registered_at","approved_at"]{row.col(|ui|{let text=v[k].as_str().and_then(|s|chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d|d.with_timezone(&chrono::FixedOffset::east_opt(7*3600).unwrap()).format("%d/%m/%Y %H:%M").to_string()).unwrap_or("-".into());ui.label(text);});}
         row.col(|ui|{let btn=if approved{egui::Button::new("Thu hồi")}else{design::primary("Duyệt").min_size(egui::vec2(60.,28.))};if ui.add_enabled(self.pending.is_none(),btn).clicked(){chosen=Some((id.to_owned(),if approved{"revoked".into()}else{"approved".into()}));}});
        });});
+     });
      });
      ui.label(format!("{} / {} máy",rows.len(),self.rows.len()));
      if chosen.is_some(){self.confirm=chosen;}

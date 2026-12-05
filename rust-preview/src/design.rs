@@ -34,7 +34,9 @@ pub fn tab(ui:&mut egui::Ui,active:bool,name:&str,label:&str,enabled:bool)->egui
  let font=egui::FontId::proportional(17.);
  let color=if !enabled{Color32::GRAY}else if active{BLUE}else{TEXT};
  let galley=ui.painter().layout_no_wrap(label.to_owned(),font,color);
- let (r,response)=ui.allocate_exact_size(Vec2::new(galley.size().x+39.,46.),if enabled{egui::Sense::click()}else{egui::Sense::hover()});
+ let base=match name{"entry"=>190.,"list"=>230.,"box"=>190.,"settings"=>135.,"history"=>130.,"logs"=>105.,"trash"=>140.,"key"=>220.,_=>150.};
+ let scale=((ui.ctx().screen_rect().width()-36.)/1354.).clamp(0.65,1.2);
+ let (r,response)=ui.allocate_exact_size(Vec2::new((base*scale).max(galley.size().x+39.),46.),if enabled{egui::Sense::click()}else{egui::Sense::hover()});
  let p=ui.painter();
  if active||response.hovered()&&enabled{p.rect_filled(r,4.,Color32::from_rgb(232,242,253));}
  if active{p.rect_filled(Rect::from_min_max(Pos2::new(r.left(),r.bottom()-2.),r.right_bottom()),0.,BLUE);}
@@ -46,7 +48,7 @@ pub fn heading(ui:&mut egui::Ui,name:&str,label:&str){
  let (r,_)=ui.allocate_exact_size(Vec2::new(ui.available_width().max(60.),44.),egui::Sense::hover());
  let p=ui.painter();p.rect_filled(r,3.,HEADER);p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1.,BORDER));
  icon(p,Rect::from_min_size(Pos2::new(r.left()+9.,r.center().y-9.),Vec2::splat(18.)),name,TEXT);
- p.text(Pos2::new(r.left()+35.,r.center().y),egui::Align2::LEFT_CENTER,label,egui::FontId::proportional(20.),TEXT);
+ p.text(Pos2::new(r.left()+35.,r.center().y),egui::Align2::LEFT_CENTER,label,bold_font(20.),TEXT);
  ui.add_space(5.);
 }
 pub fn panel(ui:&mut egui::Ui,add:impl FnOnce(&mut egui::Ui)){
@@ -78,10 +80,20 @@ pub fn section(ui:&mut egui::Ui,name:&str,title:&str,add:impl FnOnce(&mut egui::
  egui::Frame::new().fill(Color32::from_rgb(249,250,252)).stroke(Stroke::new(1.,BORDER)).corner_radius(7).show(ui,|ui|{
   ui.set_width((width-2.).max(60.));let (r,_)=ui.allocate_exact_size(Vec2::new(ui.available_width(),46.),egui::Sense::hover());let p=ui.painter();
   p.rect_filled(r,egui::CornerRadius{nw:6,ne:6,sw:0,se:0},HEADER);p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1.,BORDER));icon(p,Rect::from_min_size(Pos2::new(r.left()+16.,r.center().y-11.),Vec2::splat(22.)),name,TEXT);
-  p.text(Pos2::new(r.left()+48.,r.center().y),egui::Align2::LEFT_CENTER,title,egui::FontId::proportional(20.),TEXT);
-  egui::Frame::new().inner_margin(egui::Margin::same(16)).show(ui,add);
+  p.text(Pos2::new(r.left()+48.,r.center().y),egui::Align2::LEFT_CENTER,title,bold_font(20.),TEXT);
+  egui::Frame::new().inner_margin(egui::Margin::symmetric(16,12)).show(ui,add);
  });
 }
 pub fn info(ui:&mut egui::Ui,title:&str,body:&str){
  egui::Frame::new().fill(Color32::from_rgb(230,242,255)).stroke(Stroke::new(1.,Color32::from_rgb(189,215,246))).corner_radius(7).inner_margin(egui::Margin::same(14)).show(ui,|ui|{ui.set_width(ui.available_width());ui.horizontal_top(|ui|{let(r,_)=ui.allocate_exact_size(Vec2::splat(24.),egui::Sense::hover());ui.painter().circle_stroke(r.center(),10.,Stroke::new(2.,BLUE));ui.painter().text(r.center(),egui::Align2::CENTER_CENTER,"i",egui::FontId::proportional(19.),BLUE);ui.vertical(|ui|{ui.label(RichText::new(title).strong());ui.label(body);});});});
+}
+
+pub fn bold_font(size:f32)->egui::FontId{egui::FontId::new(size,egui::FontFamily::Name("pfd-semibold".into()))}
+pub fn header_cell(ui:&mut egui::Ui,label:&str){
+ let r=ui.max_rect();ui.painter().rect_filled(r,0.,HEADER);ui.painter().line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1.,BORDER));ui.painter().line_segment([r.right_top(),r.right_bottom()],Stroke::new(1.,BORDER));
+ ui.add(egui::Label::new(RichText::new(label).font(bold_font(15.))).truncate()).on_hover_text(label);
+}
+pub fn pill(ui:&mut egui::Ui,status:&str){
+ let (fg,bg)=match status{"Đã duyệt"=>(Color32::from_rgb(20,114,49),Color32::from_rgb(222,246,228)),"Đã thu hồi"=>(Color32::from_rgb(173,32,40),Color32::from_rgb(255,231,233)),_=>(Color32::from_rgb(167,89,5),Color32::from_rgb(255,242,217))};
+ egui::Frame::new().fill(bg).corner_radius(12).inner_margin(egui::Margin::symmetric(8,4)).show(ui,|ui|{ui.label(RichText::new(status).color(fg).size(15.));});
 }
