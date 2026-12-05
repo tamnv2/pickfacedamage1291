@@ -16,6 +16,7 @@ mod device;
 mod device_admin;
 mod tray;
 mod icon_art;
+mod design;
 use eframe::egui;
 use std::{sync::mpsc,time::{Duration,Instant}};
 fn main() -> eframe::Result<()> {
@@ -50,7 +51,11 @@ fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::de
    fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"segoe".into());
   }
-  ctx.set_fonts(fonts);let mut visuals=egui::Visuals::light();visuals.panel_fill=egui::Color32::from_rgb(240,240,240);visuals.window_fill=egui::Color32::WHITE;visuals.extreme_bg_color=egui::Color32::WHITE;visuals.selection.bg_fill=egui::Color32::from_rgb(190,220,249);for w in [&mut visuals.widgets.inactive,&mut visuals.widgets.hovered,&mut visuals.widgets.active,&mut visuals.widgets.noninteractive]{w.corner_radius=egui::CornerRadius::same(2);w.bg_stroke=egui::Stroke::new(1.,egui::Color32::from_gray(176));}visuals.widgets.inactive.weak_bg_fill=egui::Color32::from_gray(245);visuals.widgets.hovered.weak_bg_fill=egui::Color32::from_rgb(229,241,251);ctx.set_visuals(visuals);let mut style=(*ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Heading,egui::FontId::proportional(21.));ctx.set_style(style);
+  ctx.set_fonts(fonts);
+  let mut v=egui::Visuals::light();v.panel_fill=design::BG;v.window_fill=egui::Color32::WHITE;v.extreme_bg_color=egui::Color32::WHITE;v.faint_bg_color=egui::Color32::from_rgb(243,245,248);v.override_text_color=Some(design::TEXT);v.selection.bg_fill=egui::Color32::from_rgb(202,226,250);v.selection.stroke=egui::Stroke::new(1.,design::BLUE);v.window_corner_radius=egui::CornerRadius::same(7);v.window_stroke=egui::Stroke::new(1.,design::BORDER);
+  for w in [&mut v.widgets.inactive,&mut v.widgets.hovered,&mut v.widgets.active,&mut v.widgets.noninteractive]{w.corner_radius=egui::CornerRadius::same(4);w.bg_stroke=egui::Stroke::new(1.,design::BORDER);w.fg_stroke=egui::Stroke::new(1.,design::TEXT);}
+  v.widgets.inactive.weak_bg_fill=egui::Color32::from_rgb(248,249,251);v.widgets.hovered.weak_bg_fill=egui::Color32::from_rgb(229,241,251);v.widgets.active.weak_bg_fill=egui::Color32::from_rgb(212,231,252);ctx.set_visuals(v);
+  let mut style=(*ctx.style()).clone();style.spacing.item_spacing=egui::vec2(8.,8.);style.spacing.button_padding=egui::vec2(11.,6.);style.spacing.interact_size=egui::vec2(40.,30.);style.spacing.window_margin=egui::Margin::same(12);style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Heading,egui::FontId::proportional(19.));ctx.set_style(style);
 }
 #[cfg(test)]mod ui_evidence;
 fn probe()->Result<String,String>{
@@ -80,17 +85,11 @@ impl eframe::App for App{
   if self.hidden{return;}
   let logged=self.live.logged_in();if logged!=self.was_logged_in{self.was_logged_in=logged;self.tab=false;}
   if self.install_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang tải và xác minh gói cập nhật...");});return;}
-  egui::TopBottomPanel::top("header").frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(egui::Margin::symmetric(16,8))).show(ctx,|ui|{
-   if self.live.logged_in(){
-    ui.horizontal_wrapped(|ui|{ui.heading("CẬP NHẬT HƯ HỎNG PICKFACE 1291");ui.label(self.live.header_status());ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});
-    if ctx.input(|i|i.viewport().maximized.unwrap_or(false)){ui.label("Thiết kế và phát triển bởi: tamnv2 - Chuyên viên Pick Pack 1291");}
-    self.live.tabs(ui,ctx,&mut self.tab);
-   }else{ui.horizontal(|ui|{if ui.selectable_label(!self.tab,"Định danh máy").clicked(){self.tab=false;}if ui.selectable_label(self.tab,"Cài đặt / cập nhật").clicked(){self.tab=true;}ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});}
-   ui.horizontal(|ui|{if ui.selectable_label(self.owner.open,if self.owner.active(){"Quản lý máy tính"}else{"Kích hoạt OWNER"}).clicked(){self.owner.open=!self.owner.open;}if self.owner.open&&ui.button("Về nghiệp vụ").clicked(){self.owner.open=false;}});
-   if !self.tray_status.is_empty(){ui.label(&self.tray_status);}
-   if let Some(r)=&self.legacy{match r{Ok(s) if !s.safe()=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),s.text());},Err(e)=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),e);},_=>{}}}
-  });
-  egui::CentralPanel::default().show(ctx,|ui|{
+  app_header(ctx,&mut self.live,&mut self.tab,&mut self.owner);
+  egui::TopBottomPanel::bottom("status_strip").frame(egui::Frame::new().fill(design::HEADER).inner_margin(egui::Margin::symmetric(16,8))).show(ctx,|ui|{self.live.status_strip(ui);});
+  if !self.tray_status.is_empty(){egui::TopBottomPanel::bottom("tray_warning").show(ctx,|ui|{ui.label(&self.tray_status);});}
+  if let Some(r)=&self.legacy{match r{Ok(s) if !s.safe()=>{egui::TopBottomPanel::bottom("legacy_warning").show(ctx,|ui|{ui.colored_label(egui::Color32::from_rgb(185,110,35),s.text());});},Err(e)=>{egui::TopBottomPanel::bottom("legacy_warning").show(ctx,|ui|{ui.colored_label(egui::Color32::from_rgb(185,110,35),e);});},_=>{}}}
+  egui::CentralPanel::default().frame(egui::Frame::new().fill(design::BG).inner_margin(egui::Margin::same(16))).show(ctx,|ui|{
    if self.owner.open{egui::ScrollArea::both().show(ui,|ui|self.owner.show(ui,ctx));}else if !self.tab{egui::ScrollArea::vertical().id_salt("legacy_body").show(ui,|ui|self.live.show(ui,ctx));}else{
     ui.heading("Cài đặt");
     ui.group(|ui|{ui.strong("Khởi động và chạy nền");let mut enabled=self.autostart;
@@ -128,4 +127,19 @@ impl eframe::App for App{
    }
   });
  }
+}
+
+fn app_header(ctx:&egui::Context,live:&mut live::LiveUi,settings:&mut bool,owner:&mut device_admin::Panel){
+ egui::TopBottomPanel::top("header").frame(egui::Frame::new().fill(design::HEADER).inner_margin(egui::Margin::symmetric(16,9))).show(ctx,|ui|{
+  ui.horizontal_wrapped(|ui|{let(r,_)=ui.allocate_exact_size(egui::vec2(24.,24.),egui::Sense::hover());design::icon(ui.painter(),r,"box",design::BLUE);ui.label(egui::RichText::new("CẬP NHẬT HƯ HỎNG PICKFACE 1291").size(19.).strong());ui.separator();live.connection_header(ui);ui.separator();ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});
+ });
+ egui::TopBottomPanel::top("navigation").frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(egui::Margin::symmetric(16,4))).show(ctx,|ui|{
+  ui.horizontal_wrapped(|ui|{ui.spacing_mut().item_spacing.x=2.;
+   if live.logged_in(){live.tabs(ui,ctx,settings,&mut owner.open);}else{
+    if design::tab(ui,!*settings&&!owner.open,"device","Định danh máy",true).clicked(){*settings=false;owner.open=false;}
+    if design::tab(ui,*settings&&!owner.open,"settings","Cài đặt",true).clicked(){*settings=true;owner.open=false;}
+   }
+   if design::tab(ui,owner.open,"key",if owner.active(){"Quản lý máy tính"}else{"Kích hoạt OWNER"},true).clicked(){owner.open=true;*settings=false;}
+  });ui.separator();
+ });
 }

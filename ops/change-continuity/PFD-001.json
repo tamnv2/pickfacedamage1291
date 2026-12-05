@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E049",
+  "last_checkpoint": "PFD-001-E050",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -995,6 +995,25 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47521400640"
       ]
+    },
+    {
+      "id": "PFD-001-E050",
+      "date_vn": "2026-12-05",
+      "topic": "OWNER confirms admin works; approves new UI reference and clock-format activation request",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER confirms actual admin authentication now works after v27. Approved three UI mockups as visual target (entry, reports/edit, OWNER devices).",
+        "Implementation targets actual egui widgets, vector icons, shared tab/status chrome, compact panels and visible report actions; retain all existing functions including Word export, photos and conflict queue, not a static background image.",
+        "Clock-only password request conflicts with OWNER-only privilege: no secret, anyone can compute valid string. Do not replace actual server authentication with a predictable time pattern. Implement clock check only together with real admin authentication or preserve existing secure flow; report deviation."
+      ],
+      "next_action": "Finish owner UI, secure clock validation, build exact Windows EXE, inspect actual renders and gate official publication.",
+      "evidence": [
+        "rust-preview/src/design.rs",
+        "rust-preview/src/live.rs",
+        "rust-preview/src/main.rs"
+      ]
     }
   ],
   "resume": {
@@ -1019,7 +1038,9 @@
       "Official v2.0.2 public opt-in release verified, exact release workflow PASS.",
       "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-005 mockup-based Rust interface"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1027,7 +1048,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "OWNER replace prefilled tamnv2 with admin and enter current old password locally; real auth not tested."
+      "Finish owner UI, secure clock validation, build exact Windows EXE, inspect actual renders and gate official publication."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

@@ -93,3 +93,8 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 
 - OWNER xác nhận tên tài khoản quản trị bản cũ là `admin`, không phải `tamnv2`. Dùng chính mật khẩu Firebase hiện tại, xác minh quyền admin và phiên 15 phút; không đổi mật khẩu, không cho mọi tài khoản quản trị tự động thành OWNER.
 - Sửa server để bản v2.1.0 hiện có dùng được bằng cách nhập `admin` vào trường tên tài khoản. Không thay EXE, dữ liệu hoặc quyền máy đã duyệt.
+
+## 2026-12-05 — PFD-005 giao diện và xác thực OWNER
+
+- OWNER xác nhận kích hoạt `admin` đã hoạt động. Chốt giao diện theo ba ảnh đã duyệt, yêu cầu giống hình và giữ nghiệp vụ.
+- OWNER yêu cầu mã số >=8 chữ số chứa HHmm trong ±10 phút theo giờ Việt Nam. Đây không phải bí mật, không đủ xác thực quyền quản trị; không triển khai quyền OWNER chỉ bằng mã giờ. Giữ xác thực thực sự và ghi rõ khác biệt nếu bổ sung kiểm tra mã giờ.
