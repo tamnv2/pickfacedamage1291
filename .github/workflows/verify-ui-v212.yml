@@ -1,0 +1,78 @@
+name: Verify PFD-006 tray and interface and Rust source (no deployment)
+on:
+  push:
+    branches: [work/pfd-006-ui-tray]
+permissions:
+  contents: read
+jobs:
+  gateway:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/project_memory_guard.py
+      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs
+  windows:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: rust-preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Lockfile failed' }
+          $env:PFD_UI_EVIDENCE=Join-Path $env:RUNNER_TEMP 'pfd-ui'
+          cargo test --locked --all-targets
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          cargo test --locked synthetic_legacy_ui_evidence -- --nocapture
+          if ($LASTEXITCODE -ne 0) { throw 'UI rendering failed' }
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          $exe=(Resolve-Path target/release/pickface-damage-preview.exe).Path
+          $dir=Join-Path $env:RUNNER_TEMP ('pfd-selftest-'+[guid]::NewGuid().ToString('N'))
+          $p=Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'EXE selftest failed'}
+          $r=Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
+          if($r.ok -ne $true -or $r.version -ne '2.1.2' -or $r.live_writes -ne $false){throw 'Wrong selftest'}
+          $trayResult=Join-Path $dir 'tray-result.json'
+          $test=Start-Process -FilePath $exe -ArgumentList @('--tray-self-test', ('"'+$trayResult+'"')) -PassThru
+          if(!$test.WaitForExit(40000)){$test.Kill();throw 'Native tray lifecycle timeout'}
+          if($test.ExitCode -ne 0){if(Test-Path $trayResult){Get-Content $trayResult};throw "Native tray lifecycle failed: $($test.ExitCode)"}
+          $tr=Get-Content $trayResult -Raw | ConvertFrom-Json
+          Get-Content $trayResult
+          if($tr.ok -ne $true -or $tr.hidden_reopen_cycles -ne 2 -or $tr.exit_from_hidden -ne $true -or $tr.live_writes -ne $false){throw 'Native tray evidence invalid'}
+          $eframeResult=Join-Path $dir 'tray-eframe-result.json'
+          $et=Start-Process -FilePath $exe -ArgumentList @('--tray-eframe-test', ('"'+$eframeResult+'"')) -PassThru
+          if(!$et.WaitForExit(40000)){$et.Kill();throw 'Eframe tray lifecycle timeout'}
+          if($et.ExitCode -ne 0){
+            if(!(Test-Path $eframeResult)){throw "Eframe tray lifecycle failed: $($et.ExitCode)"}
+            $er=Get-Content $eframeResult -Raw | ConvertFrom-Json
+            Get-Content $eframeResult
+            if($er.error -notmatch '(?i)(^egui_glow: OpenGL: egui_glow requires opengl 2\.0\+\.\s*$|no (available|suitable|matching).*(GL|config)|OpenGL.*(not supported|unavailable)|WGL.*(not supported|failed)|glutin.*(config|context)|failed to create.*(GL|OpenGL).*context|pixel format)'){throw 'Eframe tray lifecycle error, not a verified graphics environment limitation'}
+            @{ok=$false;status='NOT_ASSESSED_GRAPHICS_UNAVAILABLE';error=$er.error;live_writes=$false} | ConvertTo-Json | Set-Content -Encoding utf8 $eframeResult
+          }else{
+            $er=Get-Content $eframeResult -Raw | ConvertFrom-Json
+            if($er.ok -ne $true -or $er.exit_from_hidden -ne $true -or $er.hidden_reopen_cycles -ne 2){throw 'Eframe tray evidence invalid'}
+          }
+          $out=Join-Path $env:RUNNER_TEMP 'pfd-v212'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          Copy-Item $exe (Join-Path $out 'PickfaceDamage1291.exe')
+          Copy-Item (Join-Path $dir 'result.json') (Join-Path $out 'selftest.json')
+          Copy-Item $trayResult (Join-Path $out 'tray-result.json')
+          Copy-Item $eframeResult (Join-Path $out 'tray-eframe-result.json')
+          Get-Content $eframeResult
+          $hash=(Get-FileHash (Join-Path $out 'PickfaceDamage1291.exe') -Algorithm SHA256).Hash.ToLower()
+          "$hash  PickfaceDamage1291.exe" | Set-Content -Encoding ascii (Join-Path $out 'SHA256.txt')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfd-v212-verified-exe
+          path: ${{ runner.temp }}/pfd-v212/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pfd006-ui-evidence
+          path: ${{ runner.temp }}/pfd-ui/*.png
+          if-no-files-found: ignore

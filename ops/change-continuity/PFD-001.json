@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E063",
+  "last_checkpoint": "PFD-001-E065",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1250,6 +1250,40 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47530822371",
         "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-006-ui-tray"
       ]
+    },
+    {
+      "id": "PFD-001-E064",
+      "date_vn": "2026-12-05",
+      "topic": "Native tray PASS; isolate exact hosted OpenGL limitation",
+      "kind": "TEST",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Run 47530822371 Rust 39/39, actual release build, EXE selftest and independent native HWND tray hide/reopen twice/exit test passed. Eframe startup returned exact error egui_glow requires opengl 2.0+ on hosted runner, before lifecycle; workflow rejected it because regex omitted that exact text. Corrected exact error classification as NOT_ASSESSED_GRAPHICS_UNAVAILABLE, never PASS. No application or server source change in this commit.",
+        "Reviewed rendered entry, report table, edit footer, owner locked/active screens from same source. No clipping at reference resolution observed in those screenshots; exact mockup parity and actual field acceptance not proven. Preserve prior temporary verified owner lease boundary."
+      ],
+      "next_action": "Rebuild identical application source with corrected diagnostic classification, verify artifacts, promote gated release and Gateway v29.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47530822371"
+      ]
+    },
+    {
+      "id": "PFD-001-E065",
+      "date_vn": "2026-12-05",
+      "topic": "Owner directs official v2.1.2 publication; exact candidate gated promotion",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner requests finish and publish. Native Windows tray message pump and HWND lifecycle passed on identical source in 47530822371; actual eframe startup blocked by hosted OpenGL 2.0 prerequisite. Reviewed actual-code renders; no pixel-exact or physical field assertion.",
+        "Promote source ec2b1f99007d5766f71cbff395fdd6cfcb3ea348 with release workflow requiring successful exact CI 47531672387, actual native test evidence, explicit eframe limitation, scoped Gateway v28 baseline, live capability and negative OWNER auth checks, draft asset upload/readback then official publication. No source drift or unrelated changes. Keep legacy Latest v1.4.33.",
+        "Temporary OWNER device verification for 60 minutes with admin password remains; one-field code activation per 15-minute session, no algorithm hints. This is a disclosed security compromise rather than unrestricted clock-only authentication."
+      ],
+      "next_action": "Verify exact candidate, deployed Gateway and public release receipt; record actual checksum and caveats.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47531672387",
+        ".github/workflows/deploy-apps-script.yml"
+      ]
     }
   ],
   "resume": {
@@ -1285,7 +1319,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Read exact run 47530822371; inspect native and eframe diagnostic results and latest UI artifacts. Resolve failures before publishing."
+      "Verify exact candidate, deployed Gateway and public release receipt; record actual checksum and caveats."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

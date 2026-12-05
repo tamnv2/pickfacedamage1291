@@ -120,3 +120,30 @@ test('clock code cannot grant OWNER without real admin authentication',()=>{
  assert.throws(()=>f.set(f.a,'approved'),/OWNER_REQUIRED/);
  assert(f.run(f.a,'owner_start_clock',{...p,password:'synthetic-test'}).expires_at>Date.now());
 });
+
+test('temporary verified device lease allows code-only activation, never ordinary devices',()=>{
+ const f=fake();f.run(f.a,'enroll');f.run(f.b,'enroll');f.elevate();f.set(f.a,'approved');f.set(f.b,'approved');f.run(f.a,'owner_end',{owner_nonce:f.nonce});
+ const vn=new Date(Date.now()+420*60000),clock_code=String(vn.getUTCHours()).padStart(2,'0')+String(vn.getUTCMinutes()).padStart(2,'0')+'1234';
+ const lease_nonce='9'.repeat(64),p={lease_nonce,clock_code,session_nonce:f.nonce};
+ assert.throws(()=>f.run(f.b,'owner_start_code',p),/OWNER_REQUIRED/);
+ assert.throws(()=>f.run(f.a,'owner_prepare',{lease_nonce,password:'wrong'}),/bad/);
+ const grant=f.run(f.a,'owner_prepare',{lease_nonce,password:'synthetic-test'});assert.equal(grant.verified,true);
+ assert.throws(()=>f.set(f.b,'revoked'),/OWNER_REQUIRED/);
+ assert.throws(()=>f.run(f.b,'owner_start_code',p),/OWNER_REQUIRED/);
+ assert.throws(()=>f.run(f.a,'owner_start_code',{...p,clock_code:'bad'}),/OWNER_CLOCK_INVALID/);
+ assert.throws(()=>f.run(f.a,'owner_start_code',{...p,lease_nonce:'8'.repeat(64)}),/OWNER_EXPIRED/);
+ const s=f.run(f.a,'owner_start_code',p);assert(s.ttl_ms>0&&s.ttl_ms<=15*60*1000);
+ f.run(f.a,'owner_end',{owner_nonce:f.nonce});assert.throws(()=>f.set(f.b,'revoked'),/OWNER_REQUIRED/);
+ assert(f.run(f.a,'owner_start_code',p).expires_at>Date.now());
+ f.run(f.a,'owner_forget',{lease_nonce});assert.throws(()=>f.run(f.a,'owner_start_code',p),/OWNER_REQUIRED/);
+ assert.throws(()=>f.set(f.b,'revoked'),/OWNER_REQUIRED/);
+});
+test('expired temporary lease cannot elevate or extend active OWNER',()=>{
+ const f=fake();f.run(f.a,'enroll');const lease_nonce='9'.repeat(64);
+ const vn=new Date(Date.now()+420*60000),clock_code=String(vn.getUTCHours()).padStart(2,'0')+String(vn.getUTCMinutes()).padStart(2,'0')+'1234';
+ f.run(f.a,'owner_prepare',{lease_nonce,password:'synthetic-test'});
+ f.run(f.a,'owner_start_code',{lease_nonce,clock_code,session_nonce:f.nonce});
+ const k='PFD212_OWNER_LEASE_'+f.a.device_id,l=JSON.parse(f.props.get(k));assert(!JSON.stringify(l).includes('synthetic-test'));l.expires=0;f.props.set(k,JSON.stringify(l));
+ assert.throws(()=>f.run(f.a,'owner_start_code',{lease_nonce,clock_code,session_nonce:f.nonce}),/OWNER_EXPIRED/);
+ assert.throws(()=>f.run(f.a,'devices_list',{owner_nonce:f.nonce}),/OWNER_EXPIRED/);
+});
