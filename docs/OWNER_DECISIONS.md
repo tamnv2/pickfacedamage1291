@@ -70,3 +70,7 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 - Giữ nguyên giao diện thực tế v1.4.33, toàn bộ nghiệp vụ và logic. Tối ưu CPU/RAM, tính ổn định; không tự thiết kế lại.
 - Thêm tùy chọn ưu tiên Wi-Fi khi đồng thời có mạng dây và Wi-Fi; tắt thì dùng tuyến mặc định máy. Chỉ dùng đường Internet được IT cho phép. Không sửa định tuyến, DNS, proxy hoặc chính sách hệ thống; không khôi phục đường vòng Office.
 - Giữ hạ tầng Google hiện tại và tất cả dữ liệu; không thay quyền, không triển khai Cloud Run. Chỉ phát hành chính thức sau kiểm thử, không gán FIELD_PASS/OWNER_PASS khi chưa có bằng chứng.
+
+## 2026-12-05 — OWNER yêu cầu hoàn tất và phát hành v2.0.2
+
+- OWNER tiếp tục yêu cầu phát hành thực tế sau khi đã báo các giới hạn kiểm thử thiết bị. Chọn phát hành chính thức cài chủ động bằng đúng EXE đã qua CI, không ép nâng cấp v1.4.33, nêu rõ chưa nghiệm thu Wi-Fi vật lý, tương đương GUI/exports và benchmark tại kho. Không suy diễn thành FIELD_PASS/OWNER_PASS.

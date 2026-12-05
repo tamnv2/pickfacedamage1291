@@ -1,0 +1,70 @@
+name: PFD Rust Wi-Fi verification (no publish)
+on:
+  push:
+    branches: [work/pfd-003-rust-wifi]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify project continuity
+        run: python tools/project_memory_guard.py
+      - name: Test and build exact Rust source
+        working-directory: rust-preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PFD_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'pfd-wifi-ui'
+          cargo test --all-targets
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          foreach ($name in @('login','entry','entry-minimum','reports','sku','staff','audit','account','logs','edit')) { $img = Join-Path $env:PFD_UI_EVIDENCE ($name+'.png'); if (!(Test-Path $img) -or (Get-Item $img).Length -lt 1024) { throw ('Missing UI evidence: '+$name) } }
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          $exe = (Resolve-Path target/release/pickface-damage-preview.exe).Path
+          $dir = Join-Path $env:RUNNER_TEMP ('pfd-selftest-'+[guid]::NewGuid().ToString('N'))
+          $p = Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Executable self-test failed' }
+          $r = Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
+          if ($r.ok -ne $true -or $r.version -ne '2.0.2' -or $r.live_writes -ne $false) { throw 'Wrong self-test evidence' }
+          $r | ConvertTo-Json -Depth 4
+          Get-FileHash $exe -Algorithm SHA256
+      - name: Run real read-only HTTPS checks from compiled EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path rust-preview/target/release/pickface-damage-preview.exe).Path
+          $isolated = Join-Path $env:RUNNER_TEMP ('pfd-empty-local-'+[guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $isolated | Out-Null
+          $env:LOCALAPPDATA = $isolated
+          $out = Join-Path $env:RUNNER_TEMP 'pfd-network-evidence'
+          $p = Start-Process -FilePath $exe -ArgumentList @('--network-check', ('"'+$out+'"')) -Wait -PassThru
+          $r = Get-Content (Join-Path $out 'network-result.json') -Raw | ConvertFrom-Json
+          $r | ConvertTo-Json -Depth 8
+          if ($p.ExitCode -ne 0 -or $r.ok -ne $true -or $r.version -ne '2.0.2' -or $r.prefer_wifi -ne $false -or $r.live_business_writes -ne $false -or $r.windows_network_changes -ne $false -or $r.gateway.connection.route -ne 'system_default' -or $r.github.connection.route -ne 'system_default') { throw 'Real default-network check failed' }
+      - name: Stage internal verified package without publishing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'pfd-internal-package'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item rust-preview/target/release/pickface-damage-preview.exe (Join-Path $stage 'PickfaceDamage1291.exe')
+          Copy-Item rust-preview/README.md $stage
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'pfd-network-evidence/network-result.json') $stage
+          (Get-FileHash (Join-Path $stage 'PickfaceDamage1291.exe') -Algorithm SHA256).Hash.ToLower() + '  PickfaceDamage1291.exe' | Set-Content -Encoding ascii (Join-Path $stage 'SHA256.txt')
+          Compress-Archive -Path "$stage/*" -DestinationPath 'PickfaceDamage1291-win-x64-v2.0.2.zip' -CompressionLevel Optimal
+          (Get-FileHash PickfaceDamage1291-win-x64-v2.0.2.zip -Algorithm SHA256).Hash.ToLower() + '  PickfaceDamage1291-win-x64-v2.0.2.zip' | Set-Content -Encoding ascii SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfd-v202-internal-verification
+          path: |
+            PickfaceDamage1291-win-x64-v2.0.2.zip
+            SHA256SUMS.txt
+            rust-preview/target/release/pickface-damage-preview.exe
+            rust-preview/Cargo.lock
+            ${{ runner.temp }}/pfd-wifi-ui/*.png
+          if-no-files-found: error
+          retention-days: 7

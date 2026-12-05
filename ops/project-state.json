@@ -17,13 +17,13 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "PRIOR_36_TESTS_PASS__EXACT_FINAL_RUN_47508465900_IN_PROGRESS",
-    "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_PACKAGED_EXE_SELF_TEST_PASS",
+    "ci": "V2_0_2_EXACT_CI_PASS_47508465900",
+    "runtime": "V2_0_2_EXE_SELFTEST_AND_DEFAULT_HTTPS_PASS",
     "field": "PHYSICAL_DUAL_INTERFACE_AND_LEGACY_PARITY_NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_0_2_REVISED_SOURCE_VERIFICATION_ONLY",
+    "rewrite": "V2_0_2_OFFICIAL_OPT_IN_PUBLICATION_PENDING",
     "source_sha": "712dbc68421c83cdcbf67dfecfc9bcc0d5618fe0"
   },
   "change_control": {
@@ -32,13 +32,13 @@
       "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout.",
-    "last_checkpoint": "PFD-001-E036"
+    "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
+    "last_checkpoint": "PFD-001-E037"
   },
   "blockers": [
     "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
   ],
   "next_actions": [
-    "Check exact run 47508465900; if success retrieve network-result.json and staged ZIP; obtain authorized physical Windows dual-interface evidence and legacy UI/export/usage acceptance, then publish verified official release without forced migration."
+    "Verify release workflow receipt and public release asset, then record actual publication; field validation still outstanding."
   ]
 }

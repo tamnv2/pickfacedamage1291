@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E036",
+  "last_checkpoint": "PFD-001-E037",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -746,6 +746,24 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47508465900",
         "https://github.com/tamnv2/pickfacedamage1291/commit/712dbc68421c83cdcbf67dfecfc9bcc0d5618fe0"
       ]
+    },
+    {
+      "id": "PFD-001-E037",
+      "date_vn": "2026-12-05",
+      "topic": "Owner explicitly directs official release after final CI; opt-in publication using exact verified binary",
+      "kind": "DECISION",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Exact source 712dbc68421c83cdcbf67dfecfc9bcc0d5618fe0 run 47508465900 SUCCESS, 37/37 tests, ten UI evidence files, Windows self-test and actual read-only HTTPS Gateway and GitHub PASS.",
+        "CI had zero Wi-Fi adapters. No physical dual-interface, exact legacy GUI/exports, authenticated field workflow or comparative resource acceptance. OWNER repeatedly instructs official publication now; interpret as authorization for opt-in release with disclosed field limitations, not acceptance or automatic rollout.",
+        "Use exact already-built EXE SHA256 b568afea230623ed04b4f80896f69e713ed7aabc741e14b5705c2b7393b0a3c8; validate artifact 15928057068 and stage package with corrected README. No backend/permissions/data change; keep legacy v1.4.33 latest."
+      ],
+      "next_action": "Verify release workflow receipt and public release asset, then record actual publication; field validation still outstanding.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47508465900",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47508465900/artifacts/15928057068"
+      ]
     }
   ],
   "resume": {
@@ -763,10 +781,11 @@
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
       "B partial read-only backend source contract CI PASS on PR #22; not deployed",
       "v2.0.1 official publication and exact CI verified; v2.0.2 network source submitted, not tested.",
-      "Previous v2.0.2 exact source CI and synthetic executable PASS (36 tests); strengthened diagnostic and resource lifecycle source pending CI."
+      "Previous v2.0.2 exact source CI and synthetic executable PASS (36 tests); strengthened diagnostic and resource lifecycle source pending CI.",
+      "Final v2.0.2 source Windows CI PASS: 37 tests, ten UI renders, native EXE self-test and live default-network read-only HTTPS."
     ],
     "in_progress": [
-      "PFD-003 Wi-Fi transport Windows verification and full legacy parity"
+      "Opt-in official v2.0.2 publication; subsequent field verification outstanding"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -775,8 +794,8 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Check exact run 47508465900; if success retrieve network-result.json and staged ZIP; obtain authorized physical Windows dual-interface evidence and legacy UI/export/usage acceptance, then publish verified official release without forced migration."
+      "Verify release workflow receipt and public release asset, then record actual publication; field validation still outstanding."
     ],
-    "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout."
+    "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
 }
