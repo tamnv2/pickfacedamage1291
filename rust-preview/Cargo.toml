@@ -1,6 +1,6 @@
 [package]
 name = "pickface-damage-preview"
-version = "2.0.2"
+version = "2.1.0"
 edition = "2021"
 publish = false
 
@@ -42,3 +42,6 @@ features = ["rt","net","io-util","sync","time","macros"]
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation","Win32_NetworkManagement_IpHelper","Win32_NetworkManagement_Ndis","Win32_Networking_WinSock"] }
+
+[target.'cfg(windows)'.dependencies.winreg]
+version = "0.52"

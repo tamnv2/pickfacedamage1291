@@ -3,7 +3,7 @@ use std::path::PathBuf;
 type R<T>=Result<T,String>;
 fn path()->R<PathBuf>{let root=crate::storage::root()?;std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;Ok(root.join("session-v2.dpapi"))}
 #[cfg(windows)]
-fn crypt(input:&[u8],protect:bool)->R<Vec<u8>>{
+pub(crate) fn crypt(input:&[u8],protect:bool)->R<Vec<u8>>{
  use std::{ffi::c_void,ptr::null_mut};
  #[repr(C)]struct Blob{len:u32,data:*mut u8}
  #[link(name="crypt32")]extern "system"{
@@ -21,7 +21,7 @@ fn crypt(input:&[u8],protect:bool)->R<Vec<u8>>{
  let result=unsafe{let slice=std::slice::from_raw_parts_mut(out.data,out.len as usize);let v=slice.to_vec();slice.fill(0);LocalFree(out.data.cast());v};Ok(result)
 }
 #[cfg(not(windows))]
-fn crypt(_: &[u8],_:bool)->R<Vec<u8>>{Err("Chỉ lưu phiên bảo mật trên Windows".into())}
+pub(crate) fn crypt(_: &[u8],_:bool)->R<Vec<u8>>{Err("Chỉ lưu phiên bảo mật trên Windows".into())}
 #[cfg(windows)]
 pub(crate) fn replace(src:&std::path::Path,dst:&std::path::Path)->R<()>{
  use std::os::windows::ffi::OsStrExt;
