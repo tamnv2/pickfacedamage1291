@@ -64,7 +64,7 @@ function rustV2Create_(auth,payload) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) throw new Error('Hệ thống bận, thử lại sau.');
   try {
-    verifyFixedResources_();
+    if(auth.device_id)deviceV210AssertApproved_(auth);verifyFixedResources_();
     ensureReportHeadersV140_();
     const sheet = getDataSheet_();
     const row = findReportRow_(sheet,r.report_id);

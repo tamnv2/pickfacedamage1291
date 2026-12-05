@@ -60,3 +60,28 @@ test('soft deletion rejects invalid operation and unconfirmed request before tou
  const f=fake();f.run(f.a,'enroll');f.elevate();f.set(f.a,'approved');
  assert.throws(()=>f.run(f.a,'soft_delete',{report_id:'a'.repeat(32),operation_id:'b'.repeat(32),expected_version:1,confirmed:false}),/REPORT_CONFIRM_REQUIRED/);
 });
+
+test('soft delete and restore preserve image and original creator; stale version and lost receipt retry',()=>{
+ const f=fake();f.run(f.a,'enroll');f.run(f.b,'enroll');f.elevate();f.set(f.a,'approved');f.set(f.b,'approved');
+ const id='1'.repeat(32),row=Array(30).fill('');row[0]=id;row[4]='10000001';row[7]=3;row[9]='synthetic-image';row[16]='legacy-user';row[17]=1;row[20]=5;row[22]='synthetic-fingerprint';row[23]='image-hash';
+ let seq=5,fail=false,events=new Map();
+ f.c.REPORT_HEADERS_V140=Array(30);f.c.ensureReportHeadersV140_=()=>{};
+ f.c.getDataSheet_=()=>({getRange:()=>({getValues:()=>[row.slice()],setValues:v=>{row.splice(0,row.length,...v[0])}}),getLastRow:()=>2});
+ f.c.findReportRow_=(_s,i)=>i===id?2:0;
+ f.c.rowToChangeV140_=r=>({change_seq:r[20],deleted:r[21]===true,deleted_at:r[28],deleted_by:r[29],fingerprint:r[22],report:{report_id:r[0],sku:r[4],quantity:r[7],created_by:r[16],version:r[17],updated_at:r[18],updated_by:r[19]},images:[{sequence:1,url:r[9],sha256:r[23]}]});
+ f.c.nextCounterV140_=()=>++seq;f.c.getCounterV140_=()=>seq;f.c.findFingerprintRowV140_=()=>null;f.c.SpreadsheetApp={flush(){}};
+ f.c.deviceV210FindAudit_=id=>events.get(id)||null;
+ f.c.deviceV210Audit_=(a,id,action,details)=>{if(fail&&action==='DAMAGE_REPORT_SOFT_DELETED'){fail=false;throw Error('lost audit acknowledgement')}events.set(id,{uid:a.uid,action,details});};
+ const del={report_id:id,operation_id:'2'.repeat(32),expected_version:1,confirmed:true};fail=true;
+ assert.throws(()=>f.run(f.a,'soft_delete',del),/lost audit/);assert.equal(row[21],true);
+ assert.equal(f.run(f.a,'soft_delete',del).version,2);assert.equal(row[9],'synthetic-image');assert.equal(row[16],'legacy-user');
+ assert.equal(f.run(f.b,'restore',{...del,operation_id:'3'.repeat(32)}).conflict,true);
+ const restore={...del,operation_id:'4'.repeat(32),expected_version:2};assert.equal(f.run(f.b,'restore',restore).restored,true);
+ assert.equal(row[21],false);assert.equal(row[17],3);assert.equal(row[7],3);assert.equal(row[16],'legacy-user');assert.equal(row[19],f.b.device_id);assert.equal(row[9],'synthetic-image');
+});
+test('legacy Firebase profile cannot self-assert device_verified',()=>{
+ const c=vm.createContext({});vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/RustEditV2.gs','utf8'),c);
+ const profile={role:'user',username:'legacy',device_verified:true,permissions:{view_reports:true}};
+ assert.throws(()=>c.rustEditAuthorize_(profile,{created_by:'other'}));
+ assert.doesNotThrow(()=>c.rustEditAuthorize_(profile,{created_by:'other'},true));
+});

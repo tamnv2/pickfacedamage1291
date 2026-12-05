@@ -71,5 +71,9 @@ pub fn wrap(mut body:Value)->R<Value>{
 pub fn is_token(s:&str)->bool{s.starts_with(PREFIX)}
 pub fn status(c:&reqwest::blocking::Client,id:&Identity,op:&str)->R<Value>{crate::live::post(c,id.envelope(op,json!({})))}
 pub fn request(op:&str,payload:Value)->R<Value>{let id=identity()?;let route=crate::network::route_now()?;let c=crate::live::client(true,&route)?;crate::live::post(&c,id.envelope(op,payload))}
+pub fn report_operation_id(uid:&str,action:&str,report:&Value,version:&Value)->String{
+ let hash=format!("{:x}",Sha256::digest(serde_json::to_vec(&json!([uid,action,report,version])).unwrap_or_default()));
+ hash[..32].to_owned()
+}
 pub fn retry_interval()->Duration{Duration::from_secs(30)}
 #[cfg(test)]mod tests{use super::*;#[test]fn device_token_is_separate_from_firebase(){let i=Identity{id:format!("pc-{}","a".repeat(32)),secret:"b".repeat(64)};let x=wrap(json!({"action":"pull_products","id_token":i.token(),"payload":{"after_seq":7}})).unwrap();assert_eq!(x["action"],"device_v210");assert_eq!(x["operation"],"pull_products");assert_eq!(x["device"]["device_id"],i.id);assert!(x.get("id_token").is_none());}}

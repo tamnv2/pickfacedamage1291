@@ -247,7 +247,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    }
    Job::Restore(r)=>{
     let s=session.as_mut().ok_or("Máy chưa được duyệt")?;if s.offline{return Err("Cần Internet để khôi phục".into())}
-    let result=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"restore","id_token":s.token,"payload":{"report_id":r["report_id"],"expected_version":r["version"],"operation_id":uuid::Uuid::new_v4().simple().to_string(),"confirmed":true}}))?;
+    let result=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"restore","id_token":s.token,"payload":{"report_id":r["report_id"],"expected_version":r["version"],"operation_id":crate::device::report_operation_id(&s.uid,"restore",&r["report_id"],&r["version"]),"confirmed":true}}))?;
     if result["restored"]!=true||result["conflict"]==true{return Err("Phiếu đã thay đổi hoặc trùng dữ liệu; tải lại thùng rác".into())}
     Ok(Event::Deleted("Đã khôi phục phiếu, giữ lịch sử thao tác".into()))
    }
@@ -481,14 +481,14 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let s=session.as_mut().ok_or("Máy chưa được duyệt")?;if s.offline||!business(&s.profile){return Err("Cần online và quyền nghiệp vụ".into())}
     let c=gas.as_ref().map_err(Clone::clone)?;let mut done=0;
     for report in &rows{
-     let r=post(c,json!({"action":"soft_delete","id_token":s.token,"payload":{"report_id":report["report_id"],"expected_version":report["version"],"operation_id":uuid::Uuid::new_v4().simple().to_string(),"confirmed":true}}));
+     let r=post(c,json!({"action":"soft_delete","id_token":s.token,"payload":{"report_id":report["report_id"],"expected_version":report["version"],"operation_id":crate::device::report_operation_id(&s.uid,"soft_delete",&report["report_id"],&report["version"]),"confirmed":true}}));
      match r{Ok(r) if r["report_id"]==report["report_id"]&&r["conflict"]!=true&&r["deleted"]==true=>done+=1,_=>return Ok(Event::Deleted(format!("Đã xóa mềm {done}/{} phiếu; tải lại để xác minh phiếu còn lại.",rows.len())))}
     }
     Ok(Event::Deleted(format!("Đã xóa mềm {done} phiếu; có thể khôi phục.")))
    }
    Job::Delete(report,_password)=>{
     let s=session.as_mut().ok_or("Máy chưa được duyệt")?;if s.offline||!business(&s.profile){return Err("Cần online và quyền nghiệp vụ".into())}
-    let r=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"soft_delete","id_token":s.token,"payload":{"report_id":report["report_id"],"expected_version":report["version"],"operation_id":uuid::Uuid::new_v4().simple().to_string(),"confirmed":true}}))?;
+    let r=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"soft_delete","id_token":s.token,"payload":{"report_id":report["report_id"],"expected_version":report["version"],"operation_id":crate::device::report_operation_id(&s.uid,"soft_delete",&report["report_id"],&report["version"]),"confirmed":true}}))?;
     if r["report_id"]!=report["report_id"]||r["conflict"]==true||r["deleted"]!=true{return Err("Chưa xác nhận xóa; tải lại dữ liệu trước khi thử lại".into())}
     Ok(Event::Deleted("Đã xóa mềm phiếu; có thể khôi phục.".into()))
    }
@@ -794,8 +794,8 @@ impl LiveUi{
   });
   ui.collapsing("Đồng bộ và dữ liệu chờ",|ui|{
    ui.horizontal_wrapped(|ui|{if ui.add_enabled(!self.busy,egui::Button::new("Tải hàng đợi local")).clicked(){self.send(Job::QueueList,ctx);}if ui.add_enabled(!self.busy,egui::Button::new("Sao chép phiếu chưa gửi từ v1")).clicked(){self.migration_confirm=true;}});
-  if self.migration_confirm{ui.label("Chỉ sao chép phiếu tạo mới chưa gửi của tài khoản hiện tại. Không sửa hoặc xóa CSDL v1. Các chỉnh sửa/xung đột cũ phải xử lý bằng v1.");ui.horizontal(|ui|{if ui.add_enabled(!self.busy,egui::Button::new("Xác nhận sao chép")).clicked(){self.migration_confirm=false;self.send(Job::MigrateLegacy,ctx);}if ui.button("Hủy").clicked(){self.migration_confirm=false;}});}
-  ui.separator();ui.heading("Hàng đợi theo tài khoản");
+  if self.migration_confirm{ui.label("ID máy không thay thế quyền sở hữu phiếu local của tài khoản cũ. Hoàn tất đồng bộ bằng bản cũ trước khi chuyển đổi.");ui.horizontal(|ui|{if ui.add_enabled(!self.busy,egui::Button::new("Xác nhận sao chép")).clicked(){self.migration_confirm=false;self.send(Job::MigrateLegacy,ctx);}if ui.button("Hủy").clicked(){self.migration_confirm=false;}});}
+  ui.separator();ui.heading("Hàng đợi của máy này");
  if ui.add_enabled(!self.offline,egui::Checkbox::new(&mut self.auto_sync,"Tự động gửi phiếu đã lưu lên Google")).changed(){self.next_sync=Instant::now();}
  if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Đồng bộ phiếu chờ")).clicked(){self.confirm=Some("__ALL__".into());}
   let mut choose=None;

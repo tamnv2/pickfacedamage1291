@@ -31,8 +31,13 @@ function deviceV210Enroll_(credential){
   props.setProperty(DEVICE_PREFIX_V210+id,JSON.stringify(d));return deviceV210Public_(d);
  });
 }
+function deviceV210AssertApproved_(auth){
+ if(!auth.device_id)return;
+ const d=deviceV210Read_(auth.device_id);
+ if(!d||d.status!=='approved'||auth.uid!==d.device_id||!deviceV210Equal_(auth.device_digest,d.digest))throw Error('DEVICE_REVOKED');
+}
 function deviceV210Auth_(d){
- return {uid:d.device_id,device_id:d.device_id,profile:{uid:d.device_id,username:d.device_id,role:'user',active:true,device_verified:true,permissions:{damage_entry:true,view_reports:true,import_sku:true,sync_google:true}}};
+ return {uid:d.device_id,device_id:d.device_id,device_digest:d.digest,profile:{uid:d.device_id,username:d.device_id,role:'user',active:true,device_verified:true,permissions:{damage_entry:true,view_reports:true,import_sku:true,sync_google:true}}};
 }
 // Only the existing project OWNER account may elevate; no permanent owner flag
 // on a device. Credential confirmation is required again for every new session.
@@ -83,6 +88,7 @@ function deviceV210FindAudit_(id){
  return {uid:String(a[3]),action:String(a[7]),details:JSON.parse(String(a[8]||'null'))};
 }
 function deviceV210Audit_(auth,event,action,details){
+ if(JSON.stringify(details).length>19500)throw Error('AUDIT_DETAILS_TOO_LARGE');
  return appendAuditV140_(auth,{event_id:event,device_id:auth.device_id,action,client_time:new Date().toISOString(),details});
 }
 function deviceV210Soft_(auth,p,restore){
@@ -90,7 +96,7 @@ function deviceV210Soft_(auth,p,restore){
  if(!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(id)||!(/^[a-f0-9]{32}$/.test(op))||!Number.isSafeInteger(version)||version<1||p.confirmed!==true)throw Error('REPORT_CONFIRM_REQUIRED');
  const action=restore?'DAMAGE_REPORT_RESTORED':'DAMAGE_REPORT_SOFT_DELETED',key='PFD210_SOFT_'+op;
  return withGatewayLockV2_(()=>{
-  verifyFixedResources_();ensureReportHeadersV140_();
+  deviceV210AssertApproved_(auth);verifyFixedResources_();ensureReportHeadersV140_();
   const sheet=getDataSheet_(),row=findReportRow_(sheet,id);
   const done=deviceV210FindAudit_(key);
   if(done){

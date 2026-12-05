@@ -354,7 +354,7 @@ function deleteAuditRangeV1410_(auth, payload) {
   let deleted = 0;
   rows.forEach(r => {
     const t = Number(r[1] || 0), action = String(r[7] || '');
-    if (t >= from && t <= to && action !== 'AUDIT_LOGS_DELETED' && action !== 'DAMAGE_REPORT_HARD_DELETED') deleted++;
+    if (t >= from && t <= to && !/^PFD210_/.test(String(r[0]||'')) && action !== 'AUDIT_LOGS_DELETED' && action !== 'DAMAGE_REPORT_HARD_DELETED') deleted++;
     else kept.push(r);
   });
   if (kept.length) sheet.getRange(2, 1, kept.length, AUDIT_HEADERS_V140.length).setValues(kept);

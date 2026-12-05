@@ -24,7 +24,7 @@ function rustCommitCatalogV2_(auth,payload){
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(10000))throw new Error('Hệ thống bận, thử lại sau.');
   try{
-    verifyFixedResources_();
+    if(auth.device_id)deviceV210AssertApproved_(auth);verifyFixedResources_();
     const source=String(payload.source_file||'').trim(), hash=String(payload.file_hash||'');
     if(!/^[a-f0-9]{64}$/.test(hash)||!source||source.length>250||/^[=+@-]/.test(source)||/[\x00-\x1f]/.test(source))throw new Error('Thông tin file không hợp lệ.');
     const sheet=getOrCreateSheetV140_('SKU_Catalog',PRODUCT_HEADERS_V140);
