@@ -16,7 +16,7 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "PFD005_GATED_V27_BASELINE_DEPLOY_PENDING",
+    "deploy": "GAS_V28_LIVE_CAPABILITY_NEGATIVE_AUTH_PASS",
     "ci": "PFD005_WINDOWS_39_PASS_GATEWAY_PASS",
     "runtime": "V2_1_0_EXE_SELFTEST_PASS",
     "field": "OWNER_ADMIN_AUTH_CONFIRMED_OTHER_FIELD_PENDING",
@@ -35,7 +35,7 @@
       "exe_sha256": "1e9114a1adf15101f32816fce3f4c87562887620d73d1abc782584f1d5b45623",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.0"
     },
-    "next_change": "PFD005_VERIFIED_BUILD_RELEASE_PENDING",
+    "next_change": "PFD005_DRAFT_RECOVERY_PENDING",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -49,12 +49,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E052"
+    "last_checkpoint": "PFD-001-E053"
   },
   "blockers": [
-    "Actual Windows GUI mockup pixel parity not verified; clock-only authentication intentionally not enabled. Production deployment and release pending."
+    "Draft publication recovery pending; UI pixel parity and actual Windows field acceptance not verified; clock-only authorization not enabled."
   ],
   "next_actions": [
-    "Verify production deployment and release receipt; record exact evidence and user-facing caveats."
+    "Verify recovery publication receipt and checkpoint."
   ]
 }

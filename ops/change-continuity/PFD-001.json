@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E052",
+  "last_checkpoint": "PFD-001-E053",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1051,6 +1051,23 @@
         ".github/workflows/deploy-apps-script.yml",
         "docs/releases/v2.1.1.md"
       ]
+    },
+    {
+      "id": "PFD-001-E053",
+      "date_vn": "2026-12-05",
+      "topic": "Gateway v28 live verified; recover draft release ID lookup failure",
+      "kind": "IMPLEMENTATION",
+      "status": "DEPLOYED",
+      "owner_approval": true,
+      "facts": [
+        "Production run 47527853959 candidate and Gateway deploy success, existing scoped Gateway v28. Live capabilities, invalid-device and clock route auth rejection pass. Gateway tests 33/33.",
+        "Publish job uploaded 4 draft assets, but draft ID lookup failed before publication. Verified existing draft ID 470367576 targets exact promoted SHA; recovery workflow uses exact ID, downloads all assets, verifies SHA256 and byte equality with original CI EXE and UI renders, then publishes. No redeploy, no deletion, no overwrites."
+      ],
+      "next_action": "Verify recovery publication receipt and checkpoint.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47527853959",
+        "draft release 470367576"
+      ]
     }
   ],
   "resume": {
@@ -1085,7 +1102,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify production deployment and release receipt; record exact evidence and user-facing caveats."
+      "Verify recovery publication receipt and checkpoint."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

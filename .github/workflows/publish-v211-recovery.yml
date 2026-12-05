@@ -1,0 +1,116 @@
+name: Recover verified v2.1.1 draft publication
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v211-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish-v211:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 76355c05b266c3191283841c260fabc1d3264cc7
+      - name: Require successful exact candidate and Gateway deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/tamnv2/pickfacedamage1291/actions/runs/47527853959/jobs > jobs.json
+          python3 -c 'import json; j={x["name"]:x["conclusion"] for x in json.load(open("jobs.json"))["jobs"]}; assert j["candidate"]==j["deploy"]=="success"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd-v211-verified-exe
+          run-id: 47526970542
+          github-token: ${{ github.token }}
+          path: verified
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd005-ui-evidence
+          run-id: 47526970542
+          github-token: ${{ github.token }}
+          path: ui-evidence
+      - name: Verify and package exact tested EXE
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd verified && sha256sum -c SHA256.txt)
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          v=pathlib.Path('verified')
+          r=json.loads((v/'selftest.json').read_text())
+          assert r['ok'] and r['version']=='2.1.1' and not r['live_writes']
+          exe=(v/'PickfaceDamage1291.exe').read_bytes()
+          assert exe[:2]==b'MZ'
+          out=pathlib.Path('publish');out.mkdir()
+          n='PickfaceDamage1291-win-x64-v2.1.1.zip'
+          with zipfile.ZipFile(out/n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              z.writestr('PickfaceDamage1291.exe',exe)
+              z.write('docs/releases/v2.1.1.md','README.md')
+              z.write(v/'SHA256.txt','SHA256.txt')
+              z.write(v/'selftest.json','selftest.json')
+          (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.1','source_sha':'75903b37ffb21cf98f901ce52e8cec793bcfbcbe','ci_run':47526970542,'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED'},indent=2))
+          PY
+          (cd publish && sha256sum -c SHA256SUMS.txt)
+          python3 -c 'import pathlib,zipfile; p=pathlib.Path("ui-evidence"); names=["entry","reports","edit","owner-locked","owner-active"]; assert all((p/(x+".png")).is_file() for x in names); z=zipfile.ZipFile("publish/UI-evidence-v2.1.1.zip","w",zipfile.ZIP_DEFLATED); [z.write(f,f.name) for f in sorted(p.glob("*.png"))]; z.close()'
+      - name: Publish official opt-in release and verify byte readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          TAG=v2.1.1
+          ZIP=PickfaceDamage1291-win-x64-v2.1.1.zip
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
+          RID=470367576
+          gh api "repos/$REPO/releases/$RID" > draft.json
+          python3 - <<'PY'
+          import pathlib,json,hashlib
+          r=json.load(open('draft.json'))
+          assert r['draft'] is True and r['tag_name']=='v2.1.1' and r['target_commitish']=='76355c05b266c3191283841c260fabc1d3264cc7'
+          expected={'PickfaceDamage1291-win-x64-v2.1.1.zip','SHA256SUMS.txt','build-evidence.json','UI-evidence-v2.1.1.zip'}
+          assert set(a['name'] for a in r['assets'])==expected
+          for a in r['assets']:
+              # ZIP timestamps vary on rebuild; verify the exact existing draft bytes separately.
+              assert a['state']=='uploaded' and a['size']>0 and a['digest'].startswith('sha256:')
+          PY
+          mkdir readback
+          for NAME in "$ZIP" SHA256SUMS.txt build-evidence.json UI-evidence-v2.1.1.zip; do
+            AID="$(python3 -c 'import json,sys; print(next(x["id"] for x in json.load(open("draft.json"))["assets"] if x["name"]==sys.argv[1]))' "$NAME")"
+            gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$AID" > "readback/$NAME"
+          done
+          python3 - <<'PY'
+          import pathlib,json,hashlib,zipfile
+          root=pathlib.Path('readback')
+          for a in json.load(open('draft.json'))['assets']:
+              b=(root/a['name']).read_bytes()
+              assert len(b)==a['size'] and 'sha256:'+hashlib.sha256(b).hexdigest()==a['digest']
+          with zipfile.ZipFile(root/'PickfaceDamage1291-win-x64-v2.1.1.zip') as z:
+              assert z.read('PickfaceDamage1291.exe')==pathlib.Path('verified/PickfaceDamage1291.exe').read_bytes()
+              assert json.loads(z.read('selftest.json'))['version']=='2.1.1'
+          with zipfile.ZipFile(root/'UI-evidence-v2.1.1.zip') as z:
+              assert set(z.namelist())==set(f.name for f in pathlib.Path('ui-evidence').glob('*.png'))
+              for n in z.namelist(): assert z.read(n)==(pathlib.Path('ui-evidence')/n).read_bytes()
+          assert json.loads((root/'build-evidence.json').read_text())==json.loads(pathlib.Path('publish/build-evidence.json').read_text())
+          print('Verified all draft assets against exact CI evidence.')
+          PY
+          (cd readback && sha256sum -c SHA256SUMS.txt)
+          cp "readback/$ZIP" "publish/$ZIP"
+          gh api --method PATCH "repos/$REPO/releases/$RID" -F draft=false -F prerelease=false -f make_latest=false >/dev/null
+          gh api "repos/$REPO/releases/tags/$TAG" > receipt.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.1.1' and not r['draft'] and not r['prerelease']
+          n='PickfaceDamage1291-win-x64-v2.1.1.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
+          assert a['size']==len(b)
+          assert not a.get('digest') or a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+          print(r['html_url'],len(b),hashlib.sha256(b).hexdigest())
+          PY
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
