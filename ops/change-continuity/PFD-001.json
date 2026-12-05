@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E037",
+  "last_checkpoint": "PFD-001-E038",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -764,6 +764,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47508465900",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47508465900/artifacts/15928057068"
       ]
+    },
+    {
+      "id": "PFD-001-E038",
+      "date_vn": "2026-12-05",
+      "topic": "Official v2.0.2 publication verified",
+      "kind": "STATUS",
+      "status": "DEPLOYED",
+      "owner_approval": true,
+      "facts": [
+        "Public GitHub release v2.0.2 non-draft/non-prerelease at 2026-12-05T10:28:21Z; exact publish workflow 47509515563 SUCCESS, upload byte readback and digest PASS.",
+        "Release ZIP 6976193 bytes; sha256:283b03a8056b083b9b2174d5d98e5fea4e7d8fbc0328a6ca29d059b8fc143ff1. Exact Windows EXE SHA256 b568afea230623ed04b4f80896f69e713ed7aabc741e14b5705c2b7393b0a3c8; source verification 37 tests and live default HTTPS PASS.",
+        "v1.4.33 remains latest for legacy updater; v2.0.2 opt-in. No physical dual-interface, exact visual parity, field business/exports or comparative usage acceptance; no FIELD_PASS or OWNER_PASS."
+      ],
+      "next_action": "Field verification on authorized Windows devices; preserve legacy data and rollback. Release publication complete.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.2",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47509515563",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47508465900"
+      ]
     }
   ],
   "resume": {
@@ -782,10 +801,11 @@
       "B partial read-only backend source contract CI PASS on PR #22; not deployed",
       "v2.0.1 official publication and exact CI verified; v2.0.2 network source submitted, not tested.",
       "Previous v2.0.2 exact source CI and synthetic executable PASS (36 tests); strengthened diagnostic and resource lifecycle source pending CI.",
-      "Final v2.0.2 source Windows CI PASS: 37 tests, ten UI renders, native EXE self-test and live default-network read-only HTTPS."
+      "Final v2.0.2 source Windows CI PASS: 37 tests, ten UI renders, native EXE self-test and live default-network read-only HTTPS.",
+      "Official v2.0.2 public opt-in release verified, exact release workflow PASS."
     ],
     "in_progress": [
-      "Opt-in official v2.0.2 publication; subsequent field verification outstanding"
+      "Post-release field verification only; publication DONE"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -794,7 +814,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify release workflow receipt and public release asset, then record actual publication; field validation still outstanding."
+      "Field verification on authorized Windows devices; preserve legacy data and rollback. Release publication complete."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

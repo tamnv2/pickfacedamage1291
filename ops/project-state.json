@@ -11,20 +11,29 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "work/pfd-003-rust-wifi",
+    "branch": "main",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "V2_0_2_EXACT_CI_PASS_47508465900",
+    "ci": "V2_0_2_EXACT_CI_AND_PUBLICATION_PASS",
     "runtime": "V2_0_2_EXE_SELFTEST_AND_DEFAULT_HTTPS_PASS",
     "field": "PHYSICAL_DUAL_INTERFACE_AND_LEGACY_PARITY_NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_0_2_OFFICIAL_OPT_IN_PUBLICATION_PENDING",
-    "source_sha": "712dbc68421c83cdcbf67dfecfc9bcc0d5618fe0"
+    "rewrite": "V2_0_2_OFFICIAL_OPT_IN_PUBLISHED",
+    "source_sha": "712dbc68421c83cdcbf67dfecfc9bcc0d5618fe0",
+    "release": {
+      "tag": "v2.0.2",
+      "published_at": "2026-12-05T10:28:21Z",
+      "source_commit": "5740e3440343caefce5c9c006173b88acdb6e5a3",
+      "workflow_run": 47509515563,
+      "zip_bytes": 6976193,
+      "zip_digest": "sha256:283b03a8056b083b9b2174d5d98e5fea4e7d8fbc0328a6ca29d059b8fc143ff1",
+      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.2"
+    }
   },
   "change_control": {
     "serial_order": [
@@ -33,12 +42,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E037"
+    "last_checkpoint": "PFD-001-E038"
   },
   "blockers": [
     "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
   ],
   "next_actions": [
-    "Verify release workflow receipt and public release asset, then record actual publication; field validation still outstanding."
+    "Field verification on authorized Windows devices; preserve legacy data and rollback. Release publication complete."
   ]
 }
