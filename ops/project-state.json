@@ -17,13 +17,14 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "V2_0_2_INITIAL_CI_IN_PROGRESS__REVISED_SOURCE_NOT_RUN",
+    "ci": "PRIOR_V2_0_2_CI_PASS__REVISED_SOURCE_PENDING",
     "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_PACKAGED_EXE_SELF_TEST_PASS",
     "field": "V2_0_1_LEGACY_PARITY_NOT_VERIFIED__DUAL_INTERFACE_NOT_RUN",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_0_1_PUBLISHED__V2_0_2_NETWORK_SOURCE_IN_PROGRESS"
+    "rewrite": "V2_0_2_NETWORK_EVIDENCE_AND_POOL_LIFECYCLE_PATCH",
+    "source_sha": "c246e73339190941b15202f723c5e2c8db154aaf"
   },
   "change_control": {
     "serial_order": [
@@ -32,12 +33,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout.",
-    "last_checkpoint": "PFD-001-E032"
+    "last_checkpoint": "PFD-001-E034"
   },
   "blockers": [
     "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
   ],
   "next_actions": [
-    "Verify exact revised-source Windows CI; resolve defects; real approved dual-interface and original UI/exports/resource acceptance remain mandatory."
+    "Verify exact revised Windows CI and actual default HTTPS checks, obtain field evidence and original UI/exports/resource validation before public release."
   ]
 }

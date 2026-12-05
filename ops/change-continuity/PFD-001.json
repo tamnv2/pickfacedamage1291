@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E032",
+  "last_checkpoint": "PFD-001-E034",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -669,6 +669,44 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/233a9d3c8d1c4cf91b799bd825b730156a6be921",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47506525799"
       ]
+    },
+    {
+      "id": "PFD-001-E033",
+      "date_vn": "2026-12-05",
+      "topic": "Canonical handoff of scoped Wi-Fi implementation and exact verification run",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Source work/pfd-003-rust-wifi exact commit c246e73339190941b15202f723c5e2c8db154aaf verified via GitHub readback; exact Windows Actions run 47506762748 in_progress / no conclusion.",
+        "Published v2.0.1 remains unchanged. New source is not merged or published. No new Google infrastructure, no permissions or production data writes.",
+        "Optional Wi-Fi preference refuses configured or uncertain proxy/PAC policy; direct approved Wi-Fi only. Real Windows simultaneous Ethernet/Wi-Fi, full v1.4.33 visual/functional parity and comparative CPU/RAM/export testing remain unverified."
+      ],
+      "next_action": "Check exact run 47506762748, fix any failures, obtain authorized actual Windows dual-interface and parity evidence, then publish only after gates.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/c246e73339190941b15202f723c5e2c8db154aaf",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47506762748"
+      ]
+    },
+    {
+      "id": "PFD-001-E034",
+      "date_vn": "2026-12-05",
+      "topic": "Exact Rust v2.0.2 CI passed; strengthen real-network evidence and idle pool lifecycle",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Exact previous source c246e73339190941b15202f723c5e2c8db154aaf run 47506762748 succeeded: 36/36 tests, Windows release compile, packaged executable synthetic self-test; artifact 15927132323, not release.",
+        "Owner reiterates complete and publish; no new authorization to waive field/parity gates.",
+        "Added actual read-only EXE network verification and safe evidence file, default-route CI probe, immediate previous pool disposal on idle mode change, and no network initialization for confirmed local-only jobs. New source requires fresh CI.",
+        "No Google data, policy, permissions, route or other project changes. Real dual-interface, exact legacy UI/exports and comparable usage remain unverified."
+      ],
+      "next_action": "Verify exact revised Windows CI and actual default HTTPS checks, obtain field evidence and original UI/exports/resource validation before public release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47506762748",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47506762748/artifacts/15927132323",
+        "docs/plans/PFD-003_WIFI_TRANSPORT.md"
+      ]
     }
   ],
   "resume": {
@@ -685,7 +723,8 @@
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
       "B partial read-only backend source contract CI PASS on PR #22; not deployed",
-      "v2.0.1 official publication and exact CI verified; v2.0.2 network source submitted, not tested."
+      "v2.0.1 official publication and exact CI verified; v2.0.2 network source submitted, not tested.",
+      "Previous v2.0.2 exact source CI and synthetic executable PASS (36 tests); strengthened diagnostic and resource lifecycle source pending CI."
     ],
     "in_progress": [
       "PFD-003 Wi-Fi transport Windows verification and full legacy parity"
@@ -697,7 +736,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify exact revised-source Windows CI; resolve defects; real approved dual-interface and original UI/exports/resource acceptance remain mandatory."
+      "Verify exact revised Windows CI and actual default HTTPS checks, obtain field evidence and original UI/exports/resource validation before public release."
     ],
     "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout."
   }

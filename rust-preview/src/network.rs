@@ -7,7 +7,7 @@ use reqwest::blocking::{Client, ClientBuilder};
 use std::{
     io, net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     ops::Deref,
-    sync::{Arc, Mutex, OnceLock, Weak, atomic::{AtomicBool, Ordering}},
+    sync::{Arc, Mutex, OnceLock, Weak, atomic::{AtomicBool, AtomicU64, Ordering}},
     time::{Duration, Instant},
 };
 use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener,TcpStream}, sync::{oneshot,Semaphore}};
@@ -140,6 +140,12 @@ pub fn route_now()->R<Route>{
     if matches!(route,Route::Wifi(_)){direct_policy()?;}
     Ok(route)
 }
+pub fn snapshot()->serde_json::Value{
+    match interfaces(){
+        Ok(a)=>serde_json::json!({"enumeration_ok":true,"ethernet_up":a.iter().filter(|v|v.kind==6).count(),"wifi_up":a.iter().filter(|v|v.kind==71).count(),"wifi_with_ipv4":a.iter().filter(|v|v.kind==71&&!v.ips.is_empty()).count()}),
+        Err(_)=>serde_json::json!({"enumeration_ok":false})
+    }
+}
 pub struct Resolver { cached:Option<(Instant,bool,R<Route>)> }
 impl Resolver{
     pub fn new()->Self{Self{cached:None}}
@@ -230,6 +236,7 @@ async fn connect(a:&Adapter,host:&str)->io::Result<TcpStream>{
     // through Ethernet after a Wi-Fi-selected connection fails.
     if route_now().ok()!=Some(Route::Wifi(a.clone())){return Err(io::Error::other("NETWORK_CHANGED"))}
     let ips=tokio::net::lookup_host((host,443)).await?;
+    if route_now().ok()!=Some(Route::Wifi(a.clone())){return Err(io::Error::other("NETWORK_CHANGED"))}
     let mut last=io::Error::other("DNS_FAILED");
     for addr in ips.filter_map(|x|match x{SocketAddr::V4(v) if destination(*v.ip())=>Some(v),_=>None}).take(8){
         match tokio::time::timeout(Duration::from_secs(3),bound(a,addr)).await{
@@ -240,7 +247,7 @@ async fn connect(a:&Adapter,host:&str)->io::Result<TcpStream>{
     }
     Err(last)
 }
-async fn tunnel(mut downstream:TcpStream,a:Adapter,auth:Arc<str>)->io::Result<()>{
+async fn tunnel(mut downstream:TcpStream,a:Adapter,auth:Arc<str>,verified:Arc<AtomicU64>)->io::Result<()>{
     let host=tokio::time::timeout(Duration::from_secs(3),async{
         let mut header=Vec::with_capacity(1024);
         while header.len()<8192{
@@ -256,12 +263,13 @@ async fn tunnel(mut downstream:TcpStream,a:Adapter,auth:Arc<str>)->io::Result<()
         Ok(Ok(s))=>s,
         _=>{downstream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;return Ok(())}
     };
+    verified.fetch_add(1,Ordering::Relaxed);
     downstream.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").await?;
     // TLS is end to end in reqwest. Neither requests nor credentials are logged.
     tokio::io::copy_bidirectional(&mut downstream,&mut upstream).await?;
     Ok(())
 }
-struct Relay{adapter:Adapter,port:u16,password:String,stop:Option<oneshot::Sender<()>>}
+struct Relay{adapter:Adapter,port:u16,password:String,verified:Arc<AtomicU64>,stop:Option<oneshot::Sender<()>>}
 impl Drop for Relay{fn drop(&mut self){if let Some(s)=self.stop.take(){let _=s.send(());}}}
 impl Relay{
     fn start(adapter:&Adapter)->R<Arc<Self>>{
@@ -270,7 +278,7 @@ impl Relay{
         listener.set_nonblocking(true).map_err(|_|"Không khởi tạo được transport Wi-Fi".to_owned())?;
         let password=uuid::Uuid::new_v4().simple().to_string()+&uuid::Uuid::new_v4().simple().to_string();
         let auth:Arc<str>=format!("Basic {}",base64::engine::general_purpose::STANDARD.encode(format!("pfd:{password}"))).into();
-        let (stop,mut shutdown)=oneshot::channel();let a=adapter.clone();
+        let (stop,mut shutdown)=oneshot::channel();let a=adapter.clone();let verified=Arc::new(AtomicU64::new(0));let counter=verified.clone();
         let (tx,rx)=std::sync::mpsc::sync_channel(1);
         std::thread::Builder::new().name("pfd-wifi-transport".into()).spawn(move||{
             let runtime=match tokio::runtime::Builder::new_current_thread().enable_all().max_blocking_threads(4).build(){
@@ -287,8 +295,8 @@ impl Relay{
                                 Ok((stream,peer))=>{
                                     if !peer.ip().is_loopback(){continue}
                                     let Ok(permit)=slots.clone().try_acquire_owned()else{continue};
-                                    let a=a.clone();let auth=auth.clone();
-                                    tokio::spawn(async move{let _permit=permit;let _=tunnel(stream,a,auth).await;});
+                                    let a=a.clone();let auth=auth.clone();let counter=counter.clone();
+                                    tokio::spawn(async move{let _permit=permit;let _=tunnel(stream,a,auth,counter).await;});
                                 }
                                 Err(_)=>tokio::time::sleep(Duration::from_millis(100)).await,
                             }
@@ -299,7 +307,7 @@ impl Relay{
             runtime.shutdown_timeout(Duration::from_secs(1));
         }).map_err(|_|"Không tạo được worker transport Wi-Fi".to_owned())?;
         if rx.recv_timeout(Duration::from_secs(3)).ok()!=Some(true){return Err("Không khởi động được transport Wi-Fi".into())}
-        Ok(Arc::new(Self{adapter:adapter.clone(),port,password,stop:Some(stop)}))
+        Ok(Arc::new(Self{adapter:adapter.clone(),port,password,verified,stop:Some(stop)}))
     }
 }
 static RELAY:OnceLock<Mutex<Weak<Relay>>>=OnceLock::new();
@@ -309,7 +317,17 @@ fn relay(adapter:&Adapter)->R<Arc<Relay>>{
     let r=Relay::start(adapter)?;*cache=Arc::downgrade(&r);Ok(r)
 }
 pub struct Managed { client:Client, _relay:Option<Arc<Relay>> }
-impl Managed{pub fn route_label(&self)->String{match &self._relay{Some(r)=>format!("Wi-Fi IPv4 (interface {})",r.adapter.index),None=>"Mạng mặc định".into()}}}
+impl Managed{
+    pub fn route_label(&self)->String{match &self._relay{Some(r)=>format!("Wi-Fi IPv4 (interface {})",r.adapter.index),None=>"Mạng mặc định".into()}}
+    pub fn verified_dials(&self)->Option<u64>{self._relay.as_ref().map(|r|r.verified.load(Ordering::Relaxed))}
+    pub fn evidence(&self,before:Option<u64>)->R<serde_json::Value>{
+        match (before,self.verified_dials()){
+            (Some(a),Some(b)) if b>a=>Ok(serde_json::json!({"route":"wifi_ipv4","verified_new_tcp_dials":b-a,"interface_readback":"MATCH","source_ipv4":"MATCH","tls_verified":true})),
+            (None,None)=>Ok(serde_json::json!({"route":"system_default","verified_new_tcp_dials":null,"interface_readback":"NOT_APPLICABLE","source_ipv4":"NOT_CHECKED","tls_verified":true})),
+            _=>Err("Không có bằng chứng socket Wi-Fi mới đã xác minh".into())
+        }
+    }
+}
 impl Deref for Managed{type Target=Client;fn deref(&self)->&Client{&self.client}}
 pub fn build(builder:ClientBuilder,route:&Route)->R<Managed>{
     let (builder,relay)=match route{

@@ -10,3 +10,9 @@ Owner requests Rust, original interface/business, resource efficiency, optional 
 
 ## Policy and lifecycle hardening
 Default route uses reqwest system-proxy discovery plus Windows routing. Optional dual-interface direct Wi-Fi is refused when an environment proxy, Windows proxy/PAC/auto-discovery, or an unverifiable policy is present; do not change those settings to force the feature. This deliberately favors compliance over connectivity. Keep the managed client alive while updater response streams are consumed. Added a local synthetic reqwest CONNECT authentication contract test and Windows socket option/bind test. Neither is a real dual-interface field result.
+
+## 2026-12-05 — CI result and remaining verification
+- Exact prior source c246e73339190941b15202f723c5e2c8db154aaf: GitHub Actions 47506762748 SUCCESS, 36 Rust tests passed (3 library + 33 binary), actual Windows release EXE synthetic self-test passed. SHA-256 EXE 1221167e6eebbc8adfcf1ba630f4a3208c34c6e95b47265e54c75073bffa7801. Artifact 15927132323 is internal, not a public release.
+- Added actual EXE read-only Gateway capability and pinned GitHub repository checks, a per-relay counter incremented only after socket interface/readback/source verification, and a fresh-directory evidence file. CI uses a fresh LOCALAPPDATA and the default route; does not assert dual-network field pass. New source must be rebuilt and verified.
+- Release pools immediately on preference change at idle; skip network initialization for confirmed local-only jobs. No session mutation, OS route change, or data mutation.
+- Remaining: real simultaneous approved Ethernet/Wi-Fi, legacy GUI and export parity, comparable warehouse resource benchmark. Existing release boundary remains. No stable publication, no forced updates.
