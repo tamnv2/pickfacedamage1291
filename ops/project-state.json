@@ -17,14 +17,14 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "V2_0_2_EXACT_RUN_47506762748_IN_PROGRESS",
+    "ci": "PRIOR_36_TESTS_PASS__EXACT_FINAL_RUN_47508465900_IN_PROGRESS",
     "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_PACKAGED_EXE_SELF_TEST_PASS",
-    "field": "V2_0_1_LEGACY_PARITY_NOT_VERIFIED__DUAL_INTERFACE_NOT_RUN",
+    "field": "PHYSICAL_DUAL_INTERFACE_AND_LEGACY_PARITY_NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_0_1_RELEASE_VERIFIED__V2_0_2_SOURCE_BRANCH_ONLY",
-    "source_sha": "c246e73339190941b15202f723c5e2c8db154aaf"
+    "rewrite": "V2_0_2_REVISED_SOURCE_VERIFICATION_ONLY",
+    "source_sha": "712dbc68421c83cdcbf67dfecfc9bcc0d5618fe0"
   },
   "change_control": {
     "serial_order": [
@@ -33,12 +33,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout.",
-    "last_checkpoint": "PFD-001-E033"
+    "last_checkpoint": "PFD-001-E036"
   },
   "blockers": [
     "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
   ],
   "next_actions": [
-    "Check exact run 47506762748, fix any failures, obtain authorized actual Windows dual-interface and parity evidence, then publish only after gates."
+    "Check exact run 47508465900; if success retrieve network-result.json and staged ZIP; obtain authorized physical Windows dual-interface evidence and legacy UI/export/usage acceptance, then publish verified official release without forced migration."
   ]
 }
