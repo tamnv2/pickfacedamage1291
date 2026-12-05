@@ -11,13 +11,13 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
+    "branch": "work/pfd-004-device-tray",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "V2_0_2_EXACT_CI_AND_PUBLICATION_PASS",
+    "ci": "PFD004_EARLY_CI_PASS_LATEST_GATEWAY_PASS_WINDOWS_PENDING",
     "runtime": "V2_0_2_EXE_SELFTEST_AND_DEFAULT_HTTPS_PASS",
     "field": "OWNER_REJECTED_V2_0_2_GUI__OTHER_FIELD_VALIDATION_NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -34,7 +34,9 @@
       "zip_digest": "sha256:283b03a8056b083b9b2174d5d98e5fea4e7d8fbc0328a6ca29d059b8fc143ff1",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.2"
     },
-    "next_change": "PFD-004_DEVICE_IDENTITY_TRAY_NATIVE_GUI_REQUIREMENTS"
+    "next_change": "PFD-004_V2_1_0_CODE_IN_PROGRESS",
+    "pfd004_source_sha": "66a6e0f8dad2a11694260ac44455524ba3b32fba",
+    "pfd004_ci_run": 47513006489
   },
   "change_control": {
     "serial_order": [
@@ -43,13 +45,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E039"
+    "last_checkpoint": "PFD-001-E043"
   },
   "blockers": [
-    "Exact v1.4.33 GUI not accepted by OWNER; physical dual-interface and resource benchmarking unverified",
-    "Device authentication/enrollment and retained administrative privileges need design; no authorization for anonymous access or destructive changes inferred."
+    "Latest Windows CI pending; effective GUI parity and field validation pending; actual owner alias and per-Windows-profile device recovery need verification; live Gateway unchanged"
   ],
   "next_actions": [
-    "Prepare exact native Windows Rust UI parity with actual reference; design device enrollment/revocation within project and revise edit/audit authorization and concurrency; implement upon owner direction, verify actual Windows screenshots and workflows before release."
+    "Check run 47513006489; fix failures, inspect UI and actual tray behavior; verify owner alias and device recovery, then deploy existing scoped Gateway and publish only after checks."
   ]
 }

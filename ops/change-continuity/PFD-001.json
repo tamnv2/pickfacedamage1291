@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E039",
+  "last_checkpoint": "PFD-001-E043",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -807,6 +807,85 @@
         "rust-preview/src/live.rs",
         "apps-script/GoogleGateway/RustEditV2.gs"
       ]
+    },
+    {
+      "id": "PFD-001-E040",
+      "date_vn": "2026-12-05",
+      "topic": "Owner approves PFD-004; stage device protocol and soft deletion source",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner approves minor GUI layout changes, automatic machine ID registration with one-time approval, equal normal business privileges, reversible soft delete with audit, temporary per-session OWNER elevation, OWNER-only device management, optional autostart default off, offline local writes and conflict choice.",
+        "Interpret automatic activation as generating and registering local ID automatically, not granting business access before the separately approved OWNER decision. Proposed OWNER session 15 min; verify existing project owner username (default tamnv2, configurable server property); no permanent OWNER flag. Registry bounded to 300 identities in current script properties; no shared embedded secret.",
+        "Staged explicit device-only Gateway dispatcher, per-device credential digest, pending/approve/revoke, ephemeral OWNER management, cross-device create/edit/catalog, soft-delete/restore with revision and journal, trash read and synthetic tests. No deployment or live writes. Existing legacy routes remain intact.",
+        "Need client device lifecycle, tray/icon, GUI and audit recovery, tests and live deployment only after verification."
+      ],
+      "next_action": "Implement Rust client and tray, compare legacy GUI, test server/client exact source before deploying or publishing.",
+      "evidence": [
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "tools/device-v210.test.mjs"
+      ]
+    },
+    {
+      "id": "PFD-001-E041",
+      "date_vn": "2026-12-05",
+      "topic": "Integrate automatic device identity and temporary OWNER panel into Rust client",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Added MachineGuid-derived pseudonym, separate DPAPI credential, automatic registration, approved offline cache (8h), reconnect and ephemeral OWNER panel.",
+        "Staged client Gateway device envelope, normal cross-device edit/catalog and soft-delete/restore/trash UI. No deployment or field pass; tray/icon and faithful GUI comparison pending."
+      ],
+      "next_action": "Build and test exact source, implement tray/icon and GUI parity, verify audit before publishing.",
+      "evidence": [
+        "rust-preview/src/device.rs",
+        "rust-preview/src/device_admin.rs",
+        "rust-preview/src/live.rs"
+      ]
+    },
+    {
+      "id": "PFD-001-E042",
+      "date_vn": "2026-12-05",
+      "topic": "Windows tray, original icon, device authorization and recovery tests",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Added original damaged-carton icon in resource and GUI, X hide, tray reopen/exit, optional HKCU autostart, and Windows-like styling changes. Not yet field verified against v1.4.33.",
+        "Existing commit 2e9e7914 passed Windows and Gateway CI (47512298637). Tray commit 610634b4 passed Gateway, Windows build in progress (47512703451).",
+        "Hardened trusted server device authorization, recheck inside shared lock, edit intent and audit retry, soft-delete stable retry ID, and protected device audit from legacy audit deletion. Added synthetic soft-delete/restore retry test. No live writes or deployment."
+      ],
+      "next_action": "Verify exact latest commit CI, inspect UI artifacts, resolve failures and perform actual authorized device tests; only then consider live Gateway and EXE release.",
+      "evidence": [
+        "rust-preview/src/tray.rs",
+        "rust-preview/src/icon_art.rs",
+        "rust-preview/build.rs",
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "tools/device-v210.test.mjs"
+      ]
+    },
+    {
+      "id": "PFD-001-E043",
+      "date_vn": "2026-12-05",
+      "topic": "Canonical handoff for PFD-004 staged v2.1.0",
+      "kind": "CHECKPOINT",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Working branch work/pfd-004-device-tray at 66a6e0f8dad2a11694260ac44455524ba3b32fba. First integrated commit 2e9e7914 CI Windows and Gateway success, latest Gateway job passed but latest Windows job in progress when checked.",
+        "New source includes automatic pending enrollment, one-time approval, equal normal device rights, ephemeral owner authentication, tray/autostart/icon, offline queue and reversible report operations. Actual deployment not performed. No official v2.1.0 release.",
+        "Implementation choices not separately approved: 15-minute OWNER session, 8-hour verified offline lease, 300 device records in existing ScriptProperties; OWNER Firebase alias default tamnv2 must be verified. Current identity secret is DPAPI protected per Windows profile; switching profiles on same PC needs explicit recovery design.",
+        "Windows field tests, exact effective v1.4.33 interface comparison, cross-machine production-safe end-to-end, interrupted audit recovery and old pending queue transition remain release gates. No destructive data changes."
+      ],
+      "next_action": "Check run 47513006489; fix failures, inspect UI and actual tray behavior; verify owner alias and device recovery, then deploy existing scoped Gateway and publish only after checks.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-004-device-tray",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47512298637",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47512703451",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47513006489"
+      ]
     }
   ],
   "resume": {
@@ -819,7 +898,8 @@
       "2026-12-04: Rust desktop rewrite, new UI, existing Google backend only, standard Internet, multi-user concurrent entry",
       "2026-12-04 OWNER clarification: original v1.4.33 UI and business workflows are mandatory; no arbitrary redesign, Rust and normal Internet/usage optimizations only; multi-user retained.",
       "2026-12-05 OWNER: keep original UI and business, Rust, optional Wi-Fi preference when both adapters are connected, normal approved Internet, official release only.",
-      "2026-12-05: OWNER requests v1.4.33 exact GUI except approved account removal/additions, relevant icon, hide to tray on X, device-based automatic access, concurrent creation and cross-device report edits with audit."
+      "2026-12-05: OWNER requests v1.4.33 exact GUI except approved account removal/additions, relevant icon, hide to tray on X, device-based automatic access, concurrent creation and cross-device report edits with audit.",
+      "PFD-004 owner approved 8 choices plus automatic device ID and per-session OWNER elevation."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -830,7 +910,7 @@
       "Official v2.0.2 public opt-in release verified, exact release workflow PASS."
     ],
     "in_progress": [
-      "PFD-004 requirements recorded; implementation not started"
+      "PFD-004 device identity and original GUI implementation"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -839,7 +919,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Prepare exact native Windows Rust UI parity with actual reference; design device enrollment/revocation within project and revise edit/audit authorization and concurrency; implement upon owner direction, verify actual Windows screenshots and workflows before release."
+      "Check run 47513006489; fix failures, inspect UI and actual tray behavior; verify owner alias and device recovery, then deploy existing scoped Gateway and publish only after checks."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
