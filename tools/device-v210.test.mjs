@@ -9,8 +9,8 @@ function fake(){
  const c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)??null,setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k),getKeys:()=>[...props.keys()]})},
   sha256TextV140_:v=>crypto.createHash('sha256').update(v).digest('hex'),
   normalizeUsername_:v=>v.trim().toLowerCase(),
-  loginByUsername_:(u,p)=>{if(u!=='tamnv2'||p!=='synthetic-test')throw Error('bad');return {id_token:'test'};},
-  authenticateFirebase_:()=>({uid:'synthetic-owner',profile:{username:'tamnv2',role:'admin'}}),
+  loginByUsername_:(u,p)=>{if(u!=='admin'||p!=='synthetic-test')throw Error('bad');return {id_token:'test'};},
+  authenticateFirebase_:()=>({uid:'synthetic-owner',profile:{username:'admin',role:'admin'}}),
   withGatewayLockV2_:f=>{assert.equal(lock,false);lock=true;try{return f()}finally{lock=false}},
   verifyFixedResources_:()=>{},appendAuditV140_:(a,p)=>audit.push({a,p}),
   Utilities:{getUuid:()=>crypto.randomUUID()},
@@ -21,7 +21,7 @@ function fake(){
  vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/DeviceV210.gs','utf8'),c);
  const a={device_id:'pc-'+'a'.repeat(32),secret:'b'.repeat(64)},b={device_id:'pc-'+'c'.repeat(32),secret:'d'.repeat(64)},nonce='e'.repeat(64);
  const run=(device,operation,payload={})=>c.deviceV210Dispatch_({device,operation,payload});
- const elevate=()=>run(a,'owner_start',{username:'tamnv2',password:'synthetic-test',session_nonce:nonce});
+ const elevate=()=>run(a,'owner_start',{username:'admin',password:'synthetic-test',session_nonce:nonce});
  const set=(target,status)=>run(a,'device_set_status',{owner_nonce:nonce,target_id:target.device_id,status,confirmed:true});
  return {c,props,audit,calls,a,b,nonce,run,elevate,set};
 }
@@ -85,4 +85,18 @@ test('legacy Firebase profile cannot self-assert device_verified',()=>{
  const profile={role:'user',username:'legacy',device_verified:true,permissions:{view_reports:true}};
  assert.throws(()=>c.rustEditAuthorize_(profile,{created_by:'other'}));
  assert.doesNotThrow(()=>c.rustEditAuthorize_(profile,{created_by:'other'},true));
+});
+
+test('OWNER hotfix accepts confirmed admin only; rejects old username, wrong password, non-admin profile and stale grants',()=>{
+ const f=fake();f.run(f.a,'enroll');
+ f.props.set('PFD210_OWNER_USERNAME','tamnv2'); // stale override must not change the approved principal
+ assert.throws(()=>f.run(f.a,'owner_start',{username:'tamnv2',password:'synthetic-test',session_nonce:f.nonce}),/OWNER_DENIED/);
+ assert.throws(()=>f.run(f.a,'owner_start',{username:'admin',password:'synthetic-wrong',session_nonce:f.nonce}),/bad/);
+ f.c.authenticateFirebase_=()=>({uid:'synthetic-owner',profile:{username:'admin',role:'user'}});
+ assert.throws(()=>f.elevate(),/OWNER_DENIED/);
+ f.c.authenticateFirebase_=()=>({uid:'synthetic-owner',profile:{username:'admin',role:'admin'}});
+ assert(f.elevate().expires_at>Date.now());
+ const k='PFD210_OWNER_SESSION_'+f.a.device_id;const session=JSON.parse(f.props.get(k));delete session.owner_username;f.props.set(k,JSON.stringify(session));
+ assert.throws(()=>f.run(f.a,'devices_list',{owner_nonce:f.nonce}),/OWNER_EXPIRED/);
+ f.elevate();f.set(f.a,'approved');assert.equal(f.run(f.a,'status').status,'approved');
 });

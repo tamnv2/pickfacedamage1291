@@ -4,6 +4,8 @@ const DEVICE_PREFIX_V210='PFD210_DEVICE_';
 const DEVICE_OWNER_PREFIX_V210='PFD210_OWNER_SESSION_';
 const DEVICE_MAX_V210=300;
 const DEVICE_OWNER_TTL_V210=15*60*1000;
+// OWNER confirmed existing Firebase administrator account; not a password.
+const DEVICE_OWNER_USERNAME_V210='admin';
 function deviceV210Id_(v){return typeof v==='string'&&/^pc-[a-f0-9]{32}$/.test(v);}
 function deviceV210Secret_(v){return typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);}
 function deviceV210Equal_(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0;}
@@ -43,14 +45,14 @@ function deviceV210Auth_(d){
 // on a device. Credential confirmation is required again for every new session.
 function deviceV210OwnerStart_(d,p){
  if(!deviceV210Secret_(p?.session_nonce)||typeof p.username!=='string'||typeof p.password!=='string'||!p.password||p.password.length>512)throw Error('OWNER_INVALID');
- const expected=deviceV210Props_().getProperty('PFD210_OWNER_USERNAME')||'tamnv2';
+ const expected=DEVICE_OWNER_USERNAME_V210;
  if(normalizeUsername_(p.username)!==normalizeUsername_(expected))throw Error('OWNER_DENIED');
  const login=loginByUsername_(p.username,p.password),auth=authenticateFirebase_(login.id_token);
  if(String(auth.profile.role).toLowerCase()!=='admin'||normalizeUsername_(auth.profile.username)!==normalizeUsername_(expected))throw Error('OWNER_DENIED');
  return withGatewayLockV2_(()=>{
   const current=deviceV210Read_(d.device_id);if(!current||current.status==='revoked')throw Error('DEVICE_REVOKED');
   const expires=Date.now()+DEVICE_OWNER_TTL_V210;
-  deviceV210Props_().setProperty(DEVICE_OWNER_PREFIX_V210+d.device_id,JSON.stringify({digest:sha256TextV140_(d.device_id+':'+p.session_nonce),expires,owner_uid:auth.uid}));
+  deviceV210Props_().setProperty(DEVICE_OWNER_PREFIX_V210+d.device_id,JSON.stringify({digest:sha256TextV140_(d.device_id+':'+p.session_nonce),expires,owner_uid:auth.uid,owner_username:expected}));
   return {expires_at:expires};
  });
 }
@@ -59,7 +61,7 @@ function deviceV210Owner_(d,nonce){
  const raw=deviceV210Props_().getProperty(DEVICE_OWNER_PREFIX_V210+d.device_id);
  if(!raw)throw Error('OWNER_REQUIRED');
  const s=JSON.parse(raw);
- if(!Number.isSafeInteger(s.expires)||s.expires<=Date.now()||!deviceV210Equal_(s.digest,sha256TextV140_(d.device_id+':'+nonce)))throw Error('OWNER_EXPIRED');
+ if(s.owner_username!==DEVICE_OWNER_USERNAME_V210||!Number.isSafeInteger(s.expires)||s.expires<=Date.now()||!deviceV210Equal_(s.digest,sha256TextV140_(d.device_id+':'+nonce)))throw Error('OWNER_EXPIRED');
  return s;
 }
 function deviceV210Manage_(d,p,action){

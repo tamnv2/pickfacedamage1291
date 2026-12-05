@@ -88,3 +88,8 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 - Cho điều chỉnh nhẹ bố cục nhưng giữ giao diện v1.4.33. ID máy tự sinh/đăng ký; OWNER duyệt một lần cho quyền nghiệp vụ. Mọi máy duyệt cùng nhập, sửa, xuất, cập nhật SKU và xóa mềm/khôi phục có xác nhận và audit. Xử lý xung đột bằng lựa chọn người dùng, offline nhập/sửa local và tự đồng bộ.
 - Quản lý máy chỉ OWNER; quyền OWNER kích hoạt từng phiên, không lưu vĩnh viễn. Đề xuất kỹ thuật: phiên 15 phút, xác minh tài khoản OWNER hiện có khi cần, tự hết hạn. Auto-start tùy chọn mặc định tắt, X xuống tray.
 - Không bỏ xác thực máy chủ, không cấp quyền dữ liệu cho ID chưa duyệt, không xóa cứng/ảnh/audit. Giữ toàn bộ tài nguyên trong scope.
+
+## 2026-12-05 — Sửa định danh tài khoản OWNER
+
+- OWNER xác nhận tên tài khoản quản trị bản cũ là `admin`, không phải `tamnv2`. Dùng chính mật khẩu Firebase hiện tại, xác minh quyền admin và phiên 15 phút; không đổi mật khẩu, không cho mọi tài khoản quản trị tự động thành OWNER.
+- Sửa server để bản v2.1.0 hiện có dùng được bằng cách nhập `admin` vào trường tên tài khoản. Không thay EXE, dữ liệu hoặc quyền máy đã duyệt.

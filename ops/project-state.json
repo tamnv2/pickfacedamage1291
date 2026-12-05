@@ -16,7 +16,7 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V26_LIVE_CAPABILITY_AND_NEGATIVE_AUTH_PASS",
+    "deploy": "GAS_V26_OWNER_ALIAS_HOTFIX_PENDING",
     "ci": "PFD004_FINAL_CI_PASS_39_RUST_30_GATEWAY",
     "runtime": "V2_1_0_EXE_SELFTEST_PASS",
     "field": "NOT_VERIFIED_ACTUAL_OWNER_TWO_PC_GUI_WIFI_RESOURCE",
@@ -35,7 +35,7 @@
       "exe_sha256": "1e9114a1adf15101f32816fce3f4c87562887620d73d1abc782584f1d5b45623",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.0"
     },
-    "next_change": "PFD004_RELEASED_FIELD_NOT_VERIFIED",
+    "next_change": "PFD004_OWNER_ADMIN_ALIAS_HOTFIX_PENDING",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291
@@ -47,12 +47,13 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E047"
+    "last_checkpoint": "PFD-001-E048"
   },
   "blockers": [
+    "OWNER_DENIED reported by owner; actual authentication remains unverified until owner retries.",
     "Field validation not performed: actual OWNER login, two Windows PCs, physical Wi-Fi/Ethernet, exact legacy GUI and CPU/RAM. Official release completed."
   ],
   "next_actions": [
-    "Owner may install official v2.1.0 voluntarily and verify the real Windows/device workflows; preserve existing pending local records and original v1.4.33 until migration is safe."
+    "Verify exact hotfix CI and deployed Gateway receipt, then ask owner to type admin in existing v2.1.0 username field and authenticate locally."
   ]
 }

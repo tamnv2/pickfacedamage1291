@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E047",
+  "last_checkpoint": "PFD-001-E048",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -961,6 +961,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47518276873",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47519103291"
       ]
+    },
+    {
+      "id": "PFD-001-E048",
+      "date_vn": "2026-12-05",
+      "topic": "OWNER confirms administrator username admin; fix OWNER_DENIED",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner reports denial with correct legacy password and confirms actual legacy username admin. Prior implementation assumed tamnv2 incorrectly.",
+        "Server-only hotfix pins confirmed admin alias, retains Firebase password authentication, active profile/admin role, per-device credential and 15-minute session. Old owner grants without matching principal require fresh authentication. No password reset, account change, device approval or new EXE.",
+        "Added regression for stale override, incorrect password, wrong username, non-admin role and old grant. Deployment pinned to exact verified Gateway v26 source; no release overwrite."
+      ],
+      "next_action": "Verify exact hotfix CI and deployed Gateway receipt, then ask owner to type admin in existing v2.1.0 username field and authenticate locally.",
+      "evidence": [
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "tools/device-v210.test.mjs",
+        ".github/workflows/deploy-apps-script.yml"
+      ]
     }
   ],
   "resume": {
@@ -993,7 +1012,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Owner may install official v2.1.0 voluntarily and verify the real Windows/device workflows; preserve existing pending local records and original v1.4.33 until migration is safe."
+      "Verify exact hotfix CI and deployed Gateway receipt, then ask owner to type admin in existing v2.1.0 username field and authenticate locally."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
