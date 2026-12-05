@@ -191,7 +191,8 @@ jobs:
           REMOTE="$REMOTE" python3 - <<'PY'
           import os, pathlib, subprocess, json
           root=pathlib.Path(os.environ['REMOTE'])/'source'
-          approved=['5d134a1cf6b95a9a71d2a495cba312052eca3401']
+          approved=['b062179ab9af42d4941cb749638c8e2717682a7b']
+          if os.environ.get('PREVIOUS_VERSION')!='25': raise SystemExit('Expected deployed Apps Script version 25')
           files={p.name:p for p in root.iterdir() if p.is_file()}
           def matches(old):
               expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
