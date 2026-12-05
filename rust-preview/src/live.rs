@@ -13,12 +13,12 @@ fn gateway()->R<reqwest::Url>{
  let u=reqwest::Url::parse(cfg["google_gateway_url"].as_str().ok_or("Thiếu URL Gateway")?).map_err(|_|"URL Gateway sai")?;
  if u.scheme()!="https"||u.host_str()!=Some("script.google.com")||!u.path().starts_with("/macros/s/")||!u.path().ends_with("/exec")||u.port().is_some()||!u.username().is_empty()||u.password().is_some()||u.query().is_some()||u.fragment().is_some(){return Err("Gateway ngoài phạm vi".into());} Ok(u)
 }
-fn client(gas:bool)->R<Client>{
+fn client(gas:bool,route:&crate::network::Route)->R<crate::network::Managed>{
  let mut b=Client::builder().no_proxy().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(35)).pool_idle_timeout(Duration::from_secs(90));
  b=if gas{b.redirect(reqwest::redirect::Policy::custom(|a|{
   if a.previous().len()<4&&a.url().scheme()=="https"&&matches!(a.url().host_str(),Some("script.google.com"|"script.googleusercontent.com"))&&a.url().port().is_none(){a.follow()}else{a.stop()}
  }))}else{b.redirect(reqwest::redirect::Policy::none())};
- b.build().map_err(|_|"Không tạo được HTTP client".into())
+ crate::network::build(b,route)
 }
 fn post(c:&Client,body:Value)->R<Value>{
  let limit=if body["action"]=="get_image"{80*1024*1024u64}else{16*1024*1024u64};
@@ -188,8 +188,18 @@ fn cached_image(c:&Client,s:&Session,im:&Value)->R<Vec<u8>>{
 }
 fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  let mut session:Option<Session>=None;
- let gas=client(true);let direct=client(false);
+ let mut resolver=crate::network::Resolver::new();
+ let mut current:Option<R<crate::network::Route>>=None;
+ let mut gas:R<crate::network::Managed>=Err("Chưa tạo HTTP client".into());
+ let mut direct:R<crate::network::Managed>=Err("Chưa tạo HTTP client".into());
  while let Ok(job)=rx.recv(){
+  let selected=resolver.route();
+  if current.as_ref()!=Some(&selected)||gas.is_err()||direct.is_err(){
+   // Jobs are serial: in-flight writes finish before the route/pool changes.
+   gas=selected.as_ref().map_err(Clone::clone).and_then(|r|client(true,r));
+   direct=selected.as_ref().map_err(Clone::clone).and_then(|r|client(false,r));
+   current=Some(selected);
+  }
   let started=Instant::now();let operation=match &job{Job::Login(..)=>"LOGIN",Job::LoginCached=>"OFFLINE_LOGIN",Job::Logout=>"LOGOUT",Job::Save(..)=>"SAVE_LOCAL",Job::SyncPending|Job::Send(..)=>"SYNC_REPORT",Job::Pull(..)=>"PULL_CHANGES",Job::Edit(..)|Job::SyncEdits|Job::RetryEdit(..)=>"EDIT_REPORT",Job::Export(..)=>"EXPORT",Job::Import(..)|Job::CommitCatalog(..)=>"SKU_IMPORT",_=>"OPERATION"};let prior_uid=session.as_ref().map(|s|s.uid.clone());
   let result: R<Event>=(|| {if !matches!(&job,Job::Login(..)|Job::LoginCached|Job::ResumeOnline(..)|Job::Logout|Job::Reconnect|Job::ResetPassword(..)){if let Some(s)=session.as_ref(){if s.offline&&s.last_verified.elapsed()>=Duration::from_secs(OFFLINE_LIMIT){return Err("AUTH_REVOKED: Phiên offline đã hết hạn; dữ liệu đã lưu vẫn được giữ".into());}}}match job{
    Job::Logout=>{if let Some(s)=session.as_ref(){let _=audit(s,"LOGOUT",json!({}));if let Ok(c)=gas.as_ref(){let _=flush_audit(c,s);}}session=None;crate::secure::clear()?;Ok(Event::Logout)}
@@ -551,6 +561,7 @@ pub struct LiveUi{
 }
 impl LiveUi{
  pub fn ready_for_update(&self)->bool{!self.busy&&self.profile.is_none()}
+ pub fn network_change_allowed(&self)->bool{!self.busy&&!self.saving}
  pub fn new()->Self{let (allow_offline,remember)=crate::secure::preferences();Self::with_preferences(allow_offline,remember)}
  fn with_preferences(allow_offline:bool,remember:bool)->Self{Self{user:String::new(),password:String::new(),profile:None,status:"Chưa đăng nhập".into(),entry_selected:0,preview_path:None,entry_photo:None,preview_rx:None,preview_error:String::new(),paste_rx:None,edit_paste_rx:None,report_all:false,report_date:chrono::Local::now().format("%Y-%m-%d").to_string(),report_all_confirm:false,logs_view:false,logs_status:"Chưa làm mới".into(),logs_confirm:false,next_telemetry:Instant::now()+Duration::from_secs(1800),usage_due:false,logs_due:false,usage_aggregate:Value::Null,usage_status:"Chưa tổng hợp".into(),selected_reports:std::collections::BTreeSet::new(),delete_many:vec![],worker:None,busy:false,saving:false,next_refresh:Instant::now()+Duration::from_secs(300),next_edit:Instant::now(),load_edits:false,products:BTreeMap::new(),reports:BTreeMap::new(),product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember,allow_offline,auto_resume:remember,account_view:false,account_kind:1,account_value:String::new(),account_password:String::new(),account_confirm:false,user_draft:None,admin_password:String::new(),admin_confirm:false,edit_queue:vec![],archive_confirm:None,catalog_refresh:false,report_refresh:false,audit_due:false,view_image:None,image_zoom:1.0,image_report:None,migration_confirm:false,audit_delete_confirm:false,audit_from:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_to:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_password:String::new(),local_skus:vec![],sku_approve:None,rebase_confirm:None}}
  fn clear(&mut self){self.entry_selected=0;self.preview_path=None;self.entry_photo=None;self.preview_rx=None;self.preview_error.clear();self.paste_rx=None;self.edit_paste_rx=None;self.report_all=false;self.report_all_confirm=false;self.logs_view=false;self.logs_status="Chưa làm mới".into();self.logs_confirm=false;self.usage_due=false;self.logs_due=false;self.usage_aggregate=Value::Null;self.usage_status="Chưa tổng hợp".into();self.next_telemetry=Instant::now()+Duration::from_secs(1800);self.selected_reports.clear();self.delete_many.clear();self.report_date=chrono::Local::now().format("%Y-%m-%d").to_string();self.products.clear();self.reports.clear();self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.saving=false;self.load_edits=false;self.next_refresh=Instant::now()+Duration::from_secs(300);self.next_edit=Instant::now();self.account_view=false;self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.edit_queue.clear();self.archive_confirm=None;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.view_image=None;self.image_report=None;self.migration_confirm=false;self.audit_delete_confirm=false;self.audit_password.clear();self.local_skus.clear();self.sku_approve=None;self.rebase_confirm=None;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}

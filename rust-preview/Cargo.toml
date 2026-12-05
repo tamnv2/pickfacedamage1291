@@ -1,6 +1,6 @@
 [package]
 name = "pickface-damage-preview"
-version = "2.0.1"
+version = "2.0.2"
 edition = "2021"
 publish = false
 
@@ -35,3 +35,10 @@ tempfile = "3"
 opt-level = 2
 lto = "thin"
 strip = true
+
+[dependencies.tokio]
+version = "1"
+features = ["rt","net","io-util","sync","time","macros"]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation","Win32_NetworkManagement_IpHelper","Win32_NetworkManagement_Ndis","Win32_Networking_WinSock"] }

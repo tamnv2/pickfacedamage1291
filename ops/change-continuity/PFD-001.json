@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E030",
+  "last_checkpoint": "PFD-001-E031",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -632,6 +632,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47380651179",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47380097653"
       ]
+    },
+    {
+      "id": "PFD-001-E031",
+      "date_vn": "2026-12-05",
+      "topic": "Owner requests Rust parity, normal Internet, optional dual-interface Wi-Fi preference and official release",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Confirmed official v2.0.1 release and exact successful CI; v1.4.33 remains visual/workflow baseline.",
+        "Owner requests optional Wi-Fi preference only during simultaneous Ethernet/Wi-Fi; off preserves default routing. Existing Google infrastructure unchanged; no Office bypass or unauthorized routes.",
+        "Submitted scoped Rust transport source for Windows verification on work/pfd-003-rust-wifi; all reqwest clients covered, no OS network changes. Field and visual parity remain unverified; no new release."
+      ],
+      "next_action": "Verify exact Windows CI; resolve any compilation/test failures; require authorized real dual-interface and legacy parity evidence before stable publication.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.1",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47382409434",
+        "docs/plans/PFD-003_WIFI_TRANSPORT.md"
+      ]
     }
   ],
   "resume": {
@@ -642,24 +661,26 @@
       "Legacy and Cloud Run coexist; retire legacy only after an explicit future Owner command",
       "OWNER explicitly approved V2 read-only legacy history and V2 separate own writes (old PCs see legacy only)",
       "2026-12-04: Rust desktop rewrite, new UI, existing Google backend only, standard Internet, multi-user concurrent entry",
-      "2026-12-04 OWNER clarification: original v1.4.33 UI and business workflows are mandatory; no arbitrary redesign, Rust and normal Internet/usage optimizations only; multi-user retained."
+      "2026-12-04 OWNER clarification: original v1.4.33 UI and business workflows are mandatory; no arbitrary redesign, Rust and normal Internet/usage optimizations only; multi-user retained.",
+      "2026-12-05 OWNER: keep original UI and business, Rust, optional Wi-Fi preference when both adapters are connected, normal approved Internet, official release only."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
-      "B partial read-only backend source contract CI PASS on PR #22; not deployed"
+      "B partial read-only backend source contract CI PASS on PR #22; not deployed",
+      "v2.0.1 official publication and exact CI verified; v2.0.2 network source submitted, not tested."
     ],
     "in_progress": [
-      "Exact-source Windows official v2.0.1 opt-in release gates"
+      "PFD-003 Wi-Fi transport Windows verification and full legacy parity"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Field validation and exact legacy appearance/export comparison not yet verified"
+      "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify exact v2.0.1 workflow, public release and asset digest; then record actual receipt. Do not report publication before it exists."
+      "Verify exact Windows CI; resolve any compilation/test failures; require authorized real dual-interface and legacy parity evidence before stable publication."
     ],
-    "release_boundary": "OWNER requests official v2.0.1; publish only after automated exact-source gates and readback. Keep v1.4.33 latest; no forced rollout or field acceptance claim."
+    "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout."
   }
 }

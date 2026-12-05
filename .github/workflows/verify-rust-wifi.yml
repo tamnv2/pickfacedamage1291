@@ -1,0 +1,42 @@
+name: PFD Rust Wi-Fi verification (no publish)
+on:
+  push:
+    branches: [work/pfd-003-rust-wifi]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify project continuity
+        run: python tools/project_memory_guard.py
+      - name: Test and build exact Rust source
+        working-directory: rust-preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PFD_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'pfd-wifi-ui'
+          cargo test --all-targets
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          $exe = (Resolve-Path target/release/pickface-damage-preview.exe).Path
+          $dir = Join-Path $env:RUNNER_TEMP ('pfd-selftest-'+[guid]::NewGuid().ToString('N'))
+          $p = Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Executable self-test failed' }
+          $r = Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
+          if ($r.ok -ne $true -or $r.version -ne '2.0.2' -or $r.live_writes -ne $false) { throw 'Wrong self-test evidence' }
+          $r | ConvertTo-Json -Depth 4
+          Get-FileHash $exe -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfd-v202-internal-verification
+          path: |
+            rust-preview/target/release/pickface-damage-preview.exe
+            rust-preview/Cargo.lock
+            ${{ runner.temp }}/pfd-wifi-ui/*.png
+          if-no-files-found: error
+          retention-days: 7
