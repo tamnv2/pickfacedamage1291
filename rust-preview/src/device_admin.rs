@@ -25,26 +25,26 @@ impl Panel{
  }
  pub fn show(&mut self,ui:&mut egui::Ui,ctx:&egui::Context){
   use crate::design;
-  let width=ui.available_width();let left=(width*0.35-4.).max(300.);let right=(width-left-12.).max(400.);
+  let width=ui.available_width();let left=(width*0.36-8.).max(300.);let right=(width-left-16.).max(400.);
   ui.horizontal_top(|ui|{
    ui.allocate_ui_with_layout(egui::vec2(left,0.),egui::Layout::top_down(egui::Align::Min),|ui|{
     ui.set_width(left);ui.set_max_width(left);
     design::section(ui,"key","Kích hoạt OWNER",|ui|{ui.set_width(left-34.);ui.set_min_height((ctx.screen_rect().height()-235.).max(420.));
      design::info(ui,"Xác thực OWNER để phê duyệt máy tính","Sau khi kích hoạt, bạn có thể quản lý danh sách máy tính đã đăng ký. Quyền quản lý chỉ có hiệu lực trong từng phiên.");
      ui.add_space(12.);
-     ui.label("Tài khoản OWNER");ui.add_enabled(false,egui::TextEdit::singleline(&mut "admin".to_owned()).desired_width(f32::INFINITY));
+     ui.label("Tài khoản OWNER");let mut account="admin".to_owned();let w=ui.available_width();design::field(ui,&mut account,w,false);
      if !self.active(){
       ui.add_enabled_ui(self.pending.is_none(),|ui|{
-       ui.label("Mật khẩu OWNER *");ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(f32::INFINITY));
-       ui.label("Mã kích hoạt *");ui.add(egui::TextEdit::singleline(&mut self.clock_code).password(true).char_limit(128).desired_width(f32::INFINITY));
+       ui.label("Mật khẩu OWNER *");ui.add_sized([ui.available_width(),42.],egui::TextEdit::singleline(&mut self.password).password(true));
+       ui.label("Mã kích hoạt *");ui.add_sized([ui.available_width(),42.],egui::TextEdit::singleline(&mut self.clock_code).password(true).char_limit(128));
        
        ui.add_space(12.);
        let valid=!self.password.is_empty()&&self.clock_code.len()>=8&&self.clock_code.bytes().all(|b|b.is_ascii_digit());
-       if ui.add_enabled(valid,design::primary("Kích hoạt OWNER").min_size(egui::vec2(ui.available_width(),42.))).clicked(){let nonce=crate::device::nonce();self.nonce=Some(nonce.clone());let password=std::mem::take(&mut self.password);let clock=std::mem::take(&mut self.clock_code);self.send(ctx,Action::Start,"owner_start_clock",json!({"username":"admin","password":password,"clock_code":clock,"session_nonce":nonce}));}
+       if design::icon_button(ui,"key","Kích hoạt OWNER",valid,true,egui::vec2(ui.available_width(),48.)).clicked(){let nonce=crate::device::nonce();self.nonce=Some(nonce.clone());let password=std::mem::take(&mut self.password);let clock=std::mem::take(&mut self.clock_code);self.send(ctx,Action::Start,"owner_start_clock",json!({"username":"admin","password":password,"clock_code":clock,"session_nonce":nonce}));}
       });
      }else{
-      design::status(ui,true,"Đã kích hoạt OWNER");let remaining=self.expires.unwrap().saturating_duration_since(Instant::now()).as_secs();ui.label(format!("Thời gian còn lại: {:02}:{:02}",remaining/60,remaining%60));
-      if ui.add_enabled(self.pending.is_none(),egui::Button::new("Kết thúc quyền OWNER")).clicked(){if let Some(n)=self.nonce.clone(){self.send(ctx,Action::End,"owner_end",json!({"owner_nonce":n}));}}
+      design::panel(ui,|ui|{design::status(ui,true,"Đã kích hoạt OWNER");let remaining=self.expires.unwrap().saturating_duration_since(Instant::now()).as_secs();ui.label(format!("Thời gian còn lại: {:02}:{:02}",remaining/60,remaining%60));
+      if ui.add_enabled(self.pending.is_none(),egui::Button::new("Kết thúc quyền OWNER")).clicked(){if let Some(n)=self.nonce.clone(){self.send(ctx,Action::End,"owner_end",json!({"owner_nonce":n}));}}});
      }
      ui.add_space(8.);ui.label(&self.status);if self.pending.is_some(){ui.spinner();}
     });
@@ -55,18 +55,18 @@ impl Panel{
      design::info(ui,"Máy tính tự đăng ký và cần được OWNER phê duyệt một lần","Khi cài đặt ứng dụng, máy tính sẽ tự động đăng ký vào hệ thống. Sau khi phê duyệt, máy có thể sử dụng bình thường.");
      if !self.active(){ui.add_space(15.);ui.label("Xác thực OWNER để xem danh sách và quản lý thiết bị.");return;}
      ui.horizontal_wrapped(|ui|{
-      ui.add(egui::TextEdit::singleline(&mut self.search).desired_width(190.).hint_text("Tìm theo ID máy..."));
-      egui::ComboBox::from_id_salt("device_filter").selected_text(&self.filter).show_ui(ui,|ui|{for name in ["Tất cả trạng thái","Chờ duyệt","Đã duyệt","Đã thu hồi"]{ui.selectable_value(&mut self.filter,name.to_owned(),name);}});
+      ui.add(egui::TextEdit::singleline(&mut self.search).desired_width((right*0.40-35.).max(150.)).hint_text("Tìm theo ID máy..."));
+      egui::ComboBox::from_id_salt("device_filter").width((right*0.28-25.).max(115.)).selected_text(&self.filter).show_ui(ui,|ui|{for name in ["Tất cả trạng thái","Chờ duyệt","Đã duyệt","Đã thu hồi"]{ui.selectable_value(&mut self.filter,name.to_owned(),name);}});
       if ui.add_enabled(self.pending.is_none(),egui::Button::new("Làm mới")).clicked(){self.list(ctx);}
      });
      let status=|v:&Value|match v["status"].as_str(){Some("approved")=>"Đã duyệt",Some("revoked")=>"Đã thu hồi",_=>"Chờ duyệt"};
      let rows:Vec<_>=self.rows.iter().filter(|v|v["device_id"].as_str().unwrap_or("").to_lowercase().contains(&self.search.to_lowercase())&&(self.filter=="Tất cả trạng thái"||self.filter==status(v))).collect();
      let mut chosen=None;
      egui::ScrollArea::horizontal().id_salt("owner_table_scroll").show(ui,|ui|{
-      egui_extras::TableBuilder::new(ui).striped(true).resizable(true).max_scroll_height((ctx.screen_rect().height()-365.).max(180.)).cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-       .column(egui_extras::Column::initial(155.).at_least(100.)).column(egui_extras::Column::initial(92.)).column(egui_extras::Column::initial(128.)).column(egui_extras::Column::initial(128.)).column(egui_extras::Column::initial(85.))
+      egui_extras::TableBuilder::new(ui).striped(true).resizable(true).min_scrolled_height((ctx.screen_rect().height()-420.).max(180.)).max_scroll_height((ctx.screen_rect().height()-420.).max(180.)).cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+       .column(egui_extras::Column::initial((right*0.19).max(115.))).column(egui_extras::Column::initial(125.)).column(egui_extras::Column::initial(150.)).column(egui_extras::Column::initial(150.)).column(egui_extras::Column::remainder().at_least(100.))
        .header(34.,|mut header|{for text in ["ID máy","Trạng thái","Đăng ký lúc","Phê duyệt lúc","Thao tác"]{header.col(|ui|{ui.strong(text);});}})
-       .body(|body|{body.rows(36.,rows.len(),|mut row|{let v=rows[row.index()];let id=v["device_id"].as_str().unwrap_or("");let approved=v["status"]=="approved";
+       .body(|body|{body.rows(50.,rows.len(),|mut row|{let v=rows[row.index()];let id=v["device_id"].as_str().unwrap_or("");let approved=v["status"]=="approved";
         row.col(|ui|{ui.add(egui::Label::new(id).truncate()).on_hover_text(id);});
         row.col(|ui|{ui.colored_label(if approved{egui::Color32::from_rgb(22,125,56)}else if v["status"]=="revoked"{egui::Color32::from_rgb(170,35,35)}else{egui::Color32::from_rgb(172,96,15)},status(v));});
         for k in ["registered_at","approved_at"]{row.col(|ui|{let text=v[k].as_str().and_then(|s|chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d|d.with_timezone(&chrono::FixedOffset::east_opt(7*3600).unwrap()).format("%d/%m/%Y %H:%M").to_string()).unwrap_or("-".into());ui.label(text);});}
