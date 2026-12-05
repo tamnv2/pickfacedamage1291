@@ -29,9 +29,10 @@ fn main() -> eframe::Result<()> {
   let result=args.get(2).ok_or("Thiếu thư mục kiểm tra".to_owned()).and_then(|p|selftest::run(std::path::Path::new(p)));
   if let Err(e)=result{eprintln!("{e}");std::process::exit(1)}return Ok(())
  }
- if args.get(1).and_then(|x|x.to_str())==Some("--tray-self-test"){
-  let result=args.get(2).ok_or("Thiếu file kiểm tra".to_owned()).and_then(|p|tray::lifecycle_test(std::path::Path::new(p)));
-  if let Err(e)=result{eprintln!("{e}");std::process::exit(1)}return Ok(())
+ if matches!(args.get(1).and_then(|x|x.to_str()),Some("--tray-self-test"|"--tray-eframe-test")){
+  let Some(output)=args.get(2)else{std::process::exit(1)};let p=std::path::Path::new(output);
+  let result=if args[1]=="--tray-eframe-test"{tray::eframe_lifecycle_test(p)}else{tray::lifecycle_test(p)};
+  if let Err(e)=result{if !p.exists(){let _=std::fs::write(p,serde_json::to_vec_pretty(&serde_json::json!({"ok":false,"error":e,"live_writes":false})).unwrap_or_default());}std::process::exit(1)}return Ok(())
  }
  if args.get(1).and_then(|x|x.to_str())==Some("--network-check"){
   let result=args.get(2).ok_or("Thiếu thư mục kiểm tra".to_owned()).and_then(|p|network_check::run(std::path::Path::new(p)));
