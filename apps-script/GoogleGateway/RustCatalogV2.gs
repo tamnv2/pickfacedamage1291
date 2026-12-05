@@ -20,7 +20,7 @@ function rustCatalogPlan_(rows, candidates) {
   return {plan,conflicts};
 }
 function rustCommitCatalogV2_(auth,payload){
-  if(auth.profile.device_verified!==true||auth.profile.permissions?.import_sku!==true)requireAdmin_(auth.profile);
+  if(typeof auth.device_id!=='string'||auth.device_id!==auth.uid||!/^pc-[a-f0-9]{32}$/.test(auth.device_id)||auth.profile.device_verified!==true||auth.profile.permissions?.import_sku!==true)requireAdmin_(auth.profile);
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(10000))throw new Error('Hệ thống bận, thử lại sau.');
   try{

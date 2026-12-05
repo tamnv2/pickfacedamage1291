@@ -1,8 +1,8 @@
 // Staged endpoint for revision-checked edits. Existing images may be retained,
 // reordered or omitted, but never permanently deleted by this action.
-function rustEditAuthorize_(profile,old) {
+function rustEditAuthorize_(profile,old,deviceVerified=false) {
  const role=String(profile.role||'').toLowerCase();
- if(role==='admin'||(role==='user'&&profile.device_verified===true&&profile.permissions?.view_reports===true))return;
+ if(role==='admin'||(role==='user'&&deviceVerified===true&&profile.permissions?.view_reports===true))return;
  if(role!=='user'||profile.permissions?.view_reports!==true||
     !old.created_by||String(old.created_by).toLowerCase()!==String(profile.username||'').toLowerCase())
    throw new Error('USER chỉ được sửa phiếu của mình và phải có quyền xem lịch sử.');
@@ -33,7 +33,7 @@ function rustEditReportV2_(auth,payload){
   const raw=sheet.getRange(index,1,1,REPORT_HEADERS_V140.length).getValues()[0];
   const current=rowToChangeV140_(raw),old=current.report;
   if(current.deleted)return {conflict:true,reason:'DELETED',report_id:input.report_id};
-  rustEditAuthorize_(auth.profile,old);
+  rustEditAuthorize_(auth.profile,old,typeof auth.device_id==='string'&&auth.device_id===auth.uid&&/^pc-[a-f0-9]{32}$/.test(auth.device_id));
   const expected=payload.expected_version;
   if(!rustEditVersion_(old.version,expected)){
    if(rustEditMatchesRetry_(auth,input,current,payload)){

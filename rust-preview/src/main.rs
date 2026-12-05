@@ -14,6 +14,8 @@ mod network;
 mod network_check;
 mod device;
 mod device_admin;
+mod tray;
+mod icon_art;
 use eframe::egui;
 use std::{sync::mpsc,time::{Duration,Instant}};
 fn main() -> eframe::Result<()> {
@@ -32,12 +34,15 @@ fn main() -> eframe::Result<()> {
  }
  let _instance=match storage::instance_lock(){Ok(f)=>f,Err(e)=>{let _=rfd::MessageDialog::new().set_title("Không mở được phần mềm").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}};
  if let Err(e)=storage::root(){let _=rfd::MessageDialog::new().set_title("Không mở được dữ liệu local").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}
- let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1280.,860.]).with_min_inner_size([980.,680.]),..Default::default()};
- eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(|cc|{
+ let auto=args.get(1).and_then(|v|v.to_str())==Some("--autostart");
+ let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1280.,860.]).with_min_inner_size([980.,680.]).with_icon(std::sync::Arc::new(egui::IconData{rgba:icon_art::rgba(64),width:64,height:64})),..Default::default()};
+ eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(move |cc|{
   configure_style(&cc.egui_ctx);
   let (tx,rx)=mpsc::channel();let ctx=cc.egui_ctx.clone();
   std::thread::spawn(move||{let _=tx.send(migration::inspect());ctx.request_repaint();});
-  Ok(Box::new(App{owner:device_admin::Panel::new(),live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None,move_rx:None,move_target:None,move_status:String::new(),was_logged_in:false}))
+  let (tray,tray_status)=match tray::Tray::new(&cc.egui_ctx){Ok(v)=>(Some(v),String::new()),Err(e)=>(None,format!("Khay hệ thống không khả dụng: {e}"))};
+  let hidden=auto&&tray.is_some();if hidden{cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));}
+  Ok(Box::new(App{tray,tray_status,hidden,allow_close:false,autostart:tray::autostart().unwrap_or(false),owner:device_admin::Panel::new(),live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None,move_rx:None,move_target:None,move_status:String::new(),was_logged_in:false}))
  }))
 }
 fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::default();
@@ -45,7 +50,7 @@ fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::de
    fonts.font_data.insert("segoe".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));
    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0,"segoe".into());
   }
-  ctx.set_fonts(fonts);let mut visuals=egui::Visuals::light();visuals.panel_fill=egui::Color32::from_rgb(245,245,245);visuals.window_fill=egui::Color32::from_rgb(245,245,245);visuals.extreme_bg_color=egui::Color32::WHITE;visuals.selection.bg_fill=egui::Color32::from_rgb(190,220,249);ctx.set_visuals(visuals);let mut style=(*ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Heading,egui::FontId::proportional(21.));ctx.set_style(style);
+  ctx.set_fonts(fonts);let mut visuals=egui::Visuals::light();visuals.panel_fill=egui::Color32::from_rgb(240,240,240);visuals.window_fill=egui::Color32::WHITE;visuals.extreme_bg_color=egui::Color32::WHITE;visuals.selection.bg_fill=egui::Color32::from_rgb(190,220,249);for w in [&mut visuals.widgets.inactive,&mut visuals.widgets.hovered,&mut visuals.widgets.active,&mut visuals.widgets.noninteractive]{w.corner_radius=egui::CornerRadius::same(2);w.bg_stroke=egui::Stroke::new(1.,egui::Color32::from_gray(176));}visuals.widgets.inactive.weak_bg_fill=egui::Color32::from_gray(245);visuals.widgets.hovered.weak_bg_fill=egui::Color32::from_rgb(229,241,251);ctx.set_visuals(visuals);let mut style=(*ctx.style()).clone();style.spacing.item_spacing=egui::vec2(10.,8.);style.spacing.button_padding=egui::vec2(12.,7.);style.spacing.interact_size=egui::vec2(40.,30.);style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(14.));style.text_styles.insert(egui::TextStyle::Heading,egui::FontId::proportional(21.));ctx.set_style(style);
 }
 #[cfg(test)]mod ui_evidence;
 fn probe()->Result<String,String>{
@@ -54,31 +59,44 @@ fn probe()->Result<String,String>{
  let route=if e["route"]=="wifi_ipv4"{format!("Wi-Fi IPv4 | {} kết nối TCP đã xác minh",e["verified_new_tcp_dials"].as_u64().unwrap_or(0))}else{"Mạng mặc định".into()};
  Ok(format!("Gateway {} | {} ms | {}",r["gateway_version"].as_str().unwrap_or("?"),r["elapsed_ms"].as_u64().unwrap_or(0),route))
 }
-struct App{owner:device_admin::Panel,live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String,was_logged_in:bool}
+struct App{tray:Option<tray::Tray>,tray_status:String,hidden:bool,allow_close:bool,autostart:bool,owner:device_admin::Panel,live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String,was_logged_in:bool}
 impl eframe::App for App{
  fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
+  if ctx.input(|i|i.viewport().close_requested())&&!self.allow_close&&self.tray.is_some(){ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);self.owner.forget();self.hidden=true;ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));}
+  while let Some(command)=self.tray.as_ref().and_then(|t|t.next()){
+   match command{
+    tray::Command::Open=>{self.hidden=false;ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));ctx.send_viewport_cmd(egui::ViewportCommand::Focus);}
+    tray::Command::Exit=>{if self.live.can_exit()&&self.install_rx.is_none()&&self.move_rx.is_none(){self.owner.forget();self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);return;}else{self.hidden=false;ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));ctx.send_viewport_cmd(egui::ViewportCommand::Focus);self.tray_status="Chưa thể thoát: hoàn tất hoặc hủy bản nháp/thao tác đang chạy.".into();}}
+   }
+  }
   if let Some(rx)=&self.legacy_rx{match rx.try_recv(){Ok(r)=>{self.legacy=Some(r);self.legacy_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.legacy=Some(Err("Kiểm tra CSDL bị gián đoạn".into()));self.legacy_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.probe_rx{match rx.try_recv(){Ok(r)=>{self.probe_status=r.unwrap_or_else(|e|e);self.probe_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.probe_status="Kiểm tra bị gián đoạn".into();self.probe_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.update_rx{match rx.try_recv(){Ok(Ok(r))=>{self.update_status=if let Some(x)=&r{format!("Có bản {}",x.tag)}else{"Không có bản Stable mới hơn".into()};self.release=r;self.update_rx=None;},Ok(Err(e))=>{self.update_status=e;self.update_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Kiểm tra cập nhật bị gián đoạn".into();self.update_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
-  if let Some(rx)=&self.install_rx{match rx.try_recv(){Ok(Ok(()))=>{self.install_rx=None;ctx.send_viewport_cmd(egui::ViewportCommand::Close);},Ok(Err(e))=>{self.update_status=e;self.install_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Tải cập nhật bị gián đoạn".into();self.install_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
+  if let Some(rx)=&self.install_rx{match rx.try_recv(){Ok(Ok(()))=>{self.install_rx=None;self.allow_close=true;self.owner.forget();ctx.send_viewport_cmd(egui::ViewportCommand::Close);},Ok(Err(e))=>{self.update_status=e;self.install_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.update_status="Tải cập nhật bị gián đoạn".into();self.install_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if let Some(rx)=&self.resource_rx{match rx.try_recv(){Ok(r)=>{self.resources=Some(r);self.resource_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.resource_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
-  if let Some(rx)=&self.move_rx{match rx.try_recv(){Ok(Ok(path))=>{self.move_status=format!("Đã sao chép và xác minh dữ liệu tại {}. Mở lại ứng dụng để sử dụng nơi mới; dữ liệu cũ vẫn giữ nguyên.",path.display());let _=rfd::MessageDialog::new().set_title("Đã thay đổi nơi lưu trữ").set_description(&self.move_status).show();ctx.send_viewport_cmd(egui::ViewportCommand::Close);return;},Ok(Err(e))=>{self.move_status=e;self.move_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.move_status="Sao chép gián đoạn; nơi cũ không đổi".into();self.move_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
+  if let Some(rx)=&self.move_rx{match rx.try_recv(){Ok(Ok(path))=>{self.move_status=format!("Đã sao chép và xác minh dữ liệu tại {}. Mở lại ứng dụng để sử dụng nơi mới; dữ liệu cũ vẫn giữ nguyên.",path.display());let _=rfd::MessageDialog::new().set_title("Đã thay đổi nơi lưu trữ").set_description(&self.move_status).show();self.allow_close=true;self.owner.forget();ctx.send_viewport_cmd(egui::ViewportCommand::Close);return;},Ok(Err(e))=>{self.move_status=e;self.move_rx=None;},Err(mpsc::TryRecvError::Disconnected)=>{self.move_status="Sao chép gián đoạn; nơi cũ không đổi".into();self.move_rx=None;},_=>ctx.request_repaint_after(Duration::from_millis(100))}}
   if self.move_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang sao chép và xác minh nơi lưu trữ...");});return;}
-  self.live.tick(ctx);self.owner.tick(ctx);
+  if self.install_rx.is_none()&&self.move_rx.is_none(){self.live.tick(ctx);}self.owner.tick(ctx);
+  if self.hidden{return;}
   let logged=self.live.logged_in();if logged!=self.was_logged_in{self.was_logged_in=logged;self.tab=false;}
   if self.install_rx.is_some(){egui::CentralPanel::default().show(ctx,|ui|{ui.spinner();ui.label("Đang tải và xác minh gói cập nhật...");});return;}
-  egui::TopBottomPanel::top("header").show(ctx,|ui|{
+  egui::TopBottomPanel::top("header").frame(egui::Frame::new().fill(egui::Color32::WHITE).inner_margin(egui::Margin::symmetric(16,8))).show(ctx,|ui|{
    if self.live.logged_in(){
     ui.horizontal_wrapped(|ui|{ui.heading("CẬP NHẬT HƯ HỎNG PICKFACE 1291");ui.label(self.live.header_status());ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});
     if ctx.input(|i|i.viewport().maximized.unwrap_or(false)){ui.label("Thiết kế và phát triển bởi: tamnv2 - Chuyên viên Pick Pack 1291");}
     self.live.tabs(ui,ctx,&mut self.tab);
    }else{ui.horizontal(|ui|{if ui.selectable_label(!self.tab,"Định danh máy").clicked(){self.tab=false;}if ui.selectable_label(self.tab,"Cài đặt / cập nhật").clicked(){self.tab=true;}ui.label(concat!("v",env!("CARGO_PKG_VERSION")));});}
    ui.horizontal(|ui|{if ui.selectable_label(self.owner.open,if self.owner.active(){"Quản lý máy tính"}else{"Kích hoạt OWNER"}).clicked(){self.owner.open=!self.owner.open;}if self.owner.open&&ui.button("Về nghiệp vụ").clicked(){self.owner.open=false;}});
+   if !self.tray_status.is_empty(){ui.label(&self.tray_status);}
    if let Some(r)=&self.legacy{match r{Ok(s) if !s.safe()=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),s.text());},Err(e)=>{ui.colored_label(egui::Color32::from_rgb(185,110,35),e);},_=>{}}}
   });
   egui::CentralPanel::default().show(ctx,|ui|{
    if self.owner.open{egui::ScrollArea::both().show(ui,|ui|self.owner.show(ui,ctx));}else if !self.tab{egui::ScrollArea::vertical().id_salt("legacy_body").show(ui,|ui|self.live.show(ui,ctx));}else{
-    ui.heading("Cài đặt");ui.group(|ui|{ui.strong("Google Drive / Google Sheet");ui.label("Kết nối Internet thông thường");
+    ui.heading("Cài đặt");
+    ui.group(|ui|{ui.strong("Khởi động và chạy nền");let mut enabled=self.autostart;
+     if ui.checkbox(&mut enabled,"Tự khởi động cùng Windows (chạy dưới khay hệ thống)").changed(){match tray::set_autostart(enabled){Ok(())=>{self.autostart=enabled;self.tray_status="Đã lưu cài đặt khởi động.".into();},Err(e)=>self.tray_status=e}}
+     ui.label("Nút X ẩn cửa sổ; nhấp đúp icon để mở lại; chuột phải → Thoát phần mềm.");ui.label(&self.tray_status);
+    });ui.group(|ui|{ui.strong("Google Drive / Google Sheet");ui.label("Kết nối Internet thông thường");
      let mut prefer=network::preferred();
      let can_change=self.live.network_change_allowed()&&self.probe_rx.is_none()&&self.update_rx.is_none()&&self.install_rx.is_none();
      if ui.add_enabled(can_change,egui::Checkbox::new(&mut prefer,"Ưu tiên Wi-Fi khi kết nối đồng thời mạng dây")).changed(){

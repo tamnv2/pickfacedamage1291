@@ -142,6 +142,7 @@ function deviceV210Dispatch_(request){
  if(op==='status')return deviceV210Public_(d);
  if(op==='owner_start')return deviceV210OwnerStart_(d,p);
  if(['owner_end','devices_list','device_set_status'].includes(op))return deviceV210Manage_(d,p,op);
+ verifyFixedResources_();
  const auth=deviceV210Auth_(d);
  switch(op){
   case 'rust_create_report_v2':return rustV2Create_(auth,p);

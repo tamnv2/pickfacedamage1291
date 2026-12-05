@@ -369,7 +369,7 @@ function deleteAuditRangeV1410_(auth, payload) {
 
 // Same script lock as all report/catalog writers. Prevent cursor skipping across Sheet/audit snapshots.
 function withGatewayLockV2_(fn){const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Hệ thống bận, thử lại sau.');try{return fn();}finally{lock.releaseLock();}}
-function requireClientAuditEventV2_(payload){const action=String(payload.action||'');if(!action||['DAMAGE_REPORT_HARD_DELETED','DAMAGE_REPORT_HARD_DELETE_PARTIAL','AUDIT_LOGS_DELETED'].includes(action))throw new Error('Nhật ký này chỉ được tạo từ nghiệp vụ máy chủ.');}
+function requireClientAuditEventV2_(payload){const action=String(payload.action||'');if(!action||/^PFD210_|^RUST_EDIT_|^RUST_CREATE_/.test(String(payload.event_id||''))||['DEVICE_STATUS_CHANGED','DEVICE_REPORT_INTENT','DAMAGE_REPORT_SOFT_DELETED','DAMAGE_REPORT_RESTORED','DAMAGE_REPORT_HARD_DELETED','DAMAGE_REPORT_HARD_DELETE_PARTIAL','AUDIT_LOGS_DELETED'].includes(action))throw new Error('Nhật ký này chỉ được tạo từ nghiệp vụ máy chủ.');}
 
 function rustSyncPagesV2_(auth,payload){
  const p=payload.products_after,r=payload.reports_after;

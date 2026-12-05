@@ -45,3 +45,9 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation","Win32_NetworkM
 
 [target.'cfg(windows)'.dependencies.winreg]
 version = "0.52"
+
+[target.'cfg(windows)'.dependencies.tray-icon]
+version = "0.19"
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
