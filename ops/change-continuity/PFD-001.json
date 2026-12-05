@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E038",
+  "last_checkpoint": "PFD-001-E039",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -783,6 +783,30 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47509515563",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47508465900"
       ]
+    },
+    {
+      "id": "PFD-001-E039",
+      "date_vn": "2026-12-05",
+      "topic": "OWNER rejects current Rust GUI; requests original GUI, tray lifecycle and device-based shared entry/edit",
+      "kind": "OWNER_COMMAND",
+      "status": "PROPOSED",
+      "owner_approval": true,
+      "facts": [
+        "OWNER states v2.0.2 GUI is unacceptable; exact effective v1.4.33 GUI remains required except explicitly removed account-related UI and added device/tray controls.",
+        "Use relevant damage-report icon in EXE/window/tray; X hides to tray; explicit right-click tray Exit ends process; multiple devices can create and edit each other's damage reports concurrently; retain audit history.",
+        "Replace interactive user login with device identity and automatic device authentication. Proposed implementation: stable pseudonymous device identifier and per-device revocable credential protected locally, not raw hardware ID as authentication; enrollment mechanism and sensitive administrative permissions not yet approved. Do not expose anonymous write endpoints or share embedded credentials.",
+        "Current Rust client may_edit and Apps Script RustEditV2 both restrict edit to admin or original username; requires server and client revision with version checks, idempotent operation and before/after audit. Preserve historical user identifiers and existing records, pending queues, Google infrastructure and Wi-Fi policy. No deletion or permission changes performed.",
+        "User asks confirmation of understanding, not execution in this turn; no new source or release claimed."
+      ],
+      "next_action": "Prepare exact native Windows Rust UI parity with actual reference; design device enrollment/revocation within project and revise edit/audit authorization and concurrency; implement upon owner direction, verify actual Windows screenshots and workflows before release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.2",
+        "src/PickfaceDamage1291/MainFormV3.cs",
+        "src/PickfaceDamage1291/Program.cs",
+        "rust-preview/src/main.rs",
+        "rust-preview/src/live.rs",
+        "apps-script/GoogleGateway/RustEditV2.gs"
+      ]
     }
   ],
   "resume": {
@@ -794,7 +818,8 @@
       "OWNER explicitly approved V2 read-only legacy history and V2 separate own writes (old PCs see legacy only)",
       "2026-12-04: Rust desktop rewrite, new UI, existing Google backend only, standard Internet, multi-user concurrent entry",
       "2026-12-04 OWNER clarification: original v1.4.33 UI and business workflows are mandatory; no arbitrary redesign, Rust and normal Internet/usage optimizations only; multi-user retained.",
-      "2026-12-05 OWNER: keep original UI and business, Rust, optional Wi-Fi preference when both adapters are connected, normal approved Internet, official release only."
+      "2026-12-05 OWNER: keep original UI and business, Rust, optional Wi-Fi preference when both adapters are connected, normal approved Internet, official release only.",
+      "2026-12-05: OWNER requests v1.4.33 exact GUI except approved account removal/additions, relevant icon, hide to tray on X, device-based automatic access, concurrent creation and cross-device report edits with audit."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -805,7 +830,7 @@
       "Official v2.0.2 public opt-in release verified, exact release workflow PASS."
     ],
     "in_progress": [
-      "Post-release field verification only; publication DONE"
+      "PFD-004 requirements recorded; implementation not started"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -814,7 +839,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Field verification on authorized Windows devices; preserve legacy data and rollback. Release publication complete."
+      "Prepare exact native Windows Rust UI parity with actual reference; design device enrollment/revocation within project and revise edit/audit authorization and concurrency; implement upon owner direction, verify actual Windows screenshots and workflows before release."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

@@ -74,3 +74,11 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 ## 2026-12-05 — OWNER yêu cầu hoàn tất và phát hành v2.0.2
 
 - OWNER tiếp tục yêu cầu phát hành thực tế sau khi đã báo các giới hạn kiểm thử thiết bị. Chọn phát hành chính thức cài chủ động bằng đúng EXE đã qua CI, không ép nâng cấp v1.4.33, nêu rõ chưa nghiệm thu Wi-Fi vật lý, tương đương GUI/exports và benchmark tại kho. Không suy diễn thành FIELD_PASS/OWNER_PASS.
+
+## 2026-12-05 — OWNER yêu cầu giao diện cũ, chạy khay hệ thống và định danh máy
+
+- Giao diện v2.0.2 không đạt. Giữ đúng giao diện thực tế v1.4.33, chỉ thay những phần tài khoản được yêu cầu bỏ và bổ sung điều khiển thiết bị/khay hệ thống.
+- Icon đúng nghiệp vụ hư hỏng; nút X ẩn cửa sổ xuống khay, chỉ thoát hoàn toàn qua menu chuột phải của icon.
+- Mở app không đăng nhập thủ công; dùng ID máy thay thông tin user. Nhiều ID cùng nhập, sửa phiếu của nhau; lưu lịch sử thao tác. Không suy diễn thành quyền xóa phiếu/lịch sử hoặc quản trị toàn hệ thống.
+- Đề xuất kỹ thuật chưa chốt chi tiết: ID ổn định và xác thực thiết bị bằng credential riêng có thể thu hồi, lưu bảo mật; không dùng ID máy đơn thuần làm xác thực. Giữ dữ liệu, lịch sử, phiên bản phiếu, cơ chế chống ghi trùng và hạ tầng Google hiện hữu.
+- Phiên này chỉ xác nhận yêu cầu; chưa sửa code, deploy hay thay đổi quyền.

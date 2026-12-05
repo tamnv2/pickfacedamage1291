@@ -19,7 +19,7 @@
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
     "ci": "V2_0_2_EXACT_CI_AND_PUBLICATION_PASS",
     "runtime": "V2_0_2_EXE_SELFTEST_AND_DEFAULT_HTTPS_PASS",
-    "field": "PHYSICAL_DUAL_INTERFACE_AND_LEGACY_PARITY_NOT_VERIFIED",
+    "field": "OWNER_REJECTED_V2_0_2_GUI__OTHER_FIELD_VALIDATION_NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
@@ -33,7 +33,8 @@
       "zip_bytes": 6976193,
       "zip_digest": "sha256:283b03a8056b083b9b2174d5d98e5fea4e7d8fbc0328a6ca29d059b8fc143ff1",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.2"
-    }
+    },
+    "next_change": "PFD-004_DEVICE_IDENTITY_TRAY_NATIVE_GUI_REQUIREMENTS"
   },
   "change_control": {
     "serial_order": [
@@ -42,12 +43,13 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E038"
+    "last_checkpoint": "PFD-001-E039"
   },
   "blockers": [
-    "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
+    "Exact v1.4.33 GUI not accepted by OWNER; physical dual-interface and resource benchmarking unverified",
+    "Device authentication/enrollment and retained administrative privileges need design; no authorization for anonymous access or destructive changes inferred."
   ],
   "next_actions": [
-    "Field verification on authorized Windows devices; preserve legacy data and rollback. Release publication complete."
+    "Prepare exact native Windows Rust UI parity with actual reference; design device enrollment/revocation within project and revise edit/audit authorization and concurrency; implement upon owner direction, verify actual Windows screenshots and workflows before release."
   ]
 }
