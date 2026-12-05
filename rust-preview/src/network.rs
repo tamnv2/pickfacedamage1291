@@ -318,7 +318,6 @@ fn relay(adapter:&Adapter)->R<Arc<Relay>>{
 }
 pub struct Managed { client:Client, _relay:Option<Arc<Relay>> }
 impl Managed{
-    pub fn route_label(&self)->String{match &self._relay{Some(r)=>format!("Wi-Fi IPv4 (interface {})",r.adapter.index),None=>"Mạng mặc định".into()}}
     pub fn verified_dials(&self)->Option<u64>{self._relay.as_ref().map(|r|r.verified.load(Ordering::Relaxed))}
     pub fn evidence(&self,before:Option<u64>)->R<serde_json::Value>{
         match (before,self.verified_dials()){
@@ -329,11 +328,15 @@ impl Managed{
     }
 }
 impl Deref for Managed{type Target=Client;fn deref(&self)->&Client{&self.client}}
-pub fn build(builder:ClientBuilder,route:&Route)->R<Managed>{
+pub fn build(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(builder,route,true)}
+// A manual/CLI check gets an isolated relay counter so unrelated background
+// traffic can never count as proof of its own socket.
+pub fn build_probe(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(builder,route,false)}
+fn build_inner(builder:ClientBuilder,route:&Route,share:bool)->R<Managed>{
     let (builder,relay)=match route{
         Route::SystemDefault=>(builder,None),
         Route::Wifi(a)=>{
-            let r=relay(a)?;
+            let r=if share{relay(a)?}else{Relay::start(a)?};
             let proxy=reqwest::Proxy::https(format!("http://127.0.0.1:{}",r.port)).map_err(|_|"Không tạo được transport Wi-Fi".to_owned())?.basic_auth("pfd",&r.password);
             (builder.no_proxy().proxy(proxy),Some(r))
         }

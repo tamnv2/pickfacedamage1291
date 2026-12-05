@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "PRIOR_V2_0_2_CI_PASS__REVISED_SOURCE_PENDING",
+    "ci": "PRIOR_36_TESTS_PASS__FINAL_REVIEW_PATCH_PENDING",
     "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_PACKAGED_EXE_SELF_TEST_PASS",
     "field": "V2_0_1_LEGACY_PARITY_NOT_VERIFIED__DUAL_INTERFACE_NOT_RUN",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -33,12 +33,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout.",
-    "last_checkpoint": "PFD-001-E034"
+    "last_checkpoint": "PFD-001-E035"
   },
   "blockers": [
     "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
   ],
   "next_actions": [
-    "Verify exact revised Windows CI and actual default HTTPS checks, obtain field evidence and original UI/exports/resource validation before public release."
+    "Verify final exact Windows CI and actual default HTTPS result; collect real approved dual-interface and legacy UI/exports/usage evidence. Retain release gate."
   ]
 }

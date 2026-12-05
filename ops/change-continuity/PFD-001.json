@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E034",
+  "last_checkpoint": "PFD-001-E035",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -707,6 +707,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47506762748/artifacts/15927132323",
         "docs/plans/PFD-003_WIFI_TRANSPORT.md"
       ]
+    },
+    {
+      "id": "PFD-001-E035",
+      "date_vn": "2026-12-05",
+      "topic": "Review corrections: isolate probe proof, prevent image upscaling, verify all UI renders before packaging",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Compared current Rust image upload with v1.4.33 ImageUploadOptimizer; corrected actual upscaling mismatch and added synthetic regression test.",
+        "Diagnostic uses independent short-lived authenticated transport and requires enumeration and verified Wi-Fi for both read-only endpoints when dual-interface preference is active.",
+        "Internal packaging requires all ten UI evidence files. No stable release, no change to OS networking, permissions or data."
+      ],
+      "next_action": "Verify final exact Windows CI and actual default HTTPS result; collect real approved dual-interface and legacy UI/exports/usage evidence. Retain release gate.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/62af3a8c8fcf67aa090671c68975d46abf01347f",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47508316599",
+        "docs/plans/PFD-003_WIFI_TRANSPORT.md"
+      ]
     }
   ],
   "resume": {
@@ -736,7 +755,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify exact revised Windows CI and actual default HTTPS checks, obtain field evidence and original UI/exports/resource validation before public release."
+      "Verify final exact Windows CI and actual default HTTPS result; collect real approved dual-interface and legacy UI/exports/usage evidence. Retain release gate."
     ],
     "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout."
   }

@@ -21,6 +21,7 @@ jobs:
           $env:PFD_UI_EVIDENCE = Join-Path $env:RUNNER_TEMP 'pfd-wifi-ui'
           cargo test --all-targets
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          foreach ($name in @('login','entry','entry-minimum','reports','sku','staff','audit','account','logs','edit')) { $img = Join-Path $env:PFD_UI_EVIDENCE ($name+'.png'); if (!(Test-Path $img) -or (Get-Item $img).Length -lt 1024) { throw ('Missing UI evidence: '+$name) } }
           cargo build --release --locked
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
           $exe = (Resolve-Path target/release/pickface-damage-preview.exe).Path

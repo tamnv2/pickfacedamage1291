@@ -23,7 +23,7 @@ pub fn gateway()->R<Value>{
     let b=builder().redirect(reqwest::redirect::Policy::custom(|a|{
         if a.previous().len()<4&&a.url().scheme()=="https"&&matches!(a.url().host_str(),Some("script.google.com"|"script.googleusercontent.com"))&&a.url().port().is_none()&&a.url().username().is_empty()&&a.url().password().is_none(){a.follow()}else{a.stop()}
     }));
-    let c=crate::network::build(b,&route)?;
+    let c=crate::network::build_probe(b,&route)?;
     let before=c.verified_dials();let start=Instant::now();
     let r=c.post(u).json(&json!({"action":"gateway_info","payload":{}})).send().map_err(|_|"Gateway không phản hồi qua HTTPS")?;
     let j=body(r)?;
@@ -34,7 +34,7 @@ pub fn gateway()->R<Value>{
 }
 fn github()->R<Value>{
     let route=crate::network::route_now()?;
-    let c=crate::network::build(builder().redirect(reqwest::redirect::Policy::none()),&route)?;
+    let c=crate::network::build_probe(builder().redirect(reqwest::redirect::Policy::none()),&route)?;
     let before=c.verified_dials();let start=Instant::now();
     let r=c.get("https://api.github.com/repos/tamnv2/pickfacedamage1291").header("Accept","application/vnd.github+json").send().map_err(|_|"GitHub không phản hồi qua HTTPS")?;
     let j=body(r)?;
@@ -49,7 +49,7 @@ pub fn run(dir:&Path)->R<bool>{
     let same=before==after;
     let dual=before["ethernet_up"].as_u64().unwrap_or(0)>0&&before["wifi_up"].as_u64().unwrap_or(0)>0;
     let wifi=dual&&pref&&same&&g["connection"]["route"]=="wifi_ipv4"&&h["connection"]["route"]=="wifi_ipv4"&&g["ok"]==true&&h["ok"]==true;
-    let ok=g["ok"]==true&&h["ok"]==true&&same;
+    let ok=g["ok"]==true&&h["ok"]==true&&same&&before["enumeration_ok"]==true&&(!dual||!pref||wifi);
     let out=json!({"ok":ok,"version":env!("CARGO_PKG_VERSION"),"timestamp_utc":chrono::Utc::now().to_rfc3339(),"prefer_wifi":pref,"adapters_before":before,"adapters_after":after,"gateway":g,"github":h,"dual_interface_wifi_evidence":wifi,"live_business_writes":false,"windows_network_changes":false,"field_acceptance":"NOT_ASSESSED","working_set_bytes":crate::diagnostics::ram()});
     let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(dir.join("network-result.json")).map_err(|_|"Không tạo được file kết quả")?;
     f.write_all(&serde_json::to_vec_pretty(&out).map_err(|_|"Không tạo được JSON")?).map_err(|_|"Không ghi được kết quả")?;

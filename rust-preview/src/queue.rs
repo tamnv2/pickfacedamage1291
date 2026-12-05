@@ -104,6 +104,10 @@ pub fn normalize_location(raw:&str)->R<String>{
  if !matches!(parts.len(),2|3)||parts.iter().any(|x|x.is_empty()||x.len()>2||!x.bytes().all(|b|b.is_ascii_digit())){return Err("Vị trí phải có dạng xx.yy hoặc xx.yy.zz".into());}
  let v:Vec<String>=parts.iter().map(|x|format!("{:02}",x.parse::<u32>().unwrap())).collect();Ok(format!("{} {}",if v.len()==2{"LTA"}else{"Shelving"},v.join(".")))
 }
+// v1.4.33 caps the long edge; never enlarge a heavy but small-dimension photo.
+fn cap_upload_dimensions(img:image::DynamicImage)->image::DynamicImage{
+    if img.width().max(img.height())>2560{img.resize(2560,2560,image::imageops::FilterType::Triangle)}else{img}
+}
 pub fn prepare(i:Input)->R<Value>{
  let sku=i.sku.trim();if sku.len()!=8||!sku.bytes().all(|b|b.is_ascii_digit()){return Err("SKU phải có 8 chữ số".into());}
  chrono::NaiveDate::parse_from_str(&i.date,"%Y-%m-%d").map_err(|_|"Ngày không hợp lệ")?;
@@ -128,7 +132,7 @@ pub fn prepare(i:Input)->R<Value>{
     let orientation=decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut img=image::DynamicImage::from_decoder(decoder).map_err(err)?;let (w,h)=img.dimensions();
     if raw.len()<=1024*1024&&w.max(h)<=2560{return Ok(None)}
-    img.apply_orientation(orientation);let img=img.resize(2560,2560,image::imageops::FilterType::Triangle).to_rgba8();
+    img.apply_orientation(orientation);let img=cap_upload_dimensions(img).to_rgba8();
     let rgb=image::RgbImage::from_fn(img.width(),img.height(),|x,y|{let p=img.get_pixel(x,y).0;let a=p[3] as u16;image::Rgb([0,1,2].map(|c|((p[c] as u16*a+255*(255-a)+127)/255) as u8))});
     let mut out=vec![];image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out,90).encode_image(&rgb).map_err(err)?;
     Ok(if out.len()<raw.len(){Some(out)}else{None})
@@ -155,6 +159,7 @@ pub fn validate_receipt(payload:&Value,result:&Value)->R<&'static str>{
 }
 #[cfg(test)]
 mod tests{use super::*;
+ #[test]fn upload_dimensions_never_enlarge(){for ((w,h),(tw,th)) in [((1200,800),(1200,800)),((2560,640),(2560,640)),((3200,1600),(2560,1280)),((800,3200),(640,2560))]{let a=image::DynamicImage::new_rgb8(w,h);assert_eq!(cap_upload_dimensions(a).dimensions(),(tw,th));}}
  #[test]fn audit_is_scoped_and_retryable(){let d=tempfile::tempdir().unwrap();let q=Queue::at(d.path().join("a.db")).unwrap();q.audit_add("a","LOGIN_SUCCESS",json!({})).unwrap();assert!(q.audit_pending("b").unwrap().is_empty());let rows=q.audit_pending("a").unwrap();assert_eq!(rows.len(),1);let id=rows[0]["event_id"].as_str().unwrap();q.audit_ack("b",id).unwrap();assert_eq!(q.audit_pending("a").unwrap().len(),1);q.audit_ack("a",id).unwrap();assert!(q.audit_pending("a").unwrap().is_empty());}
  #[test] fn legacy_location(){assert_eq!(normalize_location("1 . 2").unwrap(),"LTA 01.02");assert_eq!(normalize_location("shelving 1.2.3").unwrap(),"Shelving 01.02.03");for x in ["","A01","1..2","100.1","1.2.3.4"]{assert!(normalize_location(x).is_err());}}
  #[test] fn pending_scope(){let dir=tempfile::tempdir().unwrap();let q=Queue::at(dir.path().join("q.db")).unwrap();for (u,id) in [("a","1"),("b","2"),("a","3")]{q.save(u,&json!({"report":{"report_id":id},"images":[]})).unwrap();}assert_eq!(q.pending_ids("a").unwrap(),vec!["1","3"]);q.mark("a","1","SYNCED","",&Value::Null).unwrap();assert_eq!(q.pending_ids("a").unwrap(),vec!["3"]);}
