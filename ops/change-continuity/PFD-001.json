@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E053",
+  "last_checkpoint": "PFD-001-E054",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1068,6 +1068,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47527853959",
         "draft release 470367576"
       ]
+    },
+    {
+      "id": "PFD-001-E054",
+      "date_vn": "2026-12-05",
+      "topic": "PFD-005 official v2.1.1 release published and verified",
+      "kind": "RELEASE",
+      "status": "RELEASED",
+      "owner_approval": true,
+      "facts": [
+        "Exact source 75903b37ffb21cf98f901ce52e8cec793bcfbcbe; Rust 39/39 and Gateway 33/33 PASS. Windows EXE selftest and actual-code synthetic UI renders passed CI 47526970542.",
+        "Gateway v28 deployed and live capability/negative auth verified in run 47527853959. Draft release lookup failed initially; recovery 47528042536 verified all four assets against CI and published existing draft ID 470367576. No data deletion or access grant.",
+        "Official v2.1.1 published 2026-12-05T14:00:31Z. ZIP 7096738 bytes SHA256 2d270454b9a1c2287c847f1665945dc6a5951c502c2357f11c80813480398af3. Legacy Latest remains v1.4.33. UI evidence ZIP included.",
+        "OWNER still requires real admin password plus clock code; clock-only request not implemented because predictable. Pixel-exact mockup match and real-device field acceptance not verified. Owner confirmed v2.1.0 admin works, not v2.1.1."
+      ],
+      "next_action": "OWNER update Rust EXE to v2.1.1, compare actual UI and verify OWNER workflow; no further deployment pending.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.1",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47526970542",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47527853959",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47528042536"
+      ]
     }
   ],
   "resume": {
@@ -1090,11 +1111,10 @@
       "Previous v2.0.2 exact source CI and synthetic executable PASS (36 tests); strengthened diagnostic and resource lifecycle source pending CI.",
       "Final v2.0.2 source Windows CI PASS: 37 tests, ten UI renders, native EXE self-test and live default-network read-only HTTPS.",
       "Official v2.0.2 public opt-in release verified, exact release workflow PASS.",
-      "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified."
+      "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified.",
+      "PFD-005 v2.1.1 official publication, verified executable and synthetic UI render evidence, Gateway v28."
     ],
-    "in_progress": [
-      "PFD-005 mockup-based Rust interface"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1102,7 +1122,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify recovery publication receipt and checkpoint."
+      "OWNER update Rust EXE to v2.1.1, compare actual UI and verify OWNER workflow; no further deployment pending."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
