@@ -33,6 +33,7 @@ function rustEditReportV2_(auth,payload){
   const raw=sheet.getRange(index,1,1,REPORT_HEADERS_V140.length).getValues()[0];
   const current=rowToChangeV140_(raw),old=current.report;
   if(current.deleted)return {conflict:true,reason:'DELETED',report_id:input.report_id};
+  if(!auth.device_id&&[old.created_by,old.updated_by].some(v=>/^pc-[a-f0-9]{32}$/.test(String(v||''))))throw Error('Phiếu được quản lý bằng ID máy; sử dụng v2.1.0.');
   rustEditAuthorize_(auth.profile,old,typeof auth.device_id==='string'&&auth.device_id===auth.uid&&/^pc-[a-f0-9]{32}$/.test(auth.device_id));
   const expected=payload.expected_version;
   const key='PFD210_EDIT_'+payload.operation_id;

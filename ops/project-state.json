@@ -45,12 +45,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E044"
+    "last_checkpoint": "PFD-001-E045"
   },
   "blockers": [
     "Latest Windows CI pending; effective GUI parity and field validation pending; actual owner alias and per-Windows-profile device recovery need verification; live Gateway unchanged"
   ],
   "next_actions": [
-    "Run exact branch CI and package; deploy pinned Gateway with live negative auth and capability checks; publish verified EXE without replacing legacy latest."
+    "Gate production deployment and official opt-in release on exact CI and live negative authentication/read-only capability checks."
   ]
 }

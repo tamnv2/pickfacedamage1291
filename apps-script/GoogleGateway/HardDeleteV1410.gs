@@ -59,13 +59,6 @@ function doPost(e) {
       const auth = authenticateFirebase_(idToken);
       requireAdmin_(auth.profile);
       throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
-      const lock = LockService.getScriptLock();
-      if (!lock.tryLock(10000)) throw new Error('Hệ thống đang xử lý dữ liệu khác. Hãy thử lại sau vài giây.');
-      try {
-        return json_({ ok:true, ...hardDeleteReportsV1410_(auth, payload) });
-      } finally {
-        lock.releaseLock();
-      }
     }
 
     if (action === 'pull_changes') {

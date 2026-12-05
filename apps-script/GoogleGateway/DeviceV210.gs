@@ -110,7 +110,8 @@ function deviceV210Soft_(auth,p,restore){
    if(intent.uid!==auth.uid||intent.details.action!==action||intent.details.report_id!==id||intent.details.expected_version!==version)throw Error('OPERATION_ID_CONFLICT');
    next=intent.details.after;
    if(old.report.version!==version){
-    if(old.report.version!==next.report.version||old.deleted!==next.deleted||old.change_seq!==next.change_seq||old.report.updated_by!==auth.uid)return {report_id:id,conflict:true,remote_version:old.report.version};
+    if(old.report.version!==next.report.version||old.deleted!==next.deleted||old.change_seq<next.change_seq||old.report.updated_by!==auth.uid||old.report.updated_at!==next.report.updated_at)return {report_id:id,conflict:true,remote_version:old.report.version};
+    next={...next,change_seq:old.change_seq};
     const receipt={report_id:id,version:next.report.version,change_seq:next.change_seq,deleted:next.deleted,restored:restore};
     deviceV210Audit_(auth,key,action,{report_id:id,expected_version:version,before:intent.details.before,after:next,receipt});return receipt;
    }
@@ -123,8 +124,8 @@ function deviceV210Soft_(auth,p,restore){
    deviceV210Audit_(auth,key+'_INTENT','DEVICE_REPORT_INTENT',{action,report_id:id,expected_version:version,before:old,after:next});
   }
   // A retry after an unrelated higher sequence was allocated must get a fresh
-  // sequence, otherwise clients could miss it. Fail closed instead of reusing.
-  if(next.change_seq!==getCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21))return {report_id:id,conflict:true,reason:'RETRY_REQUIRES_NEW_OPERATION'};
+  // sequence, otherwise clients could miss it. Keep the original intent/time.
+  if(next.change_seq!==getCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21))next={...next,change_seq:nextCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21)};
   if(restore&&findFingerprintRowV140_(sheet,old.fingerprint,id))return {report_id:id,conflict:true,reason:'DUPLICATE'};
   raw[17]=next.report.version;raw[18]=next.report.updated_at;raw[19]=auth.uid;raw[20]=next.change_seq;raw[21]=next.deleted;raw[28]=next.deleted_at;raw[29]=next.deleted_by;
   range.setValues([raw]);SpreadsheetApp.flush();

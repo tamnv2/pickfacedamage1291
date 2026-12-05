@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E044",
+  "last_checkpoint": "PFD-001-E045",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -906,6 +906,22 @@
         "rust-preview/src/device.rs",
         "apps-script/GoogleGateway/Code.gs"
       ]
+    },
+    {
+      "id": "PFD-001-E045",
+      "date_vn": "2026-12-05",
+      "topic": "Recover soft-delete intents across intervening sequence allocation",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Soft-delete retry re-allocates a fresh sequence if necessary while preserving original intent/time; test covers lost write and lost audit receipt. Legacy Rust edit cannot modify device-managed reports; no legacy hard deletes accepted."
+      ],
+      "next_action": "Gate production deployment and official opt-in release on exact CI and live negative authentication/read-only capability checks.",
+      "evidence": [
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "tools/device-v210.test.mjs"
+      ]
     }
   ],
   "resume": {
@@ -939,7 +955,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Run exact branch CI and package; deploy pinned Gateway with live negative auth and capability checks; publish verified EXE without replacing legacy latest."
+      "Gate production deployment and official opt-in release on exact CI and live negative authentication/read-only capability checks."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
