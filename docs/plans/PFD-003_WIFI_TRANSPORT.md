@@ -7,3 +7,6 @@ Owner requests Rust, original interface/business, resource efficiency, optional 
 - Exact Windows test/build, packaged self-test, original 10 rendered UI evidence, scope guard.
 - Real approved Windows dual-interface comparison, readback/source-IP verification, single-interface and reconnect/DHCP, switching preference while idle, login/refresh, API reads/writes with safe synthetic records, updater, no retry of unknown writes, no changes to OS network.
 - Side-by-side v1.4.33 and Rust UI/workflows/screenshots, exports and resource measurements. Keep v1.4.33 latest and rollback intact; no automatic migration; no production test writes without verified scope/authorization. No release until requirements are verified.
+
+## Policy and lifecycle hardening
+Default route uses reqwest system-proxy discovery plus Windows routing. Optional dual-interface direct Wi-Fi is refused when an environment proxy, Windows proxy/PAC/auto-discovery, or an unverifiable policy is present; do not change those settings to force the feature. This deliberately favors compliance over connectivity. Keep the managed client alive while updater response streams are consumed. Added a local synthetic reqwest CONNECT authentication contract test and Windows socket option/bind test. Neither is a real dual-interface field result.

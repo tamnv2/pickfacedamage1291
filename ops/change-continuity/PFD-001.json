@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E031",
+  "last_checkpoint": "PFD-001-E032",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -651,6 +651,24 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47382409434",
         "docs/plans/PFD-003_WIFI_TRANSPORT.md"
       ]
+    },
+    {
+      "id": "PFD-001-E032",
+      "date_vn": "2026-12-05",
+      "topic": "Wi-Fi transport policy and stream lifetime hardening",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Initial commit 233a9d3c8d1c4cf91b799bd825b730156a6be921 read back; Windows verification run 47506525799 started, continuity check passed.",
+        "Added default system proxy handling; optional direct route refuses explicit proxy/PAC/automatic proxy discovery or unknown proxy policy instead of attempting circumvention.",
+        "Kept updater managed transport alive through response consumption, added synthetic CONNECT authentication and Windows option/bind tests. No field or new release claim."
+      ],
+      "next_action": "Verify exact revised-source Windows CI; resolve defects; real approved dual-interface and original UI/exports/resource acceptance remain mandatory.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/233a9d3c8d1c4cf91b799bd825b730156a6be921",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47506525799"
+      ]
     }
   ],
   "resume": {
@@ -679,7 +697,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify exact Windows CI; resolve any compilation/test failures; require authorized real dual-interface and legacy parity evidence before stable publication."
+      "Verify exact revised-source Windows CI; resolve defects; real approved dual-interface and original UI/exports/resource acceptance remain mandatory."
     ],
     "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout."
   }

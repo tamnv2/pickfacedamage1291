@@ -14,7 +14,7 @@ fn gateway()->R<reqwest::Url>{
  if u.scheme()!="https"||u.host_str()!=Some("script.google.com")||!u.path().starts_with("/macros/s/")||!u.path().ends_with("/exec")||u.port().is_some()||!u.username().is_empty()||u.password().is_some()||u.query().is_some()||u.fragment().is_some(){return Err("Gateway ngoài phạm vi".into());} Ok(u)
 }
 fn client(gas:bool,route:&crate::network::Route)->R<crate::network::Managed>{
- let mut b=Client::builder().no_proxy().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(35)).pool_idle_timeout(Duration::from_secs(90));
+ let mut b=Client::builder().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(35)).pool_idle_timeout(Duration::from_secs(90));
  b=if gas{b.redirect(reqwest::redirect::Policy::custom(|a|{
   if a.previous().len()<4&&a.url().scheme()=="https"&&matches!(a.url().host_str(),Some("script.google.com"|"script.googleusercontent.com"))&&a.url().port().is_none(){a.follow()}else{a.stop()}
  }))}else{b.redirect(reqwest::redirect::Policy::none())};

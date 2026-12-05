@@ -46,14 +46,14 @@ fn probe()->Result<String,String>{
  let u=reqwest::Url::parse(cfg["google_gateway_url"].as_str().ok_or("Thiếu URL")?).map_err(|_|"URL sai")?;
  if u.scheme()!="https"||u.host_str()!=Some("script.google.com")||!u.path().starts_with("/macros/s/")||!u.path().ends_with("/exec")||u.port().is_some()||!u.username().is_empty()||u.password().is_some()||u.query().is_some()||u.fragment().is_some(){return Err("Gateway ngoài phạm vi".into())}
  let route=network::route_now()?;
- let builder=reqwest::blocking::Client::builder().no_proxy().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(15)).redirect(reqwest::redirect::Policy::custom(|a|{
+ let builder=reqwest::blocking::Client::builder().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(15)).redirect(reqwest::redirect::Policy::custom(|a|{
   if a.previous().len()<4&&a.url().scheme()=="https"&&matches!(a.url().host_str(),Some("script.google.com"|"script.googleusercontent.com"))&&a.url().port().is_none(){a.follow()}else{a.stop()}
  }));
  let c=network::build(builder,&route)?;
  let start=Instant::now();let r=c.post(u).json(&serde_json::json!({"action":"gateway_info","payload":{}})).send().map_err(|_|"Gateway không phản hồi")?;
  if !r.status().is_success(){return Err(format!("HTTP {}",r.status().as_u16()));}
  let j:serde_json::Value=r.json().map_err(|_|"Phản hồi Gateway không hợp lệ")?;if j["ok"]!=true{return Err("Gateway trả lỗi".into())}
- Ok(format!("Gateway {} | {} ms",j["version"].as_str().unwrap_or("?"),start.elapsed().as_millis()))
+ Ok(format!("Gateway {} | {} ms | {}",j["version"].as_str().unwrap_or("?"),start.elapsed().as_millis(),c.route_label()))
 }
 struct App{live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String,was_logged_in:bool}
 impl eframe::App for App{
@@ -84,7 +84,7 @@ impl eframe::App for App{
      if ui.add_enabled(can_change,egui::Checkbox::new(&mut prefer,"Ưu tiên Wi-Fi khi kết nối đồng thời mạng dây")).changed(){
       self.probe_status=match network::set_preferred(prefer){Ok(())=>if prefer{"Đã bật ưu tiên Wi-Fi cho kết nối mới".into()}else{"Đã chọn mạng mặc định của máy".into()},Err(e)=>e};
      }
-     ui.label("Chỉ bật với Wi-Fi và đường Internet được IT cho phép. Không đổi card mạng, DNS, route hay proxy của Windows.");
+     ui.label("Chỉ bật với Wi-Fi và Internet được IT cho phép. Nếu Windows có proxy/PAC hoặc tự dò proxy, dùng mạng mặc định để giữ chính sách. Không đổi cấu hình Windows.");
     if ui.add_enabled(self.probe_rx.is_none(),egui::Button::new("Kiểm tra Gateway")).clicked(){let (tx,rx)=mpsc::channel();self.probe_rx=Some(rx);self.probe_status="Đang kiểm tra".into();let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(probe());ctx.request_repaint();});}
     ui.label(&self.probe_status);if ui.button("Mở thư mục Google Drive").clicked(){let _=diagnostics::open_url("https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC");}});
     self.live.settings_session(ui,ctx);ui.separator();ui.heading("Dữ liệu trên máy");

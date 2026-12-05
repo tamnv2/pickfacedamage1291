@@ -103,9 +103,42 @@ pub fn set_preferred(on:bool)->R<()>{
     if result.is_err(){let _=std::fs::remove_file(&tmp);}result?;
     preference().store(on,Ordering::Release);Ok(())
 }
+// Respect configured corporate proxies rather than replacing them with the
+// application's direct transport. An explicit proxy/PAC or uncertain proxy
+// discovery is a fail-closed condition for the optional Wi-Fi route.
+#[cfg(windows)]
+fn direct_policy()->R<()>{
+    use std::{ffi::c_void,ptr::null_mut};
+    if ["HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy"].iter().any(|k|std::env::var_os(k).is_some_and(|v|!v.is_empty())){
+        return Err("PROXY_POLICY: Máy có proxy môi trường; hãy sử dụng chế độ mạng mặc định".into())
+    }
+    #[repr(C)] struct IeProxy{auto_detect:i32,pac:*mut u16,proxy:*mut u16,bypass:*mut u16}
+    #[repr(C)] struct WinHttpProxy{access_type:u32,proxy:*mut u16,bypass:*mut u16}
+    #[link(name="winhttp")]extern "system"{
+        fn WinHttpGetIEProxyConfigForCurrentUser(config:*mut IeProxy)->i32;
+        fn WinHttpGetDefaultProxyConfiguration(config:*mut WinHttpProxy)->i32;
+    }
+    #[link(name="kernel32")]extern "system"{fn GlobalFree(p:*mut c_void)->*mut c_void;}
+    let mut ie=IeProxy{auto_detect:0,pac:null_mut(),proxy:null_mut(),bypass:null_mut()};
+    let ie_ok=unsafe{WinHttpGetIEProxyConfigForCurrentUser(&mut ie)}!=0;
+    let ie_proxy=ie.auto_detect!=0||!ie.pac.is_null()||!ie.proxy.is_null();
+    for p in [ie.pac,ie.proxy,ie.bypass]{if !p.is_null(){unsafe{GlobalFree(p.cast());}}}
+    let mut http=WinHttpProxy{access_type:0,proxy:null_mut(),bypass:null_mut()};
+    let http_ok=unsafe{WinHttpGetDefaultProxyConfiguration(&mut http)}!=0;
+    let http_proxy=http.access_type!=1||!http.proxy.is_null();
+    for p in [http.proxy,http.bypass]{if !p.is_null(){unsafe{GlobalFree(p.cast());}}}
+    if !ie_ok||!http_ok||ie_proxy||http_proxy{
+        return Err("PROXY_POLICY: Windows có proxy/PAC hoặc tự dò proxy, hoặc chưa xác minh được tuyến trực tiếp. Giữ chế độ mạng mặc định và chính sách IT.".into())
+    }
+    Ok(())
+}
+#[cfg(not(windows))]
+fn direct_policy()->R<()>{Err("Windows only".into())}
 pub fn route_now()->R<Route>{
     if !preferred(){return Ok(Route::SystemDefault)}
-    choose(true,&interfaces()?)
+    let route=choose(true,&interfaces()?)?;
+    if matches!(route,Route::Wifi(_)){direct_policy()?;}
+    Ok(route)
 }
 pub struct Resolver { cached:Option<(Instant,bool,R<Route>)> }
 impl Resolver{
@@ -276,10 +309,11 @@ fn relay(adapter:&Adapter)->R<Arc<Relay>>{
     let r=Relay::start(adapter)?;*cache=Arc::downgrade(&r);Ok(r)
 }
 pub struct Managed { client:Client, _relay:Option<Arc<Relay>> }
+impl Managed{pub fn route_label(&self)->String{match &self._relay{Some(r)=>format!("Wi-Fi IPv4 (interface {})",r.adapter.index),None=>"Mạng mặc định".into()}}}
 impl Deref for Managed{type Target=Client;fn deref(&self)->&Client{&self.client}}
 pub fn build(builder:ClientBuilder,route:&Route)->R<Managed>{
     let (builder,relay)=match route{
-        Route::SystemDefault=>(builder.no_proxy(),None),
+        Route::SystemDefault=>(builder,None),
         Route::Wifi(a)=>{
             let r=relay(a)?;
             let proxy=reqwest::Proxy::https(format!("http://127.0.0.1:{}",r.port)).map_err(|_|"Không tạo được transport Wi-Fi".to_owned())?.basic_auth("pfd",&r.password);
@@ -317,6 +351,47 @@ mod tests{
         assert!(!destination(Ipv4Addr::new(100,64,0,1)));
         assert!(destination(Ipv4Addr::new(8,8,8,8)));
     }
+
+    #[test]fn reqwest_connect_auth_contract(){
+        use std::io::{Read,Write};
+        let listener=std::net::TcpListener::bind((Ipv4Addr::LOCALHOST,0)).unwrap();
+        let addr=listener.local_addr().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let worker=std::thread::spawn(move||{
+            let deadline=Instant::now()+Duration::from_secs(5);
+            let mut stream=loop{
+                match listener.accept(){
+                    Ok((s,_))=>break s,
+                    Err(e) if e.kind()==io::ErrorKind::WouldBlock&&Instant::now()<deadline=>std::thread::sleep(Duration::from_millis(10)),
+                    Err(e)=>panic!("CONNECT test listener: {e}"),
+                }
+            };
+            stream.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+            let mut header=Vec::new();
+            while header.len()<8192{
+                let mut b=[0u8];stream.read_exact(&mut b).unwrap();header.push(b[0]);
+                if header.ends_with(b"\r\n\r\n"){break}
+            }
+            let auth=format!("Basic {}",base64::engine::general_purpose::STANDARD.encode("pfd:synthetic-only"));
+            assert_eq!(parse_connect(&header,&auth).as_deref(),Some("script.google.com"));
+            stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        });
+        let c=Client::builder().no_proxy().proxy(reqwest::Proxy::https(format!("http://{addr}")).unwrap().basic_auth("pfd","synthetic-only"))
+            .connect_timeout(Duration::from_secs(5)).timeout(Duration::from_secs(6)).build().unwrap();
+        assert!(c.get("https://script.google.com").send().is_err());
+        worker.join().unwrap();
+    }
     #[cfg(windows)]
-    #[test]fn windows_adapter_enumeration(){let _=interfaces().expect("Windows SDK adapter enumeration");}
+    #[test]fn windows_adapter_enumeration_and_socket_option(){
+        let adapters=interfaces().expect("Windows SDK adapter enumeration");
+        if let Some(a)=adapters.iter().find(|a|a.index!=0&&!a.ips.is_empty()){
+            let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            runtime.block_on(async{
+                let s=tokio::net::TcpSocket::new_v4().unwrap();
+                let a=Adapter{index:a.index,identity:a.identity.clone(),ip:a.ips[0]};
+                set_interface(&s,&a).expect("IP_UNICAST_IF set/readback");
+                s.bind(SocketAddr::V4(SocketAddrV4::new(a.ip,0))).expect("bind source address");
+            });
+        }else{eprintln!("No active IPv4 adapter in CI; physical socket test NOT RUN")}
+    }
 }
