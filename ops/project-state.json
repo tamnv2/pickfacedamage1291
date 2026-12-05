@@ -3,7 +3,7 @@
   "project_key": "pickface-damage-1291",
   "timezone": "Asia/Ho_Chi_Minh",
   "repository": "tamnv2/pickfacedamage1291",
-  "updated_vn": "2026-12-04",
+  "updated_vn": "2026-12-05",
   "current_change": "PFD-001",
   "accepted_base": {
     "version": "v1.4.33",
@@ -11,19 +11,20 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "work/pfd-002-rust-rewrite",
-    "pr": 23,
+    "branch": "work/pfd-003-rust-wifi",
+    "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "V2_0_1_EXACT_RELEASE_CI_PENDING",
+    "ci": "V2_0_2_EXACT_RUN_47506762748_IN_PROGRESS",
     "runtime": "LIVE_GATEWAY_CAPABILITIES_AND_PACKAGED_EXE_SELF_TEST_PASS",
-    "field": "UI_REJECTED_OWNER_V2_0_0",
+    "field": "V2_0_1_LEGACY_PARITY_NOT_VERIFIED__DUAL_INTERFACE_NOT_RUN",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_0_1_RESTORED_LEGACY_WORKFLOWS_SOURCE_READY"
+    "rewrite": "V2_0_1_RELEASE_VERIFIED__V2_0_2_SOURCE_BRANCH_ONLY",
+    "source_sha": "c246e73339190941b15202f723c5e2c8db154aaf"
   },
   "change_control": {
     "serial_order": [
@@ -31,13 +32,13 @@
       "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "OWNER requests official v2.0.1; publish only after automated exact-source gates and readback. Keep v1.4.33 latest; no forced rollout or field acceptance claim.",
-    "last_checkpoint": "PFD-001-E030"
+    "release_boundary": "Do not publish a new stable release until exact source tests and real network/legacy acceptance are verified; no forced legacy rollout.",
+    "last_checkpoint": "PFD-001-E033"
   },
   "blockers": [
-    "Field validation and exact legacy appearance/export comparison not yet verified"
+    "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
   ],
   "next_actions": [
-    "Verify exact v2.0.1 workflow, public release and asset digest; then record actual receipt. Do not report publication before it exists."
+    "Check exact run 47506762748, fix any failures, obtain authorized actual Windows dual-interface and parity evidence, then publish only after gates."
   ]
 }

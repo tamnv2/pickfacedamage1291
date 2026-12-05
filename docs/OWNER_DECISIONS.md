@@ -64,3 +64,9 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 - Bản v2.0.0 không đạt yêu cầu giao diện. Lấy giao diện thực tế v1.4.33 sau mọi runtime patch làm chuẩn, giữ bố cục, tab, điều khiển, thao tác và toàn bộ nghiệp vụ; không tự ý đổi giao diện sang dashboard/form rút gọn.
 - Chỉ chuyển Rust, tối ưu kết nối Internet thường và usage, giữ đa người nhập đã chốt. Không đổi Cloud, quyền, dữ liệu. Không công nhận v2.0.0 là bản đã nghiệm thu.
 - Ma trận đối chiếu: `docs/plans/PFD-002_LEGACY_UI_PARITY.md`. Chưa phát hành bản sửa giao diện khi chưa xác minh.
+
+## 2026-12-05 — OWNER yêu cầu Rust, giữ giao diện và ưu tiên Wi-Fi
+
+- Giữ nguyên giao diện thực tế v1.4.33, toàn bộ nghiệp vụ và logic. Tối ưu CPU/RAM, tính ổn định; không tự thiết kế lại.
+- Thêm tùy chọn ưu tiên Wi-Fi khi đồng thời có mạng dây và Wi-Fi; tắt thì dùng tuyến mặc định máy. Chỉ dùng đường Internet được IT cho phép. Không sửa định tuyến, DNS, proxy hoặc chính sách hệ thống; không khôi phục đường vòng Office.
+- Giữ hạ tầng Google hiện tại và tất cả dữ liệu; không thay quyền, không triển khai Cloud Run. Chỉ phát hành chính thức sau kiểm thử, không gán FIELD_PASS/OWNER_PASS khi chưa có bằng chứng.
