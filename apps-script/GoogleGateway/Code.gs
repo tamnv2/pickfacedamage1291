@@ -105,7 +105,15 @@ function doPostLegacy_(e) {
       const lock = LockService.getScriptLock();
       if (!lock.tryLock(10000)) throw new Error('Hệ thống đang đồng bộ một phiếu khác. Hãy thử lại sau vài giây.');
       try {
-        const result = syncReportV140_(payload.report || {}, payload.images || []);
+        const incoming=payload.report||{};
+        if(incoming.deleted===true||String(incoming.sku||'')==='__DELETED__')throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
+        const sheet=getDataSheet_(),row=findReportRow_(sheet,String(incoming.report_id||''));
+        if(row){
+          const old=sheet.getRange(row,1,1,REPORT_HEADERS_V140.length).getValues()[0];
+          if(old[21]===true||String(old[4]||'')==='__DELETED__'||/^pc-[a-f0-9]{32}$/.test(String(old[16]||''))||/^pc-[a-f0-9]{32}$/.test(String(old[19]||'')))throw new Error('Phiếu được quản lý bằng ID máy hoặc đã xóa mềm; sử dụng v2.1.0.');
+        }
+        if(/^pc-[a-f0-9]{32}$/.test(String(incoming.created_by||''))||/^pc-[a-f0-9]{32}$/.test(String(incoming.updated_by||'')))throw new Error('Không được giả danh ID máy.');
+        const result = syncReportV140_(incoming, payload.images || []);
         return json_({ ok: true, ...result });
       } finally {
         lock.releaseLock();

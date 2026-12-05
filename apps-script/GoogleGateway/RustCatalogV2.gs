@@ -20,11 +20,11 @@ function rustCatalogPlan_(rows, candidates) {
   return {plan,conflicts};
 }
 function rustCommitCatalogV2_(auth,payload){
-  requireAdmin_(auth.profile);
+  if(typeof auth.device_id!=='string'||auth.device_id!==auth.uid||!/^pc-[a-f0-9]{32}$/.test(auth.device_id)||auth.profile.device_verified!==true||auth.profile.permissions?.import_sku!==true)requireAdmin_(auth.profile);
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(10000))throw new Error('Hệ thống bận, thử lại sau.');
   try{
-    verifyFixedResources_();
+    if(auth.device_id)deviceV210AssertApproved_(auth);verifyFixedResources_();
     const source=String(payload.source_file||'').trim(), hash=String(payload.file_hash||'');
     if(!/^[a-f0-9]{64}$/.test(hash)||!source||source.length>250||/^[=+@-]/.test(source)||/[\x00-\x1f]/.test(source))throw new Error('Thông tin file không hợp lệ.');
     const sheet=getOrCreateSheetV140_('SKU_Catalog',PRODUCT_HEADERS_V140);
@@ -41,7 +41,7 @@ function rustCommitCatalogV2_(auth,payload){
     }
     if(plan.length){sheet.getRange(2,1,rows.length,PRODUCT_HEADERS_V140.length).setValues(rows);PropertiesService.getScriptProperties().setProperty('PRODUCT_CHANGE_SEQ_V140',String(seq));SpreadsheetApp.flush();}
     const batchId=String(payload.batch_id||'');
-    if(/^[a-f0-9]{32}$/.test(batchId))appendAuditV140_(auth,{event_id:'RUST_SKU_'+batchId,action:'SKU_IMPORT',device_id:'rust-v2',client_time:now,details:{file_hash:hash,source_file:source,requested:payload.products.length,changed:plan.length}});
+    if(/^[a-f0-9]{32}$/.test(batchId))appendAuditV140_(auth,{event_id:'RUST_SKU_'+batchId,action:'SKU_IMPORT',device_id:auth.device_id||'rust-v2',client_time:now,details:{file_hash:hash,source_file:source,requested:payload.products.length,changed:plan.length}});
     return {changed:plan.length,latest_seq:seq,server_count:rows.length};
   }finally{lock.releaseLock();}
 }

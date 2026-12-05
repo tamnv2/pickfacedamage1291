@@ -4,7 +4,7 @@
 use serde_json::{json,Value};
 use std::{io::{Read,Write},path::Path,time::{Duration,Instant}};
 type R<T>=Result<T,String>;
-const CAPS:&[&str]=&["rust_create_report_v2","rust_commit_catalog_v2","rust_edit_report_v2","rust_delete_report_v2","rust_created_at_v2","rust_image_fallback_v2","rust_edit_retry_v2","rust_consistent_pull_v2","rust_base_override_v2","rust_sync_pages_v2"];
+const CAPS:&[&str]=&["rust_create_report_v2","rust_commit_catalog_v2","rust_edit_report_v2","rust_delete_report_v2","rust_created_at_v2","rust_image_fallback_v2","rust_edit_retry_v2","rust_consistent_pull_v2","rust_base_override_v2","rust_sync_pages_v2","device_v210"];
 fn body(r:reqwest::blocking::Response)->R<Value>{
     if !r.status().is_success(){return Err(format!("HTTP {}",r.status().as_u16()))}
     let mut bytes=Vec::new();

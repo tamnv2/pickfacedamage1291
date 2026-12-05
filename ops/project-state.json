@@ -16,8 +16,8 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "PFD004_EARLY_CI_PASS_LATEST_GATEWAY_PASS_WINDOWS_PENDING",
+    "deploy": "PFD004_GATED_PRODUCTION_WORKFLOW_PENDING",
+    "ci": "PFD004_EXACT_FINAL_SOURCE_GATE_PENDING",
     "runtime": "V2_0_2_EXE_SELFTEST_AND_DEFAULT_HTTPS_PASS",
     "field": "OWNER_REJECTED_V2_0_2_GUI__OTHER_FIELD_VALIDATION_NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -35,8 +35,8 @@
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.0.2"
     },
     "next_change": "PFD-004_V2_1_0_CODE_IN_PROGRESS",
-    "pfd004_source_sha": "66a6e0f8dad2a11694260ac44455524ba3b32fba",
-    "pfd004_ci_run": 47513006489
+    "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
+    "pfd004_ci_run": 47518276873
   },
   "change_control": {
     "serial_order": [
@@ -45,12 +45,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E043"
+    "last_checkpoint": "PFD-001-E046"
   },
   "blockers": [
-    "Latest Windows CI pending; effective GUI parity and field validation pending; actual owner alias and per-Windows-profile device recovery need verification; live Gateway unchanged"
+    "Exact final CI and production release receipt pending; actual OWNER login, physical two-PC and UI fidelity not field verified"
   ],
   "next_actions": [
-    "Check run 47513006489; fix failures, inspect UI and actual tray behavior; verify owner alias and device recovery, then deploy existing scoped Gateway and publish only after checks."
+    "Inspect gated production workflow, confirm successful Gateway deployment and non-draft release asset receipt; record actual result."
   ]
 }

@@ -2,7 +2,7 @@ const GATEWAY_VERSION_V1410 = '1.4.12';
 const GATEWAY_CAPABILITIES_V1410 = Object.freeze([
   'pull_changes','push_products','pull_products','append_audit','list_audit','delete_audit_range',
   'upload_log','sync_report','hard_delete_reports','get_image','rtdb_proxy',
-  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2'
+  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210'
 ]);
 
 // v1.4.10 wrapper. Legacy doPost in Code.gs is renamed to doPostLegacy_ during verified promotion.
@@ -17,13 +17,18 @@ function doPost(e) {
       return json_({ ok:true, version:GATEWAY_VERSION_V1410, capabilities:GATEWAY_CAPABILITIES_V1410 });
     }
 
+    if (action === 'device_v210') {
+      return json_({ok:true,...deviceV210Dispatch_(request)});
+    }
+
     if (action === 'rust_sync_pages_v2') {
       const auth=authenticateFirebase_(String(request.id_token||''));
       return withGatewayLockV2_(()=>json_({ok:true,...rustSyncPagesV2_(auth,payload)}));
     }
     if (action === 'rust_delete_report_v2') {
       const auth=authenticateFirebase_(String(request.id_token||''));
-      return json_({ok:true,...rustDeleteReportV2_(auth,payload)});
+      requireAdmin_(auth.profile);
+      throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
     }
     if (action === 'rust_edit_report_v2') {
       const auth=authenticateFirebase_(String(request.id_token||''));
@@ -53,13 +58,7 @@ function doPost(e) {
       const idToken = String(request.id_token || '');
       const auth = authenticateFirebase_(idToken);
       requireAdmin_(auth.profile);
-      const lock = LockService.getScriptLock();
-      if (!lock.tryLock(10000)) throw new Error('Hệ thống đang xử lý dữ liệu khác. Hãy thử lại sau vài giây.');
-      try {
-        return json_({ ok:true, ...hardDeleteReportsV1410_(auth, payload) });
-      } finally {
-        lock.releaseLock();
-      }
+      throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
     }
 
     if (action === 'pull_changes') {
@@ -350,7 +349,7 @@ function deleteAuditRangeV1410_(auth, payload) {
   let deleted = 0;
   rows.forEach(r => {
     const t = Number(r[1] || 0), action = String(r[7] || '');
-    if (t >= from && t <= to && action !== 'AUDIT_LOGS_DELETED' && action !== 'DAMAGE_REPORT_HARD_DELETED') deleted++;
+    if (t >= from && t <= to && !/^PFD210_/.test(String(r[0]||'')) && action !== 'AUDIT_LOGS_DELETED' && action !== 'DAMAGE_REPORT_HARD_DELETED') deleted++;
     else kept.push(r);
   });
   if (kept.length) sheet.getRange(2, 1, kept.length, AUDIT_HEADERS_V140.length).setValues(kept);
@@ -365,7 +364,7 @@ function deleteAuditRangeV1410_(auth, payload) {
 
 // Same script lock as all report/catalog writers. Prevent cursor skipping across Sheet/audit snapshots.
 function withGatewayLockV2_(fn){const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Hệ thống bận, thử lại sau.');try{return fn();}finally{lock.releaseLock();}}
-function requireClientAuditEventV2_(payload){const action=String(payload.action||'');if(!action||['DAMAGE_REPORT_HARD_DELETED','DAMAGE_REPORT_HARD_DELETE_PARTIAL','AUDIT_LOGS_DELETED'].includes(action))throw new Error('Nhật ký này chỉ được tạo từ nghiệp vụ máy chủ.');}
+function requireClientAuditEventV2_(payload){const action=String(payload.action||'');if(!action||/^PFD210_|^RUST_EDIT_|^RUST_CREATE_/.test(String(payload.event_id||''))||['DEVICE_STATUS_CHANGED','DEVICE_REPORT_INTENT','DAMAGE_REPORT_SOFT_DELETED','DAMAGE_REPORT_RESTORED','DAMAGE_REPORT_HARD_DELETED','DAMAGE_REPORT_HARD_DELETE_PARTIAL','AUDIT_LOGS_DELETED'].includes(action))throw new Error('Nhật ký này chỉ được tạo từ nghiệp vụ máy chủ.');}
 
 function rustSyncPagesV2_(auth,payload){
  const p=payload.products_after,r=payload.reports_after;

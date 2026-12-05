@@ -1,8 +1,8 @@
 // Staged endpoint for revision-checked edits. Existing images may be retained,
 // reordered or omitted, but never permanently deleted by this action.
-function rustEditAuthorize_(profile,old) {
+function rustEditAuthorize_(profile,old,deviceVerified=false) {
  const role=String(profile.role||'').toLowerCase();
- if(role==='admin')return;
+ if(role==='admin'||(role==='user'&&deviceVerified===true&&profile.permissions?.view_reports===true))return;
  if(role!=='user'||profile.permissions?.view_reports!==true||
     !old.created_by||String(old.created_by).toLowerCase()!==String(profile.username||'').toLowerCase())
    throw new Error('USER chỉ được sửa phiếu của mình và phải có quyền xem lịch sử.');
@@ -27,18 +27,32 @@ function rustEditReportV2_(auth,payload){
  const input=rustEditValidate_(payload),lock=LockService.getScriptLock();
  if(!lock.tryLock(10000))throw new Error('Hệ thống bận, thử lại sau.');
  try{
-  verifyFixedResources_();ensureReportHeadersV140_();
+  if(auth.device_id)deviceV210AssertApproved_(auth);verifyFixedResources_();ensureReportHeadersV140_();
   const sheet=getDataSheet_(),index=findReportRow_(sheet,input.report_id);
   if(!index)return {conflict:true,reason:'MISSING_OR_DELETED',report_id:input.report_id};
   const raw=sheet.getRange(index,1,1,REPORT_HEADERS_V140.length).getValues()[0];
   const current=rowToChangeV140_(raw),old=current.report;
   if(current.deleted)return {conflict:true,reason:'DELETED',report_id:input.report_id};
-  rustEditAuthorize_(auth.profile,old);
+  if(!auth.device_id&&[old.created_by,old.updated_by].some(v=>/^pc-[a-f0-9]{32}$/.test(String(v||''))))throw Error('Phiếu được quản lý bằng ID máy; sử dụng v2.1.0.');
+  rustEditAuthorize_(auth.profile,old,typeof auth.device_id==='string'&&auth.device_id===auth.uid&&/^pc-[a-f0-9]{32}$/.test(auth.device_id));
   const expected=payload.expected_version;
+  const key='PFD210_EDIT_'+payload.operation_id;
+  const device=!!auth.device_id;
+  const requestHash=device?sha256TextV140_(JSON.stringify(payload)):null;
+  const done=device?deviceV210FindAudit_(key):null;
+  const intent=device?deviceV210FindAudit_(key+'_INTENT'):null;
+  for(const event of [done,intent])if(event&&(event.uid!==auth.uid||event.details.request_hash!==requestHash||event.details.report_id!==input.report_id))throw Error('OPERATION_ID_CONFLICT');
+  if(done)return done.details.receipt;
   if(!rustEditVersion_(old.version,expected)){
-   if(rustEditMatchesRetry_(auth,input,current,payload)){
+   if(device&&intent&&rustEditMatchesRetry_(auth,input,current,payload)){
     const receipt={report_id:old.report_id,version:old.version,change_seq:current.change_seq,fingerprint:current.fingerprint,images:current.images};
-    try{appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:old.updated_at,details:{report_id:old.report_id,version:old.version,recovered:true}});}
+    try{deviceV210Audit_(auth,key,'DAMAGE_REPORT_UPDATED',{...intent.details,after:{report:old,images:current.images},receipt});}
+    catch(_){return {...receipt,audit_pending:true};}
+    return receipt;
+   }
+   if(!device&&rustEditMatchesRetry_(auth,input,current,payload)){
+    const receipt={report_id:old.report_id,version:old.version,change_seq:current.change_seq,fingerprint:current.fingerprint,images:current.images};
+    try{appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:auth.device_id||'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:old.updated_at,details:{report_id:old.report_id,version:old.version,recovered:true}});}
     catch(_){return {...receipt,audit_pending:true};}
     return receipt;
    }
@@ -55,11 +69,18 @@ function rustEditReportV2_(auth,payload){
   const images=rustEditMaterialize_(r,plan);
   const fp=buildFingerprintV140_(r,images.map(i=>i.sha256).filter(Boolean));
   if(current.fingerprint&&current.fingerprint===fp&&JSON.stringify(current.images.map(i=>[i.sequence,i.sha256]))===JSON.stringify(images.map(i=>[i.sequence,i.sha256])))return {unchanged:true,report_id:r.report_id,version:old.version,change_seq:current.change_seq};
+  const detail={report_id:r.report_id,request_hash:requestHash,expected_version:expected,before:{report:old,images:current.images},after:{report:r,images:images.map(i=>({sequence:i.sequence,file_id:i.drive_file_id,url:i.drive_link,sha256:i.sha256}))}};
+  if(device&&!intent)deviceV210Audit_(auth,key+'_INTENT','DEVICE_REPORT_INTENT',detail);
   const result=syncReportV140_(r,images);
   if(result.conflict||result.duplicate)return result;
   // A successful data write with failed audit is explicitly reported; never claim an audited success.
   try{
-   appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:r.updated_at,details:{report_id:r.report_id,before:old,after:r,image_count:images.length}});
+   if(device){
+    const receipt={...result,version:r.version};
+    deviceV210Audit_(auth,key,'DAMAGE_REPORT_UPDATED',{...detail,receipt});
+    return receipt;
+   }
+   appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:auth.device_id||'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:r.updated_at,details:{report_id:r.report_id,before:old,after:r,image_count:images.length}});
   }catch(_){return {...result,version:r.version,audit_pending:true};}
   return {...result,version:r.version};
  }finally{lock.releaseLock();}

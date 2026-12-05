@@ -64,7 +64,7 @@ function rustV2Create_(auth,payload) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) throw new Error('Hệ thống bận, thử lại sau.');
   try {
-    verifyFixedResources_();
+    if(auth.device_id)deviceV210AssertApproved_(auth);verifyFixedResources_();
     ensureReportHeadersV140_();
     const sheet = getDataSheet_();
     const row = findReportRow_(sheet,r.report_id);
@@ -106,7 +106,7 @@ function rustV2Create_(auth,payload) {
   } finally {lock.releaseLock();}
 }
 function rustV2Audit_(auth,r) {
-  appendAuditV140_(auth,{event_id:'RUST_CREATE_'+r.report_id,device_id:'rust-v2',session_id:'',action:'DAMAGE_REPORT_CREATED',client_time:r.created_at,details:{report_id:r.report_id,sku:r.sku}});
+  appendAuditV140_(auth,{event_id:'RUST_CREATE_'+r.report_id,device_id:auth.device_id||'rust-v2',session_id:'',action:'DAMAGE_REPORT_CREATED',client_time:r.created_at,details:{report_id:r.report_id,sku:r.sku}});
 }
 
 function rustImageExtension_(mime){return ({'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','image/heic':'.heic','image/heif':'.heif'})[mime]||'.img';}

@@ -57,7 +57,7 @@ fn render(tab:u8,w:u32,h:u32)->image::RgbaImage{
 fn synthetic_legacy_ui_evidence(){
  let out=std::env::var_os("PFD_UI_EVIDENCE").map(std::path::PathBuf::from);
  if let Some(p)=&out{std::fs::create_dir_all(p).unwrap();}
- for (tab,w,h,name) in [(0,540,520,"login"),(1,1280,860,"entry"),(1,980,680,"entry-minimum"),(2,1280,860,"reports"),(3,1280,860,"sku"),(4,1280,860,"staff"),(5,1280,860,"audit"),(6,1280,860,"account"),(7,1280,860,"logs"),(8,1280,860,"edit")]{
+ for (tab,w,h,name) in [(0,980,680,"device-pending"),(1,1280,860,"entry"),(1,980,680,"entry-minimum"),(2,1280,860,"reports"),(3,1280,860,"sku"),(4,1280,860,"trash"),(5,1280,860,"audit"),(7,1280,860,"logs"),(8,1280,860,"edit")]{
   let img=render(tab,w,h);assert!(img.pixels().any(|p|p[0]<100&&p[1]<100&&p[2]<100),"empty render {name}");
   if let Some(p)=&out{img.save(p.join(format!("{name}.png"))).unwrap();if matches!(name,"entry"|"reports"|"login"|"edit"){let mut buf=vec![];let rgb=image::DynamicImage::ImageRgba8(img).resize(800,650,image::imageops::FilterType::Triangle).to_rgb8();image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf,75).encode_image(&rgb).unwrap();println!("PFD_UI_{name}:{}",base64::engine::general_purpose::STANDARD.encode(buf));}}
  }
