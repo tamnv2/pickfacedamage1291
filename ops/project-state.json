@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V28_UNCHANGED",
-    "ci": "PFD006_GATEWAY_PASS_WINDOWS_RUNTIME_PENDING",
+    "ci": "PFD006_CORRECTED_SOURCE_GATEWAY_PASS_WINDOWS_PENDING",
     "runtime": "V2_1_1_EXE_SELFTEST_PASS",
     "field": "OWNER_REJECTED_V211_UI_AND_TRAY",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -42,8 +42,8 @@
     "pfd005_ci_run": 47526970542,
     "pfd005_deploy_run": 47527853959,
     "pfd005_publish_run": 47528042536,
-    "pfd006_source_sha": "2f30942e98ba2b875ce0bb97c0def675a81da6c1",
-    "pfd006_ci_run": 47530555770
+    "pfd006_source_sha": "9f0ead5ae7189a7f4730803fe27631493683e170",
+    "pfd006_ci_run": 47530822371
   },
   "change_control": {
     "serial_order": [
@@ -52,12 +52,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E061"
+    "last_checkpoint": "PFD-001-E063"
   },
   "blockers": [
     "Previous eframe lifecycle failed without captured cause; latest Win32/eframe diagnostics pending. Exact UI field acceptance not established. Code-only activation requires temporary authenticated device lease."
   ],
   "next_actions": [
-    "Inspect exact CI 47530555770, actual render evidence and native/eframe test results. Fix any real failure; deploy/publish only after exact gates and disclose differences."
+    "Read exact run 47530822371; inspect native and eframe diagnostic results and latest UI artifacts. Resolve failures before publishing."
   ]
 }
