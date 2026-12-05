@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V28_LIVE_VERIFIED",
-    "ci": "PFD005_WINDOWS_39_GATEWAY_33_PASS",
+    "ci": "PFD006_NATIVE_TRAY_GATE_PENDING",
     "runtime": "V2_1_1_EXE_SELFTEST_PASS",
     "field": "OWNER_REJECTED_V211_UI_AND_TRAY",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -50,12 +50,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E056"
+    "last_checkpoint": "PFD-001-E057"
   },
   "blockers": [
     "Windows tray runtime needs validation; exact mockup parity not verified; clock-only activation conflicts with OWNER-only security."
   ],
   "next_actions": [
-    "Inspect exact build, native tray runtime test and UI renders before promotion."
+    "Review exact latest Windows CI and actual render artifacts; fix failures before official release."
   ]
 }

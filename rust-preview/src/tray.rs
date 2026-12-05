@@ -1,7 +1,7 @@
 use eframe::egui;
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]pub enum Command{Open,Exit}
 #[cfg(windows)]
-pub struct Tray{thread_id:u32,hwnd:isize,rx:std::sync::mpsc::Receiver<Command>}
+pub struct Tray{thread_id:u32,hwnd:isize,rx:std::sync::mpsc::Receiver<Command>,driver:std::sync::mpsc::Sender<Command>}
 #[cfg(not(windows))]pub struct Tray;
 #[cfg(windows)]
 fn dispatch(hwnd:isize,tx:&std::sync::mpsc::Sender<Command>,ctx:&egui::Context,command:Command){
@@ -17,7 +17,7 @@ impl Tray{
  pub fn new(ctx:&egui::Context,hwnd:isize)->Result<Self,String>{
   use tray_icon::{Icon,TrayIconBuilder,TrayIconEvent,MouseButton,menu::{Menu,MenuItem,MenuEvent}};
   use windows_sys::Win32::{System::Threading::GetCurrentThreadId,UI::WindowsAndMessaging::{GetMessageW,PeekMessageW,TranslateMessage,DispatchMessageW,MSG,PM_NOREMOVE}};
-  let (tx,rx)=std::sync::mpsc::channel();let (ready_tx,ready_rx)=std::sync::mpsc::sync_channel(1);let ctx=ctx.clone();
+  let (tx,rx)=std::sync::mpsc::channel();let driver=tx.clone();let (ready_tx,ready_rx)=std::sync::mpsc::sync_channel(1);let ctx=ctx.clone();
   std::thread::Builder::new().name("pfd-native-tray".into()).spawn(move||{
    // This OS thread owns the icon and its menu. TrackPopupMenu never blocks
    // the render thread. A native message pump keeps running while GUI is hidden.
@@ -36,7 +36,7 @@ impl Tray{
    unsafe{while GetMessageW(&mut msg,std::ptr::null_mut(),0,0)>0{TranslateMessage(&msg);DispatchMessageW(&msg);}}
   }).map_err(|e|e.to_string())?;
   let thread_id=ready_rx.recv_timeout(std::time::Duration::from_secs(5)).map_err(|_|"Không khởi tạo được khay hệ thống")??;
-  Ok(Self{thread_id,hwnd,rx})
+  Ok(Self{thread_id,hwnd,rx,driver})
  }
  #[cfg(not(windows))]pub fn new(_: &egui::Context,_:isize)->Result<Self,String>{Err("Chỉ hỗ trợ khay Windows".into())}
  #[cfg(windows)]pub fn next(&self)->Option<Command>{self.rx.try_recv().ok()}
@@ -59,3 +59,48 @@ pub fn autostart()->Result<bool,String>{use winreg::{RegKey,enums::HKEY_CURRENT_
 pub fn set_autostart(enable:bool)->Result<(),String>{use winreg::{RegKey,enums::HKEY_CURRENT_USER};let (key,_)=RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run").map_err(|e|e.to_string())?;
  if enable{key.set_value(RUN_NAME,&run_value()?).map_err(|e|e.to_string())?;}else if let Ok(v)=key.get_value::<String,_>(RUN_NAME){if v==run_value()?{key.delete_value(RUN_NAME).map_err(|e|e.to_string())?;}else{return Err("Mục khởi động thuộc vị trí EXE khác; không tự xóa.".into());}}Ok(())}
 #[cfg(not(windows))]pub fn set_autostart(_:bool)->Result<(),String>{Err("Chỉ hỗ trợ Windows".into())}
+
+#[cfg(windows)]
+pub fn lifecycle_test(path:&std::path::Path)->Result<(),String>{
+ use std::{sync::{Arc,atomic::{AtomicUsize,Ordering}},time::{Duration,Instant}};
+ use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+ // The test uses a real eframe HWND and Shell tray icon; no production identity,
+ // database, network or app settings are accessed.
+ struct Harness{tray:Tray,phase:Arc<AtomicUsize>,started:bool}
+ impl eframe::App for Harness{
+  fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
+   if !self.started{
+    self.started=true;
+    let phase=self.phase.clone();let hwnd=self.tray.hwnd;let tx=self.tray.driver.clone();let c=ctx.clone();
+    std::thread::spawn(move||{
+     let wait=|pred:&dyn Fn()->bool|{let deadline=Instant::now()+Duration::from_secs(5);while Instant::now()<deadline{if pred(){return true}std::thread::sleep(Duration::from_millis(20));}false};
+     let visible=||unsafe{IsWindowVisible(hwnd as _)!=0};
+     if !wait(&visible){std::process::exit(71)}
+     for cycle in 0..2{
+      // Request the same native hide operation used by the normal X handler.
+      unsafe{windows_sys::Win32::UI::WindowsAndMessaging::ShowWindowAsync(hwnd as _,windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE);}
+      if !wait(&||!visible()){std::process::exit(72)}
+      dispatch(hwnd,&tx,&c,Command::Open);
+      if !wait(&||visible()&&phase.load(Ordering::Acquire)>=cycle+1){std::process::exit(73)}
+     }
+     unsafe{windows_sys::Win32::UI::WindowsAndMessaging::ShowWindowAsync(hwnd as _,windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE);}
+     if !wait(&||!visible()){std::process::exit(74)}
+     dispatch(hwnd,&tx,&c,Command::Exit);
+     if !wait(&||phase.load(Ordering::Acquire)==3){std::process::exit(75)}
+    });
+   }
+   while let Some(cmd)=self.tray.next(){match cmd{Command::Open=>{self.phase.fetch_add(1,Ordering::Release);ctx.send_viewport_cmd(egui::ViewportCommand::Focus);},Command::Exit=>{self.phase.store(3,Ordering::Release);ctx.send_viewport_cmd(egui::ViewportCommand::Close);}}}
+   egui::CentralPanel::default().show(ctx,|ui|{ui.label("Pickface native tray lifecycle test");});
+  }
+ }
+ if path.exists(){return Err("Test output already exists".into())}
+ let phase=Arc::new(AtomicUsize::new(0));let p=phase.clone();
+ eframe::run_native("PFD 1291 tray lifecycle test",eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([400.,200.]),..Default::default()},Box::new(move |cc|{
+  let tray=Tray::new(&cc.egui_ctx,hwnd(cc).map_err(std::io::Error::other)?).map_err(std::io::Error::other)?;
+  Ok(Box::new(Harness{tray,phase:p,started:false}))
+ })).map_err(|e|e.to_string())?;
+ if phase.load(Ordering::Acquire)!=3{return Err("Tray lifecycle did not complete".into())}
+ std::fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"ok":true,"native_window":true,"hidden_reopen_cycles":2,"exit_from_hidden":true,"live_writes":false,"dispatch_path":"same native wake and GUI channel; programmatic trigger, not physical menu click"})).map_err(|e|e.to_string())?).map_err(|e|e.to_string())
+}
+#[cfg(not(windows))]
+pub fn lifecycle_test(_: &std::path::Path)->Result<(),String>{Err("Windows only".into())}

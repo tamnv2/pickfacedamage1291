@@ -29,6 +29,10 @@ fn main() -> eframe::Result<()> {
   let result=args.get(2).ok_or("Thiếu thư mục kiểm tra".to_owned()).and_then(|p|selftest::run(std::path::Path::new(p)));
   if let Err(e)=result{eprintln!("{e}");std::process::exit(1)}return Ok(())
  }
+ if args.get(1).and_then(|x|x.to_str())==Some("--tray-self-test"){
+  let result=args.get(2).ok_or("Thiếu file kiểm tra".to_owned()).and_then(|p|tray::lifecycle_test(std::path::Path::new(p)));
+  if let Err(e)=result{eprintln!("{e}");std::process::exit(1)}return Ok(())
+ }
  if args.get(1).and_then(|x|x.to_str())==Some("--network-check"){
   let result=args.get(2).ok_or("Thiếu thư mục kiểm tra".to_owned()).and_then(|p|network_check::run(std::path::Path::new(p)));
   if !matches!(result,Ok(true)){std::process::exit(1)}return Ok(())

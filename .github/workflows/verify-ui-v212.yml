@@ -36,10 +36,17 @@ jobs:
           if($p.ExitCode -ne 0){throw 'EXE selftest failed'}
           $r=Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
           if($r.ok -ne $true -or $r.version -ne '2.1.2' -or $r.live_writes -ne $false){throw 'Wrong selftest'}
+          $trayResult=Join-Path $dir 'tray-result.json'
+          $test=Start-Process -FilePath $exe -ArgumentList @('--tray-self-test', ('"'+$trayResult+'"')) -PassThru
+          if(!$test.WaitForExit(40000)){$test.Kill();throw 'Native tray lifecycle timeout'}
+          if($test.ExitCode -ne 0){throw "Native tray lifecycle failed: $($test.ExitCode)"}
+          $tr=Get-Content $trayResult -Raw | ConvertFrom-Json
+          if($tr.ok -ne $true -or $tr.hidden_reopen_cycles -ne 2 -or $tr.exit_from_hidden -ne $true -or $tr.live_writes -ne $false){throw 'Native tray evidence invalid'}
           $out=Join-Path $env:RUNNER_TEMP 'pfd-v212'
           New-Item -ItemType Directory -Path $out | Out-Null
           Copy-Item $exe (Join-Path $out 'PickfaceDamage1291.exe')
           Copy-Item (Join-Path $dir 'result.json') (Join-Path $out 'selftest.json')
+          Copy-Item $trayResult (Join-Path $out 'tray-result.json')
           $hash=(Get-FileHash (Join-Path $out 'PickfaceDamage1291.exe') -Algorithm SHA256).Hash.ToLower()
           "$hash  PickfaceDamage1291.exe" | Set-Content -Encoding ascii (Join-Path $out 'SHA256.txt')
       - uses: actions/upload-artifact@v4
