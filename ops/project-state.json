@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V25_DEPLOYED_LIVE_READ_ONLY_VERIFIED",
-    "ci": "PFD004_NEW_SOURCE_NOT_TESTED",
+    "ci": "PFD004_DEVICE_CLIENT_SOURCE_PENDING_CI",
     "runtime": "V2_0_2_EXE_SELFTEST_AND_DEFAULT_HTTPS_PASS",
     "field": "OWNER_REJECTED_V2_0_2_GUI__OTHER_FIELD_VALIDATION_NOT_VERIFIED",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -43,12 +43,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E040"
+    "last_checkpoint": "PFD-001-E041"
   },
   "blockers": [
     "PFD-004 full Rust client and native GUI parity not yet implemented; new device protocol not deployed; actual field tests pending"
   ],
   "next_actions": [
-    "Implement Rust client and tray, compare legacy GUI, test server/client exact source before deploying or publishing."
+    "Build and test exact source, implement tray/icon and GUI parity, verify audit before publishing."
   ]
 }

@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E040",
+  "last_checkpoint": "PFD-001-E041",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -826,6 +826,24 @@
         "apps-script/GoogleGateway/DeviceV210.gs",
         "tools/device-v210.test.mjs"
       ]
+    },
+    {
+      "id": "PFD-001-E041",
+      "date_vn": "2026-12-05",
+      "topic": "Integrate automatic device identity and temporary OWNER panel into Rust client",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Added MachineGuid-derived pseudonym, separate DPAPI credential, automatic registration, approved offline cache (8h), reconnect and ephemeral OWNER panel.",
+        "Staged client Gateway device envelope, normal cross-device edit/catalog and soft-delete/restore/trash UI. No deployment or field pass; tray/icon and faithful GUI comparison pending."
+      ],
+      "next_action": "Build and test exact source, implement tray/icon and GUI parity, verify audit before publishing.",
+      "evidence": [
+        "rust-preview/src/device.rs",
+        "rust-preview/src/device_admin.rs",
+        "rust-preview/src/live.rs"
+      ]
     }
   ],
   "resume": {
@@ -859,7 +877,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Implement Rust client and tray, compare legacy GUI, test server/client exact source before deploying or publishing."
+      "Build and test exact source, implement tray/icon and GUI parity, verify audit before publishing."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

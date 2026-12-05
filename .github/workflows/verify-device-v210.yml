@@ -1,0 +1,35 @@
+name: Verify PFD-004 device and Rust source (no deployment)
+on:
+  push:
+    branches: [work/pfd-004-device-tray]
+permissions:
+  contents: read
+jobs:
+  gateway:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/project_memory_guard.py
+      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs
+  windows:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: rust-preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Lockfile failed' }
+          cargo test --locked --all-targets
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          $exe=(Resolve-Path target/release/pickface-damage-preview.exe).Path
+          $dir=Join-Path $env:RUNNER_TEMP ('pfd-selftest-'+[guid]::NewGuid().ToString('N'))
+          $p=Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'EXE selftest failed'}
+          $r=Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
+          if($r.ok -ne $true -or $r.version -ne '2.1.0' -or $r.live_writes -ne $false){throw 'Wrong selftest'}

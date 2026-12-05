@@ -155,7 +155,7 @@ function deviceV210Dispatch_(request){
   case 'append_audit':{
    // Client telemetry may not forge business or owner events.
    if(!['USAGE_SNAPSHOT_V146','DEVICE_SESSION_OPEN','SKU_IMPORT_LOCAL'].includes(p.action)||!(/^[a-f0-9]{32}$/.test(String(p.event_id||''))))throw Error('AUDIT_EVENT_DENIED');
-   return withGatewayLockV2_(()=>appendAuditV140_(auth,{...p,event_id:'PFD210_CLIENT_'+p.event_id,device_id:d.device_id,session_id:''}));
+   return withGatewayLockV2_(()=>({...appendAuditV140_(auth,{...p,event_id:'PFD210_CLIENT_'+d.device_id+'_'+p.event_id,device_id:d.device_id,session_id:''}),event_id:p.event_id}));
   }
   case 'upload_log':verifyFixedResources_();return uploadLogV140_(auth,p);
   case 'soft_delete':return deviceV210Soft_(auth,p,false);
