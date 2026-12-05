@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V28_LIVE_VERIFIED",
-    "ci": "PFD006_TRAY_DIAGNOSTIC_NATIVE_AND_EFRAME_PENDING",
+    "ci": "PFD006_TRAY_TEST_COMPILE_FIX_PENDING",
     "runtime": "V2_1_1_EXE_SELFTEST_PASS",
     "field": "OWNER_REJECTED_V211_UI_AND_TRAY",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
@@ -50,12 +50,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E060"
+    "last_checkpoint": "PFD-001-E062"
   },
   "blockers": [
     "Actual native tray CI and GUI evidence pending; code-only activation requires prior temporary OWNER device verification, not unrestricted clock-only."
   ],
   "next_actions": [
-    "Read exact latest CI and diagnostic evidence, resolve native tray failure; publish only on tested source with honest UI and field limitations."
+    "Verify corrected exact source and native/eframe test output."
   ]
 }

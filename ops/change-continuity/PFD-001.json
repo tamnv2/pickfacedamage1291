@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E060",
+  "last_checkpoint": "PFD-001-E062",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1198,6 +1198,22 @@
         "rust-preview/src/tray.rs",
         ".github/workflows/verify-ui-v212.yml"
       ]
+    },
+    {
+      "id": "PFD-001-E062",
+      "date_vn": "2026-12-05",
+      "topic": "Fix compile regression in tray test routing",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Run 47530555770 failed compilation: string replacement incorrectly moved test-only post into actual double-click callback and left undefined test variables. Corrected exact two locations; real double-click uses dispatch, isolated test posts to tray message pump.",
+        "No release from failed run."
+      ],
+      "next_action": "Verify corrected exact source and native/eframe test output.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47530555770"
+      ]
     }
   ],
   "resume": {
@@ -1233,7 +1249,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Read exact latest CI and diagnostic evidence, resolve native tray failure; publish only on tested source with honest UI and field limitations."
+      "Verify corrected exact source and native/eframe test output."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

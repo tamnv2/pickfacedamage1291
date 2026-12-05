@@ -29,7 +29,7 @@ impl Tray{
     let open_id=open.id().clone();let exit_id=exit.id().clone();
     let icon=TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("Pickface Damage 1291").with_menu_on_left_click(false).with_icon(Icon::from_rgba(crate::icon_art::rgba(64),64,64).map_err(|e|e.to_string())?).build().map_err(|e|e.to_string())?;
     let c=ctx.clone();let t=tx.clone();MenuEvent::set_event_handler(Some(move|event:MenuEvent|{if event.id==open_id{dispatch(hwnd,&t,&c,Command::Open)}else if event.id==exit_id{dispatch(hwnd,&t,&c,Command::Exit)}}));
-    let c=ctx.clone();TrayIconEvent::set_event_handler(Some(move|event:TrayIconEvent|{if matches!(event,TrayIconEvent::DoubleClick{button:MouseButton::Left,..}){if !post_test(thread,Command::Open){std::process::exit(76)}}}));
+    let c=ctx.clone();TrayIconEvent::set_event_handler(Some(move|event:TrayIconEvent|{if matches!(event,TrayIconEvent::DoubleClick{button:MouseButton::Left,..}){dispatch(hwnd,&tx,&c,Command::Open);}}));
     Ok(icon)
    })();
    let _icon=match build{Ok(v)=>v,Err(e)=>{let _=ready_tx.send(Err(e));return;}};
@@ -86,7 +86,7 @@ pub fn eframe_lifecycle_test(path:&std::path::Path)->Result<(),String>{
       // Request the same native hide operation used by the normal X handler.
       unsafe{windows_sys::Win32::UI::WindowsAndMessaging::ShowWindowAsync(hwnd as _,windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE);}
       if !wait(&||!visible()){std::process::exit(72)}
-      dispatch(hwnd,&tx,&c,Command::Open);
+      if !post_test(thread,Command::Open){std::process::exit(76)}
       if !wait(&||visible()&&phase.load(Ordering::Acquire)>=cycle+1){std::process::exit(73)}
      }
      unsafe{windows_sys::Win32::UI::WindowsAndMessaging::ShowWindowAsync(hwnd as _,windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE);}
