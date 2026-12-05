@@ -2,24 +2,27 @@ use eframe::egui;
 use serde_json::{json,Value};
 use std::{sync::mpsc,time::{Duration,Instant}};
 type R<T>=Result<T,String>;
-enum Action{Start,Load,Set,End}
-pub struct Panel{pub open:bool,password:String,clock_code:String,search:String,filter:String,nonce:Option<String>,expires:Option<Instant>,rows:Vec<Value>,status:String,confirm:Option<(String,String)>,pending:Option<(Action,mpsc::Receiver<R<Value>>)>}
+enum Action{Prepare,Start,Load,Set,End,Forget}
+pub struct Panel{pub open:bool,password:String,clock_code:String,verify_dialog:bool,lease:Option<String>,lease_expires:Option<Instant>,search:String,filter:String,nonce:Option<String>,expires:Option<Instant>,rows:Vec<Value>,status:String,confirm:Option<(String,String)>,pending:Option<(Action,mpsc::Receiver<R<Value>>)>}
 impl Panel{
- pub fn new()->Self{Self{open:false,password:String::new(),clock_code:String::new(),search:String::new(),filter:"Tất cả trạng thái".into(),nonce:None,expires:None,rows:vec![],status:String::new(),confirm:None,pending:None}}
+ pub fn new()->Self{Self{open:false,password:String::new(),clock_code:String::new(),verify_dialog:false,lease:None,lease_expires:None,search:String::new(),filter:"Tất cả trạng thái".into(),nonce:None,expires:None,rows:vec![],status:String::new(),confirm:None,pending:None}}
+ fn verified(&self)->bool{self.lease.is_some()&&self.lease_expires.is_some_and(|v|v>Instant::now())}
  pub fn active(&self)->bool{self.nonce.is_some()&&self.expires.is_some_and(|v|v>Instant::now())}
  fn send(&mut self,ctx:&egui::Context,action:Action,op:&'static str,p:Value){if self.pending.is_some(){return}let(tx,rx)=mpsc::channel();let c=ctx.clone();self.pending=Some((action,rx));std::thread::spawn(move||{let _=tx.send(crate::device::request(op,p));c.request_repaint();});}
  fn list(&mut self,ctx:&egui::Context){if let Some(n)=self.nonce.clone(){self.send(ctx,Action::Load,"devices_list",json!({"owner_nonce":n}));}}
- pub fn forget(&mut self){self.nonce=None;self.expires=None;self.password.clear();self.clock_code.clear();self.rows.clear();self.confirm=None;}
+ pub fn forget(&mut self){self.lease=None;self.lease_expires=None;self.verify_dialog=false;self.nonce=None;self.expires=None;self.password.clear();self.clock_code.clear();self.rows.clear();self.confirm=None;}
  pub fn tick(&mut self,ctx:&egui::Context){
-  if self.expires.is_some_and(|v|v<=Instant::now()){self.forget();self.status="Phiên OWNER đã hết hạn.".into();}
+  if self.lease_expires.is_some_and(|v|v<=Instant::now()){self.forget();self.status="Cần xác minh lại thiết bị OWNER.".into();}else if self.expires.is_some_and(|v|v<=Instant::now()){self.nonce=None;self.expires=None;self.rows.clear();self.confirm=None;self.status="Phiên OWNER đã hết hạn.".into();}
   let result=self.pending.as_ref().and_then(|(_,r)|match r.try_recv(){Ok(v)=>Some(v),Err(mpsc::TryRecvError::Disconnected)=>Some(Err("Yêu cầu gián đoạn".into())),_=>None});
   if let Some(result)=result{let(action,_)=self.pending.take().unwrap();match result{
    Ok(v)=>match action{
-    Action::Start=>{if self.nonce.is_some()&&v["expires_at"].as_i64().is_some(){self.expires=Some(Instant::now()+Duration::from_secs(15*60));self.status="OWNER đã kích hoạt trong 15 phút".into();self.list(ctx);}else{self.forget();}},
+    Action::Prepare=>{if self.lease.is_some()&&v["verified"]==true{self.lease_expires=Some(Instant::now()+Duration::from_secs(60*60));self.verify_dialog=false;self.status="Thiết bị đã xác minh.".into();}else{self.forget();}},
+    Action::Start=>{if self.nonce.is_some()&&v["expires_at"].as_i64().is_some(){let ttl=v["ttl_ms"].as_u64().unwrap_or(0).min(15*60*1000);self.expires=Some(Instant::now()+Duration::from_millis(ttl));self.status="OWNER đã kích hoạt trong 15 phút".into();self.list(ctx);}else{self.forget();}},
     Action::Load=>{if self.active(){self.rows=v["devices"].as_array().cloned().unwrap_or_default();self.status="Đã tải danh sách thiết bị".into();}},
     Action::Set=>{self.status="Đã cập nhật trạng thái thiết bị".into();self.list(ctx);},
-    Action::End=>{self.forget();self.status="Đã kết thúc phiên OWNER".into();}
-   },Err(e)=>{if matches!(action,Action::Start|Action::End)||e.starts_with("OWNER_"){self.forget();}self.status=if e.starts_with("OWNER_"){"Xác thực OWNER không thành công.".into()}else{e};}
+    Action::End=>{self.nonce=None;self.expires=None;self.rows.clear();self.confirm=None;self.status="Đã kết thúc phiên OWNER".into();}
+    Action::Forget=>{self.forget();self.status="Đã hủy xác minh thiết bị".into();}
+   },Err(e)=>{if matches!(action,Action::Prepare|Action::Forget)||matches!(e.as_str(),"OWNER_REQUIRED"|"OWNER_EXPIRED"|"OWNER_DENIED"){self.forget();}else if matches!(action,Action::Start|Action::End){self.nonce=None;self.expires=None;self.rows.clear();}self.status=if e.starts_with("OWNER_"){"Xác thực OWNER không thành công.".into()}else{e};}
   }}
   if let Some(t)=self.expires{ctx.request_repaint_after(t.saturating_duration_since(Instant::now()).min(if self.open{Duration::from_secs(1)}else{Duration::from_secs(900)}));}
  }
@@ -32,15 +35,17 @@ impl Panel{
     design::section(ui,"key","Kích hoạt OWNER",|ui|{ui.set_width(left-34.);ui.set_min_height((ctx.screen_rect().height()-235.).max(420.));
      design::info(ui,"Xác thực OWNER để phê duyệt máy tính","Sau khi kích hoạt, bạn có thể quản lý danh sách máy tính đã đăng ký. Quyền quản lý chỉ có hiệu lực trong từng phiên.");
      ui.add_space(12.);
-     ui.label("Tài khoản OWNER");let mut account="admin".to_owned();let w=ui.available_width();design::field(ui,&mut account,w,false);
      if !self.active(){
       ui.add_enabled_ui(self.pending.is_none(),|ui|{
-       ui.label("Mật khẩu OWNER *");ui.add_sized([ui.available_width(),42.],egui::TextEdit::singleline(&mut self.password).password(true));
-       ui.label("Mã kích hoạt *");ui.add_sized([ui.available_width(),42.],egui::TextEdit::singleline(&mut self.clock_code).password(true).char_limit(128));
-       
+       ui.label("Mã kích hoạt *");
+       let w=ui.available_width();ui.add_sized([w,42.],egui::TextEdit::singleline(&mut self.clock_code).password(true).char_limit(128));
        ui.add_space(12.);
-       let valid=!self.password.is_empty()&&self.clock_code.len()>=8&&self.clock_code.bytes().all(|b|b.is_ascii_digit());
-       if design::icon_button(ui,"key","Kích hoạt OWNER",valid,true,egui::vec2(ui.available_width(),48.)).clicked(){let nonce=crate::device::nonce();self.nonce=Some(nonce.clone());let password=std::mem::take(&mut self.password);let clock=std::mem::take(&mut self.clock_code);self.send(ctx,Action::Start,"owner_start_clock",json!({"username":"admin","password":password,"clock_code":clock,"session_nonce":nonce}));}
+       let valid=self.verified()&&self.clock_code.len()>=8&&self.clock_code.bytes().all(|b|b.is_ascii_digit());
+       if design::icon_button(ui,"key","Kích hoạt OWNER",valid,true,egui::vec2(ui.available_width(),48.)).clicked(){let nonce=crate::device::nonce();self.nonce=Some(nonce.clone());let clock=std::mem::take(&mut self.clock_code);let lease=self.lease.clone().unwrap_or_default();self.send(ctx,Action::Start,"owner_start_code",json!({"clock_code":clock,"session_nonce":nonce,"lease_nonce":lease}));}
+       if !self.verified(){if ui.button("Xác minh thiết bị OWNER").clicked(){self.verify_dialog=true;}}else{
+        design::status(ui,true,"Thiết bị OWNER đã xác minh");
+        if ui.button("Hủy xác minh thiết bị").clicked(){if let Some(lease)=self.lease.clone(){self.send(ctx,Action::Forget,"owner_forget",json!({"lease_nonce":lease}));}}
+       }
       });
      }else{
       design::panel(ui,|ui|{design::status(ui,true,"Đã kích hoạt OWNER");let remaining=self.expires.unwrap().saturating_duration_since(Instant::now()).as_secs();ui.label(format!("Thời gian còn lại: {:02}:{:02}",remaining/60,remaining%60));
@@ -79,6 +84,7 @@ impl Panel{
     });
    });
   });
+  if self.verify_dialog{let mut open=true;egui::Window::new("Xác minh thiết bị OWNER").open(&mut open).anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO).collapsible(false).resizable(false).default_width(380.).show(ctx,|ui|{ui.label("Xác minh một lần cho phiên làm việc. Không lưu mật khẩu.");ui.label("Tài khoản: admin");ui.label("Mật khẩu");ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(340.));if ui.add_enabled(self.pending.is_none()&&!self.password.is_empty(),design::primary("Xác minh")).clicked(){let lease=crate::device::nonce();self.lease=Some(lease.clone());let password=std::mem::take(&mut self.password);self.send(ctx,Action::Prepare,"owner_prepare",json!({"password":password,"lease_nonce":lease}));}});if !open{self.verify_dialog=false;self.password.clear();}}
  }
- #[cfg(test)]pub fn synthetic(active:bool)->Self{let mut p=Self::new();p.open=true;if active{p.nonce=Some("synthetic".into());p.expires=Some(Instant::now()+Duration::from_secs(897));p.rows=(1..=5).map(|i|json!({"device_id":format!("pc-minh-hoa-{i:02}"),"status":if i==4{"revoked"}else if i%2==0{"pending"}else{"approved"},"registered_at":"2026-12-04T07:01:00Z","approved_at":if i%2==1{"2026-12-04T07:05:00Z"}else{""}})).collect();}p}
+ #[cfg(test)]pub fn synthetic(active:bool)->Self{let mut p=Self::new();p.open=true;if active{p.lease=Some("synthetic".into());p.lease_expires=Some(Instant::now()+Duration::from_secs(3500));p.nonce=Some("synthetic".into());p.expires=Some(Instant::now()+Duration::from_secs(897));p.rows=(1..=5).map(|i|json!({"device_id":format!("pc-minh-hoa-{i:02}"),"status":if i==4{"revoked"}else if i%2==0{"pending"}else{"approved"},"registered_at":"2026-12-04T07:01:00Z","approved_at":if i%2==1{"2026-12-04T07:05:00Z"}else{""}})).collect();}p}
 }

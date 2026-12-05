@@ -58,6 +58,52 @@ function deviceV211OwnerStartClock_(d,p){
  if(!deviceV211ClockValid_(p?.clock_code,Date.now()))throw Error('OWNER_CLOCK_INVALID');
  return deviceV210OwnerStart_(d,p);
 }
+// Temporary capability to activate OWNER from a verified machine.
+// The clock check is only meaningful when bound to this separate random grant.
+// No permanent owner flag; no stored password or Firebase token.
+const DEVICE_OWNER_LEASE_PREFIX_V212='PFD212_OWNER_LEASE_';
+const DEVICE_OWNER_LEASE_TTL_V212=60*60*1000;
+function deviceV212OwnerPrepare_(d,p){
+ if(!deviceV210Secret_(p?.lease_nonce)||typeof p.password!=='string'||!p.password||p.password.length>512)throw Error('OWNER_INVALID');
+ const login=loginByUsername_(DEVICE_OWNER_USERNAME_V210,p.password),auth=authenticateFirebase_(login.id_token);
+ if(String(auth.profile.role).toLowerCase()!=='admin'||normalizeUsername_(auth.profile.username)!==DEVICE_OWNER_USERNAME_V210)throw Error('OWNER_DENIED');
+ return withGatewayLockV2_(()=>{
+  const current=deviceV210Read_(d.device_id);
+  if(!current||current.status==='revoked'||!deviceV210Equal_(current.digest,d.digest))throw Error('DEVICE_REVOKED');
+  const expires=Date.now()+DEVICE_OWNER_LEASE_TTL_V212,props=deviceV210Props_();
+  props.setProperty(DEVICE_OWNER_LEASE_PREFIX_V212+d.device_id,JSON.stringify({digest:sha256TextV140_(d.device_id+':'+p.lease_nonce),device_digest:d.digest,expires,owner_uid:auth.uid,owner_username:DEVICE_OWNER_USERNAME_V210}));
+  props.deleteProperty(DEVICE_OWNER_PREFIX_V210+d.device_id);
+  return {verified:true,expires_at:expires};
+ });
+}
+function deviceV212OwnerLease_(d,nonce){
+ if(!deviceV210Secret_(nonce))throw Error('OWNER_REQUIRED');
+ const raw=deviceV210Props_().getProperty(DEVICE_OWNER_LEASE_PREFIX_V212+d.device_id);
+ if(!raw)throw Error('OWNER_REQUIRED');
+ const lease=JSON.parse(raw);
+ if(lease.owner_username!==DEVICE_OWNER_USERNAME_V210||!Number.isSafeInteger(lease.expires)||lease.expires<=Date.now()||!deviceV210Equal_(lease.device_digest,d.digest)||!deviceV210Equal_(lease.digest,sha256TextV140_(d.device_id+':'+nonce)))throw Error('OWNER_EXPIRED');
+ return lease;
+}
+function deviceV212OwnerStartCode_(d,p){
+ if(!deviceV210Secret_(p?.session_nonce)||!deviceV211ClockValid_(p?.clock_code,Date.now()))throw Error('OWNER_CLOCK_INVALID');
+ return withGatewayLockV2_(()=>{
+  const current=deviceV210Read_(d.device_id);
+  if(!current||current.status==='revoked'||!deviceV210Equal_(current.digest,d.digest))throw Error('DEVICE_REVOKED');
+  const lease=deviceV212OwnerLease_(current,p.lease_nonce),expires=Math.min(Date.now()+DEVICE_OWNER_TTL_V210,lease.expires);
+  deviceV210Props_().setProperty(DEVICE_OWNER_PREFIX_V210+d.device_id,JSON.stringify({digest:sha256TextV140_(d.device_id+':'+p.session_nonce),expires,owner_uid:lease.owner_uid,owner_username:DEVICE_OWNER_USERNAME_V210,lease_digest:lease.digest}));
+  return {expires_at:expires,ttl_ms:expires-Date.now()};
+ });
+}
+function deviceV212OwnerForget_(d,p){
+ return withGatewayLockV2_(()=>{
+  const lease=deviceV212OwnerLease_(d,p.lease_nonce),props=deviceV210Props_();
+  const current=deviceV210Read_(d.device_id);
+  if(!current||current.status==='revoked'||!deviceV210Equal_(current.digest,d.digest))throw Error('DEVICE_REVOKED');
+  props.deleteProperty(DEVICE_OWNER_LEASE_PREFIX_V212+d.device_id);
+  props.deleteProperty(DEVICE_OWNER_PREFIX_V210+d.device_id);
+  return {ended:true};
+ });
+}
 function deviceV210OwnerStart_(d,p){
  if(!deviceV210Secret_(p?.session_nonce)||typeof p.username!=='string'||typeof p.password!=='string'||!p.password||p.password.length>512)throw Error('OWNER_INVALID');
  const expected=DEVICE_OWNER_USERNAME_V210;
@@ -77,6 +123,7 @@ function deviceV210Owner_(d,nonce){
  if(!raw)throw Error('OWNER_REQUIRED');
  const s=JSON.parse(raw);
  if(s.owner_username!==DEVICE_OWNER_USERNAME_V210||!Number.isSafeInteger(s.expires)||s.expires<=Date.now()||!deviceV210Equal_(s.digest,sha256TextV140_(d.device_id+':'+nonce)))throw Error('OWNER_EXPIRED');
+ if(s.lease_digest){const raw=deviceV210Props_().getProperty(DEVICE_OWNER_LEASE_PREFIX_V212+d.device_id);const l=raw?JSON.parse(raw):null;if(!l||l.expires<=Date.now()||!deviceV210Equal_(l.digest,s.lease_digest)||!deviceV210Equal_(l.device_digest,d.digest))throw Error('OWNER_EXPIRED');}
  return s;
 }
 function deviceV210Manage_(d,p,action){
@@ -92,7 +139,7 @@ function deviceV210Manage_(d,p,action){
   appendAuditV140_(deviceV210Auth_(d),{event_id:'PFD210_DEV_'+Utilities.getUuid().replace(/-/g,''),device_id:d.device_id,action:'DEVICE_STATUS_CHANGED',client_time:new Date().toISOString(),details:{target_id:target.device_id,previous:target.status,next:p.status,owner_uid:owner.owner_uid}});
   target.status=p.status;if(p.status==='approved')target.approved_at=new Date().toISOString();
   props.setProperty(DEVICE_PREFIX_V210+target.device_id,JSON.stringify(target));
-  if(p.status==='revoked')props.deleteProperty(DEVICE_OWNER_PREFIX_V210+target.device_id);
+  if(p.status==='revoked'){props.deleteProperty(DEVICE_OWNER_PREFIX_V210+target.device_id);props.deleteProperty(DEVICE_OWNER_LEASE_PREFIX_V212+target.device_id);}
   return {device:deviceV210Public_(target)};
  });
 }
@@ -162,10 +209,13 @@ function deviceV210Trash_(p){
 function deviceV210Dispatch_(request){
  const op=String(request.operation||''),p=request.payload||{},credential=request.device;
  if(op==='enroll')return deviceV210Enroll_(credential);
- const d=deviceV210Get_(credential,['status','owner_start','owner_start_clock','owner_end','devices_list','device_set_status'].includes(op));
+ const d=deviceV210Get_(credential,['status','owner_start','owner_start_clock','owner_prepare','owner_start_code','owner_forget','owner_end','devices_list','device_set_status'].includes(op));
  if(op==='status')return deviceV210Public_(d);
  if(op==='owner_start')return deviceV210OwnerStart_(d,p);
  if(op==='owner_start_clock')return deviceV211OwnerStartClock_(d,p);
+ if(op==='owner_prepare')return deviceV212OwnerPrepare_(d,p);
+ if(op==='owner_start_code')return deviceV212OwnerStartCode_(d,p);
+ if(op==='owner_forget')return deviceV212OwnerForget_(d,p);
  if(['owner_end','devices_list','device_set_status'].includes(op))return deviceV210Manage_(d,p,op);
  verifyFixedResources_();
  const auth=deviceV210Auth_(d);
