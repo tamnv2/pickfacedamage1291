@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E076",
+  "last_checkpoint": "PFD-001-E078",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1485,6 +1485,43 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47614993279"
       ]
+    },
+    {
+      "id": "PFD-001-E077",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-008 stop gate — D173 source identity unavailable",
+      "kind": "BLOCKER",
+      "status": "BLOCKED",
+      "owner_approval": true,
+      "facts": [
+        "Candidate head a1c19e5a096e099da9bb9d09d120224a26b45b9e is preserved on work/pfd-008-v214. Gateway synthetic run 47615190237: success (49/49 passed). Windows: success. Earlier exact commit c74b993998e9ca1f3fc1bbade29c876043943c43 Windows and Gateway CI passed; not evidence for final head.",
+        "Owner-supplied D173 handover explicitly says no verified dedicated service identity, valid source Firebase/app session required and no reuse of WMS/Agent/admin credentials. Source returns no Base Units. No external source network calls, access grants, business data mutation, live purge, deployment or release performed.",
+        "Manual SKU flow remains. FULL staged parser and optimistic unit-safe merge plan tested. Production transport, atomic persistence, scheduler activation and field acceptance not claimed."
+      ],
+      "next_action": "Source project OWNER provisions read-only SKU consumer identity and confirms the allowed Base Units handling, without exposing credentials in public repo or chat. Resume exact candidate branch, check final Windows CI, complete transport and atomic source commit, verify scoped production timer, then deploy and publish.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-008-v214",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47615190237",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47614993279"
+      ]
+    },
+    {
+      "id": "PFD-001-E078",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-008 E309 SKU contract, source merge and BBBG parity",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner confirmed secret configured in Pickface Gateway and source Production PASS. Owner-supplied E309 handover reports 2560 active SKUs, all with official Base Units; no independent external source read.",
+        "Replaced obsolete API validation with E309 version-fenced /info and /catalog pages, per-field merge against last source values preserving later manual changes, single locked central write and metadata, server timer handler, client status. Fixed BBBG folder/per-shift name logic, version bumped candidate to 2.1.4. Synthetic tests only; no live transport invoked.",
+        "External API remains outside current project scope lock; transport fail-closed until scope amendment. Timer not installed. No production writes/deployment/release."
+      ],
+      "next_action": "Run exact candidate CI, confirm explicit project scope amendment for dedicated GET endpoint, then scoped deployment and timer/smoke verification.",
+      "evidence": [
+        "Owner-supplied BAN_GIAO_PICKFACE_SKU_API_D173_E309.md",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47615190237"
+      ]
     }
   ],
   "resume": {
@@ -1517,10 +1554,12 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Field acceptance remains unverified: real C#/Rust interop, physical Wi-Fi, DPI parity and WebView2 resource usage."
+      "Dedicated source API is documented and Owner confirmed configured, but not listed in current project scope lock; no live calls permitted.",
+      "Production Gateway deployment and timer not yet activated; release not published; new CI pending."
     ],
     "next_actions": [
-      "Verify candidate CI, resolve D173 read-only identity and Base Units; production timer installation and release gates pending."
+      "Verify exact v2.1.4 candidate CI and tests.",
+      "Obtain explicit project scope exception for dedicated D173 GET /info and /catalog; verify scoped deployment and timer, then release."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
