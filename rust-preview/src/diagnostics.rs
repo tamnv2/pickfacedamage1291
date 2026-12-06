@@ -21,7 +21,7 @@ pub fn files(uid:&str,closed_only:bool)->R<Vec<PathBuf>>{
 pub fn log_stats(uid:&str)->R<(usize,u64)>{let files=files(uid,false)?;let size=files.iter().filter_map(|p|p.metadata().ok()).fold(0u64,|a,b|a.saturating_add(b.len()));Ok((files.len(),size))}
 pub fn size(p:&Path)->u64{
  let Ok(meta)=std::fs::symlink_metadata(p)else{return 0};
- if meta.file_type().is_symlink(){return 0}if meta.is_file(){return meta.len()}if !meta.is_dir(){return 0}
+ if meta.file_type().is_symlink(){return 0}#[cfg(windows)]{use std::os::windows::fs::MetadataExt;if meta.file_attributes()&0x400!=0{return 0}}if meta.is_file(){return meta.len()}if !meta.is_dir(){return 0}
  std::fs::read_dir(p).ok().into_iter().flatten().filter_map(Result::ok).fold(0u64,|sum,e|sum.saturating_add(size(&e.path())))
 }
 #[cfg(windows)]
@@ -68,7 +68,7 @@ pub fn usage()->Value{COUNTERS.get().and_then(|v|v.lock().ok().map(|mut m|{rotat
 pub fn snapshot()->R<(String,Value)>{
  let lock=COUNTERS.get_or_init(||Mutex::new(load_meter()));let mut m=lock.lock().map_err(|_|"Usage lock lỗi")?;rotate(&mut m.v);persist_meter(&mut m)?;
  let id=m.v["device_id"].as_str().ok_or("Thiếu ID máy")?.to_owned();let mut snap=m.v.clone();snap.as_object_mut().unwrap().remove("device_id");snap["schema"]=json!(1);snap["app_version"]=json!(env!("CARGO_PKG_VERSION"));
- let r=resources()?;snap["gauges"]=json!({"local_database_bytes":r["database"],"local_images_bytes":r["images"],"local_ram_bytes":r["ram"]});Ok((id,snap))
+ let sum=|names:&[&str]|->R<u64>{let mut n=0u64;for name in names{let p=crate::storage::path(name)?;n=n.saturating_add(size(&p));}Ok(n)};let db=sum(&["outbox-v2.db","outbox-v2.db-wal","outbox-v2.db-shm","read-cache-v2.db","read-cache-v2.db-wal","read-cache-v2.db-shm","local-archive-v218.db","local-archive-v218.db-wal","local-archive-v218.db-shm"])?;let imgs=sum(&["originals","drafts","image-cache"])?;snap["gauges"]=json!({"local_database_bytes":db,"local_images_bytes":imgs,"local_ram_bytes":ram()});Ok((id,snap))
 }
 pub fn aggregate(entries:&[Value],truncated:bool)->Value{
  let (hour,day,month)=periods();let now=chrono::Utc::now().timestamp_millis();let mut latest=std::collections::BTreeMap::<String,&Value>::new();
