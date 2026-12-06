@@ -10,7 +10,7 @@ fn decode(b:&[u8])->R<Value>{serde_json::from_slice(&crate::secure::crypt(b,fals
 fn strval<'a>(v:&'a Value,k:&str)->&'a str{v[k].as_str().unwrap_or("")}
 pub struct Archive{db:Connection}
 impl Archive{
- pub fn open()->R<Self>{let dir=crate::storage::root()?;std::fs::create_dir_all(&dir).map_err(err)?;Self::at(dir.join("local-archive-v218.db"))}
+ pub fn open()->R<Self>{Self::at(crate::storage::path("local-archive-v218.db")?)}
  fn at(path:PathBuf)->R<Self>{
   let db=Connection::open(path).map_err(err)?;db.busy_timeout(Duration::from_secs(5)).map_err(err)?;
   db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;

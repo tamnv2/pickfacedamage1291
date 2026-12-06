@@ -270,7 +270,7 @@ fn cached_image(c:Option<&Client>,s:&Session,im:&Value,local_only:bool)->R<Vec<u
  use base64::Engine;use sha2::{Digest,Sha256};
  let id=string(im,"file_id");if id.is_empty()||!id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return Err("ID ảnh không hợp lệ".into())}
  let hash=string(im,"sha256").to_lowercase();let good_hash=hash.len()==64&&hash.bytes().all(|b|b.is_ascii_hexdigit());
- let path=crate::storage::root()?.join("image-cache").join(&s.uid).join(format!("{hash}.img"));
+ let path=crate::storage::path("image-cache")?.join(&s.uid).join(format!("{hash}.img"));
  if good_hash&&path.is_file(){if let Ok(bytes)=std::fs::read(&path){if format!("{:x}",Sha256::digest(&bytes))==hash{return Ok(bytes)}}}
  if s.offline||local_only{return Err("Ảnh chưa có trong cache local; cần kết nối mạng".into())}
  let c=c.ok_or("Không có kết nối tải ảnh")?;let r=post(c,json!({"action":"get_image","id_token":s.token,"payload":{"file_id":id}}))?;
@@ -943,7 +943,7 @@ impl LiveUi{
    let mut cb=arboard::Clipboard::new().map_err(|_|"Không mở được Clipboard")?;
    let im=cb.get_image().map_err(|_|"Clipboard không có hình ảnh")?;
    if im.width==0||im.height==0||im.width>12000||im.height>12000||im.bytes.len()>256*1024*1024{return Err("Ảnh Clipboard vượt giới hạn".into())}
-   let root=crate::storage::root()?.join("drafts");
+   let root=crate::storage::path("drafts")?;
    std::fs::create_dir_all(&root).map_err(|e|e.to_string())?;
    let path=root.join(format!("clipboard-{}.png",uuid::Uuid::new_v4().simple()));
    let img=image::RgbaImage::from_raw(im.width as u32,im.height as u32,im.bytes.into_owned()).ok_or("Ảnh Clipboard không hợp lệ")?;

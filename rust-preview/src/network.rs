@@ -83,7 +83,7 @@ fn interfaces()->R<Vec<Interface>>{Err("Chọn card Wi-Fi chỉ hỗ trợ Windo
 static PREFERRED:OnceLock<AtomicBool>=OnceLock::new();
 fn preference()->&'static AtomicBool{
     PREFERRED.get_or_init(||{
-        let on=crate::storage::root().ok().and_then(|p|std::fs::read(p.join("network-prefs.json")).ok())
+        let on=crate::storage::path("network-prefs.json").ok().and_then(|p|std::fs::read(p).ok())
             .filter(|b|b.len()<=1024).and_then(|b|serde_json::from_slice::<serde_json::Value>(&b).ok())
             .is_some_and(|v|v["prefer_wifi"]==true);
         AtomicBool::new(on)
@@ -92,7 +92,7 @@ fn preference()->&'static AtomicBool{
 pub fn preferred()->bool{preference().load(Ordering::Acquire)}
 pub fn set_preferred(on:bool)->R<()>{
     use std::io::Write;
-    let p=crate::storage::root()?.join("network-prefs.json");
+    let p=crate::storage::path("network-prefs.json")?;
     let tmp=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));
     let result=(||{
         let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(|_|"Không ghi được cấu hình mạng".to_owned())?;
