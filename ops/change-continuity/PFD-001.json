@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "work/pfd-015-v221-webview-about",
-  "pr": null,
+  "working_branch": "main",
+  "pr": 26,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E101",
+  "last_checkpoint": "PFD-001-E102",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1926,6 +1926,25 @@
       "evidence": [
         "work/pfd-015-v221-webview-about"
       ]
+    },
+    {
+      "id": "PFD-001-E102",
+      "date_vn": "2026-12-07",
+      "topic": "PFD-015 v2.2.1 official publication verified",
+      "kind": "RELEASE",
+      "status": "RELEASED",
+      "owner_approval": true,
+      "facts": [
+        "Candidate run 47697036701 PASS: 51 Rust tests, WebView2 DOM about/storage/theme checks, custom_profile=true and adjacent_webview=false, native tray and Gateway regression. CI executed EXE in clean folder and checked only one file remained.",
+        "Publish run 47698042331 PASS: exact candidate, unchanged backend, live read-only Gateway checks, EXE-only ZIP, checksum and byte readback. Official public non-draft non-prerelease v2.2.1, ZIP 7162558 bytes, SHA256 5ec369264b29462e04bbba631c55cf5a60798a6cf9e8766cf760a76169302f0b. Legacy latest v1.4.33 unchanged.",
+        "Existing adjacent profile is not removed automatically; user can request cleanup and restart. Actual user-machine behavior and resource usage not field verified. No production migration, backend deployment or permission change performed."
+      ],
+      "next_action": "OWNER field-check normal launch, storage and cleanup; no FIELD_PASS claimed.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.1",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47698042331",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47697036701"
+      ]
     }
   ],
   "resume": {
@@ -1957,11 +1976,10 @@
       "PFD-007 v2.1.3 WebView2 official release, exact Windows/Node CI, production Gateway @31 and release byte readback verified.",
       "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified.",
       "PFD-013 v2.1.9 official opt-in released, exact artifact verified, native WebView2 theme checks and Gateway read-only verification PASS.",
-      "PFD-014 v2.2.0 official EXE-only release and grouped storage manager, exact artifact CI/release PASS."
+      "PFD-014 v2.2.0 official EXE-only release and grouped storage manager, exact artifact CI/release PASS.",
+      "PFD-015 v2.2.1 official EXE-only release, managed WebView2 profile, cleanup and software information tab; exact candidate and publication PASS."
     ],
-    "in_progress": [
-      "PFD-015 candidate and release"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1969,7 +1987,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Verify v2.2.1 Windows, single EXE and release gates."
+      "OWNER field-check v2.2.1 normal launch, storage and optional old profile cleanup."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
