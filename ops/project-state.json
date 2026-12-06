@@ -11,30 +11,31 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "work/pfd-013-v219-theme",
+    "branch": "main",
     "pr": 24,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V35_LIVE_VERIFIED_V218",
-    "ci": "V218_PRODUCTION_ALL_JOBS_PASS",
-    "runtime": "V218_WINDOWS_RUST_WEBVIEW_TRAY_SELFTEST_PASS",
-    "field": "NOT_ASSESSED_V218",
+    "ci": "V219_CANDIDATE_AND_PUBLISH_PASS",
+    "runtime": "V219_WINDOWS_WEBVIEW_THEME_TRAY_SELFTEST_PASS_GATEWAY_READONLY_PASS",
+    "field": "NOT_ASSESSED_V219",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_1_8_OFFICIAL_OPT_IN_PUBLISHED",
-    "source_sha": "0e93c4c5f04b056b32c114c6f2890139ae8176ec",
+    "rewrite": "V2_1_9_OFFICIAL_OPT_IN_PUBLISHED",
+    "source_sha": "b6ffb57ceda8c95ae64600c04eb4062d1b8a1fc0",
     "release": {
-      "tag": "v2.1.8",
-      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.8",
-      "published_at": "2026-12-06T14:43:40Z",
-      "workflow_run": 47660999711,
-      "source_commit": "0e93c4c5f04b056b32c114c6f2890139ae8176ec",
-      "zip_bytes": 7119937,
-      "zip_digest": "sha256:4f14fdc7ef9587b7f492a5a776e07ab4dc88c81a47095708d0d7d91f29025c6b"
+      "tag": "v2.1.9",
+      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.9",
+      "published_at": "2026-12-06T19:33:46Z",
+      "workflow_run": 47692179980,
+      "source_commit": "b6ffb57ceda8c95ae64600c04eb4062d1b8a1fc0",
+      "release_commit": "184818d4b57e01e79d373ed3fb99d22431800edd",
+      "zip_bytes": 7132423,
+      "zip_digest": "sha256:a8b0c2ede98334e0c8c66f1001efc9d7c2b3803edbaf81724130c0cb0cda8c0d"
     },
-    "next_change": "PFD-013_V219_RELEASE_PENDING",
+    "next_change": "PFD-013_THEME_V219_RELEASED",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -76,12 +77,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E096"
+    "last_checkpoint": "PFD-001-E097"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "OWNER installs v2.1.8 and tests first full local bootstrap, tab switch/search, offline view, concurrent reports and resource usage; investigate only if observations require."
+    "OWNER field-check v2.1.9 quick theme switching, persistence, scheduled switching, eight tabs/dialogs and usage."
   ]
 }

@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "work/pfd-013-v219-theme",
-  "pr": null,
+  "working_branch": "main",
+  "pr": 24,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E096",
+  "last_checkpoint": "PFD-001-E097",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1835,6 +1835,25 @@
         "PR #24"
       ],
       "next_action": "Merge PR and run official publish workflow; verify public release receipt and checksum."
+    },
+    {
+      "id": "PFD-001-E097",
+      "date_vn": "2026-12-07",
+      "topic": "PFD-013 v2.1.9 official release verified",
+      "kind": "RELEASE",
+      "status": "RELEASED",
+      "owner_approval": true,
+      "facts": [
+        "PR #24 merged, release commit 184818d4b57e01e79d373ed3fb99d22431800edd. Exact candidate b6ffb57ceda8c95ae64600c04eb4062d1b8a1fc0 CI run 47691260192 PASS; release run 47692179980 PASS including unchanged backend/source comparison, live read-only Gateway capability/negative authentication and D173 receipt, exact verified EXE package and asset byte readback.",
+        "Public v2.1.9 official opt-in non-draft non-prerelease, ZIP 7132423 bytes SHA256 a8b0c2ede98334e0c8c66f1001efc9d7c2b3803edbaf81724130c0cb0cda8c0d, C# v1.4.33 latest unchanged.",
+        "No backend deploy, no Google data or permission change; legacy v218 auto-deploy trigger isolated to historical branch. Native OS file dialogs/tray menu depend on Windows; field visual parity, timing and resource usage not independently verified."
+      ],
+      "next_action": "OWNER installs v2.1.9; field-check quick selector, settings persistence across restart, scheduled transition and eight tabs/dialogs.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.9",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47692179980",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47691260192"
+      ]
     }
   ],
   "resume": {
@@ -1862,11 +1881,10 @@
       "PFD-005 v2.1.1 official publication, verified executable and synthetic UI render evidence, Gateway v28.",
       "PFD-006 official v2.1.2 release and Gateway v30 verified; native tray harness PASS.",
       "PFD-007 v2.1.3 WebView2 official release, exact Windows/Node CI, production Gateway @31 and release byte readback verified.",
-      "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified."
+      "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified.",
+      "PFD-013 v2.1.9 official opt-in released, exact artifact verified, native WebView2 theme checks and Gateway read-only verification PASS."
     ],
-    "in_progress": [
-      "PFD-013 exact candidate artifact official publication"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1874,9 +1892,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "OWNER installs v2.1.8 and tests first full local bootstrap, tab switch/search, offline view, concurrent reports and resource usage; investigate only if observations require.",
-      "Review v2.1.9 source-backed UI approval HTML; implement only after OWNER acceptance.",
-      "Verify PFD-013 Windows candidate and release gates."
+      "OWNER field-check v2.1.9 quick theme switching, persistence, scheduled switching, eight tabs/dialogs and usage."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
