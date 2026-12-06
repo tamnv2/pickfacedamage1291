@@ -3,10 +3,10 @@
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
   "working_branch": "work/pfd-014-v220-storage",
-  "pr": null,
+  "pr": 25,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E098",
+  "last_checkpoint": "PFD-001-E099",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1872,6 +1872,23 @@
       "evidence": [
         "1df41356e8fb01a598d49add5b002c128069373d",
         "work/pfd-014-v220-storage"
+      ]
+    },
+    {
+      "id": "PFD-001-E099",
+      "date_vn": "2026-12-07",
+      "topic": "PFD-014 corrected candidate CI PASS",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Initial candidate failed compilation due to Rust raw string delimiter in DOM test; corrected candidate 241ae98ad7a94011d139399e80ca27f7f4ed087d passed Windows build, Rust tests, WebView2 including storage_ui, tray, Gateway regressions in run 47693674771.",
+        "Artifact 16006328024 pinned for official EXE-only ZIP, byte readback and live read-only Gateway gates. No backend changes."
+      ],
+      "next_action": "Merge PR #25 and verify official release and ZIP.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47693674771",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/25"
       ]
     }
   ],

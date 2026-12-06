@@ -12,7 +12,7 @@
   },
   "working": {
     "branch": "work/pfd-014-v220-storage",
-    "pr": null,
+    "pr": 25,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
@@ -35,7 +35,7 @@
       "zip_bytes": 7132423,
       "zip_digest": "sha256:a8b0c2ede98334e0c8c66f1001efc9d7c2b3803edbaf81724130c0cb0cda8c0d"
     },
-    "next_change": "PFD-014_STORAGE_V220_CANDIDATE",
+    "next_change": "PFD-014_V220_RELEASE_PENDING",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.0",
-    "candidate_ci": "PENDING",
-    "candidate_sha": "1df41356e8fb01a598d49add5b002c128069373d",
-    "candidate_run": 47691260192
+    "candidate_ci": "PASS",
+    "candidate_sha": "241ae98ad7a94011d139399e80ca27f7f4ed087d",
+    "candidate_run": 47693674771
   },
   "change_control": {
     "serial_order": [
@@ -77,7 +77,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E098"
+    "last_checkpoint": "PFD-001-E099"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
