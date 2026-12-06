@@ -17,7 +17,9 @@ jobs:
         shell: pwsh
         run: |
           $expected = 'D3520C298E6E763F1877C2EBEFF1F2DFCD50C24ABD81EFEC28A3D0C7EDCC3E52'
-          if ((Get-FileHash ui/approved-reference.html).Hash -ne $expected) { throw 'Approved source changed' }
+          $content = [IO.File]::ReadAllText((Resolve-Path ui/approved-reference.html)).Replace("`r`n","`n")
+          $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content)))
+          if ($actual -ne $expected) { throw "Approved source changed: $actual" }
           node --check ui/runtime.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and test Rust
