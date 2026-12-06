@@ -3,7 +3,7 @@
   "project_key": "pickface-damage-1291",
   "timezone": "Asia/Ho_Chi_Minh",
   "repository": "tamnv2/pickfacedamage1291",
-  "updated_vn": "2026-12-06",
+  "updated_vn": "2026-12-07",
   "current_change": "PFD-001",
   "accepted_base": {
     "version": "v1.4.33",
@@ -11,7 +11,7 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
+    "branch": "work/pfd-013-v219-theme",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
@@ -34,7 +34,7 @@
       "zip_bytes": 7119937,
       "zip_digest": "sha256:4f14fdc7ef9587b7f492a5a776e07ab4dc88c81a47095708d0d7d91f29025c6b"
     },
-    "next_change": "PFD-012_LOCAL_FIRST_V218_RELEASED",
+    "next_change": "PFD-013_THEME_V219_CANDIDATE",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -63,7 +63,9 @@
       "deploy": "success",
       "source-readback": "success",
       "publish-v214": "success"
-    }
+    },
+    "candidate_version": "2.1.9",
+    "candidate_ci": "PENDING"
   },
   "change_control": {
     "serial_order": [
@@ -72,7 +74,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E093"
+    "last_checkpoint": "PFD-001-E095"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
