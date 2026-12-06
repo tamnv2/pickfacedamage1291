@@ -3,7 +3,7 @@ const source=fs.readFileSync('apps-script/GoogleGateway/LocalSyncV218.gs','utf8'
 function fixture(){
  const rows=[['header']],props=new Map([['REPORT_CHANGE_SEQ_V140','1']]),reads=[];
  const sheet={getLastRow:()=>rows.length,getRange:(start,col,n=1,w=1)=>({getValue:()=>rows[start-1][col-1],getValues:()=>{reads.push(n);return rows.slice(start-1,start-1+n).map(r=>r.slice(col-1,col-1+w))}})};
- let owner=true,approved=true;const c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)??null})},getOrCreateSheetV140_:()=>sheet,AUDIT_HEADERS_V140:Array(9),pfd217AuditRow_:r=>({event_id:r[0],server_time:r[1]}),pfd214RetentionDays_:()=>30,deviceV210Trash_:p=>{reads.push('trash');return {rows:p.after_row===1?[{report:{report_id:'a'}}]:[{report:{report_id:'b'}}],has_more:p.after_row===1,next_after_row:2}},deviceV210Auth_:d=>d,deviceV210AssertApproved_:d=>{if(!d.approved)throw Error('DEVICE_REVOKED')},deviceV210Read_:()=>({approved,ever_owner:owner}),verifyFixedResources_:()=>{},pfdV214SkuMaintenance:()=>{},pfd214TrashIfDue_:()=>{},rustSyncPagesV2_:()=>({products:{changes:[]},reports:{changes:[]}}),withGatewayLockV2_:f=>f()});vm.runInContext(source,c);
+ let owner=true,approved=true;const c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)??null})},getOrCreateSheetV140_:()=>sheet,AUDIT_HEADERS_V140:Array(9),pfd217AuditRow_:r=>({event_id:r[0],server_time:r[1]}),pfd214RetentionDays_:()=>30,deviceV210Trash_:p=>{reads.push('trash');return {rows:p.after_row===1?[{report:{report_id:'a'}}]:[{report:{report_id:'b'}}],has_more:p.after_row===1,next_after_row:2}},deviceV210Auth_:d=>d,deviceV210AssertApproved_:d=>{if(!approved||!d.approved)throw Error('DEVICE_REVOKED')},deviceV210Read_:()=>({approved,ever_owner:owner}),verifyFixedResources_:()=>{},pfdV214SkuMaintenance:()=>{},pfd214TrashIfDue_:()=>{},rustSyncPagesV2_:()=>({products:{changes:[]},reports:{changes:[]}}),withGatewayLockV2_:f=>f()});vm.runInContext(source,c);
  return {c,rows,props,reads,add:n=>rows.push(['id'+n,n]),owner:v=>owner=v,approved:v=>approved=v};
 }
 test('audit full bootstrap then only append, no lost same timestamps, reset on generation change',()=>{
@@ -20,4 +20,24 @@ test('trash full and unchanged without reads; owner history gated independently'
  assert.equal(f.c.pfd218TrashAll_({if_version:a.version}).not_modified,true);assert.equal(f.reads.length,2);
  f.owner(false);const x=f.c.pfd218LocalSync_({device_id:'pc',approved:true},{audit:{},reports_after:0});assert.equal(x.ever_owner,false);assert.equal(x.audit,undefined);
  f.approved(false);assert.throws(()=>f.c.pfd218LocalSync_({device_id:'pc',approved:true},{audit:{}}),/DEVICE_REVOKED/);
+});
+
+test('log archive continuation can be retried and cannot cross device scope',()=>{
+ const files=Array.from({length:41},(_,i)=>({getId:()=>String(i),getName:()=>`log-${i}.txt`,getSize:()=>4,getMimeType:()=>'text/plain',getLastUpdated:()=>new Date(1000),getBlob:()=>({getBytes:()=>[1,2,3,4],getDataAsString:()=>'log'})}));
+ const iter=i=>({hasNext:()=>i<files.length,next:()=>files[i++],getContinuationToken:()=>String(i)});
+ const cache=new Map();let seq=0,owner=true,approved=true;
+ const c=vm.createContext({CFG:{LOG_FOLDER_ID:'logs',ROOT_FOLDER_ID:'root'},deviceV210Auth_:d=>d,deviceV210AssertApproved_:()=>{if(!approved)throw Error('DEVICE_REVOKED')},deviceV213RequireHistory_:()=>{if(!owner)throw Error('OWNER_HISTORY_REQUIRED')},deviceV210Read_:()=>({ever_owner:owner}),verifyFixedResources_:()=>{},assertHasParent_:()=>{},CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)})},DriveApp:{getFolderById:id=>{assert.equal(id,'logs');return {searchFiles:()=>iter(0)}},continueFileIterator:t=>iter(Number(t))},sanitizeLogV140_:t=>t,Utilities:{getUuid:()=>String(++seq).padStart(36,'0'),newBlob:t=>t,gzip:()=>({getBytes:()=>[1]}),base64Encode:()=> 'AQ=='}});
+ vm.runInContext(source,c);let a=c.pfd218LogPage_({device_id:'a'},{since:0});assert.equal(a.entries.length,40);assert.equal(a.has_more,true);
+ let b=c.pfd218LogPage_({device_id:'a'},{since:0,cursor:a.cursor});assert.equal(b.entries.length,1);assert.equal(b.entries[0].id,'40');assert.equal(b.has_more,false);
+ assert.equal(c.pfd218LogPage_({device_id:'a'},{since:0,cursor:a.cursor}).entries[0].id,'40');
+ assert.equal(c.pfd218LogPage_({device_id:'b'},{since:0,cursor:a.cursor}).restart,true);
+ owner=false;assert.throws(()=>c.pfd218LogPage_({device_id:'a'},{since:0}),/OWNER_HISTORY_REQUIRED/);
+});
+test('hourly usage upserts a single technical row and never writes business audit',()=>{
+ const rows=[['header']],props=new Map();let seq=0;
+ const sheet={getLastRow:()=>rows.length,appendRow:r=>rows.push(r),getRange:(start,col,n,w)=>({getValues:()=>rows.slice(start-1,start-1+n).map(r=>r.slice(col-1,col-1+w)),setValues:r=>{rows[start-1]=r[0]}})};
+ const c=vm.createContext({deviceV210Auth_:d=>({uid:d.device_id}),deviceV210AssertApproved_:()=>{},verifyFixedResources_:()=>{},withGatewayLockV2_:f=>f(),AUDIT_HEADERS_V140:Array(9),getOrCreateSheetV140_:name=>{assert.equal(name,'UsageSnapshots218');return sheet},Utilities:{formatDate:()=> '2026-12-06-21',getUuid:()=>String(++seq)},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},SpreadsheetApp:{flush:()=>{}},pfd217AuditRow_:r=>({event_id:r[0],details:JSON.parse(r[8])})});
+ vm.runInContext(source,c);const d={device_id:'a'},snapshot={schema:1,app_version:'2.1.8',hour:'2026-12-06-21',hour_metrics:{requests:3},gauges:{local_ram_bytes:100}};
+ assert.equal(c.pfd218UsageUpsert_(d,{snapshot}).stored,true);snapshot.hour_metrics.requests=5;c.pfd218UsageUpsert_(d,{snapshot});assert.equal(rows.length,2);
+ let v=c.pfd218UsageView_({});assert.equal(v.entries[0].details.hour_metrics.requests,5);assert.equal(c.pfd218UsageView_({if_version:v.version}).not_modified,true);
 });

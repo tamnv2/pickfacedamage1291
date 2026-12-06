@@ -33,7 +33,7 @@ function pfd218LocalSync_(d,p){
  // Maintenance is source-scoped and internally rate-limited, never called for a report-only request.
  if(p.products_after!=null){try{pfdV214SkuMaintenance(false);}catch(_){}try{pfd214TrashIfDue_();}catch(_){}}
  return withGatewayLockV2_(()=>{
-  const current=deviceV210Read_(d.device_id);deviceV210AssertApproved_(deviceV210Auth_(current));
+  deviceV210AssertApproved_(auth);const current=deviceV210Read_(d.device_id);
   const result=p.products_after!=null||p.reports_after!=null?rustSyncPagesV2_(auth,p):{};
   result.ever_owner=current.ever_owner===true;
   if(p.trash!=null)result.trash=pfd218TrashAll_(p.trash);
@@ -44,7 +44,7 @@ function pfd218LocalSync_(d,p){
 // Only the fixed Logs folder. Cursor is generated and retained server-side, bound
 // to the authenticated device. An expired cursor restarts the same bounded query.
 function pfd218LogPage_(d,p){
- deviceV210AssertApproved_(deviceV210Auth_(d));deviceV213RequireHistory_(deviceV210Read_(d.device_id));verifyFixedResources_();
+ const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);deviceV213RequireHistory_(deviceV210Read_(d.device_id));verifyFixedResources_();
  const folder=DriveApp.getFolderById(CFG.LOG_FOLDER_ID);
  assertHasParent_(folder,CFG.ROOT_FOLDER_ID,'thư mục Logs');
  const since=Number(p.since||0);
@@ -72,6 +72,7 @@ function pfd218LogPage_(d,p){
   const compressed=Utilities.gzip(Utilities.newBlob(text,'text/plain'));
   entries.push({id:file.getId(),name:file.getName(),modified:file.getLastUpdated().getTime(),size,encoding:'gzip',body:Utilities.base64Encode(compressed.getBytes())});
  }
+ deviceV210AssertApproved_(auth);deviceV213RequireHistory_(deviceV210Read_(d.device_id));
  const more=iterator.hasNext();
  if(more)cache.put(prefix+token,JSON.stringify({cursor:token,token:iterator.getContinuationToken(),since,started}),21600);
  return {entries,cursor:more?token:null,watermark:started,has_more:more};

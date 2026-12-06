@@ -394,6 +394,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    }
    Job::Reconnect=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;
+    if crate::device::is_token(&s.token){s.offline=true;}
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     let snapshot=crate::cache::Cache::open()?.snapshot(&s.uid,s.profile.read)?;
     Ok(Event::Reconnected(s.profile.clone(),snapshot))
@@ -800,7 +801,7 @@ impl LiveUi{
       if dirty{self.web_revision=self.web_revision.wrapping_add(1);}
      }
      Err(e)=>{
-      if e.starts_with("AUTH_REVOKED:"){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();if let Ok(id)=crate::device::identity(){id.forget_approval();}let draft=std::mem::take(&mut self.input);self.clear();self.input=draft;self.status=e;self.next_device=Instant::now()+crate::device::retry_interval();}
+      if e.starts_with("AUTH_REVOKED:"){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();if let Ok(id)=crate::device::identity(){id.forget_approval();}let draft=std::mem::take(&mut self.input);self.clear();self.input=draft;self.status=e.clone();self.next_device=Instant::now()+crate::device::retry_interval();}
       else if e.contains("OWNER_HISTORY_REQUIRED"){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();self.audit_more=false;self.log_more=false;}
       else if e.starts_with("NETWORK_UNAVAILABLE:")&&!matches!(&req.kind,ReadKind::Logs){self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();}
       if let ReadKind::Data{products,reports,trash,audit}=&req.kind{self.catalog_refresh|=*products;self.report_refresh|=*reports;self.read_trash_due|=*trash;self.read_audit_due|=*audit;}
@@ -869,7 +870,7 @@ impl LiveUi{
     Event::ResetSent=>{self.reset_confirm=false;self.status="Nếu tài khoản hợp lệ, email đặt lại mật khẩu sẽ được gửi.".into();},
     Event::AdminData(audit,rows,next)=>{self.audit_view=audit;self.admin_rows=rows;self.audit_next=next;self.status="Đã tải dữ liệu quản trị.".into();},
     Event::ImportPreview(p)=>{self.import_preview=Some(p);self.import_choices.clear();self.import_confirm=false;self.import_batch=uuid::Uuid::new_v4().simple().to_string();self.status="Đã phân tích file SKU, chưa ghi dữ liệu".into();},
-    Event::CatalogCommitted(msg)=>{self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.status=msg;self.catalog_refresh=true;self.product_more=true;},
+    Event::CatalogCommitted(msg)=>{self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.status=msg;self.catalog_refresh=true;self.product_more=true;self.next_catalog_check=Instant::now();},
     Event::Queue(items,msg)=>{self.pending=items;if msg.starts_with("Đã xử lý")&&!msg.contains("Dừng retry"){self.next_sync=Instant::now()+Duration::from_secs(1);self.report_refresh=self.profile.as_ref().is_some_and(|p|p.read);self.read_audit_due=true;self.next_refresh=Instant::now();self.audit_due=true;}if msg.starts_with("Đã lưu local:"){self.web_save_counter+=1;self.next_sync=Instant::now();let shift=self.input.shift.clone();self.input=Input::default();self.input.shift=shift;}self.status=msg;},
     Event::Page(products,page)=>self.apply_page(products,page),
     Event::Pages(products,reports)=>{self.apply_page(true,products);self.apply_page(false,reports);}
