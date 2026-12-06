@@ -116,7 +116,7 @@ function pfdV214SkuMaintenance(force){
  const props=PropertiesService.getScriptProperties();
  const started=Date.now(),token=Utilities.getUuid();
  const due=Number(props.getProperty(PFD214_SKU_DUE)||0),previous=pfd214SkuMeta_();
- const needsSchema=previous.source_schema!==PFD214_SOURCE_SCHEMA;
+ const needsSchema=previous.source_schema!==PFD214_SOURCE_SCHEMA&&previous.attempt_schema!==PFD214_SOURCE_SCHEMA;
  if(force!==true&&!needsSchema&&due>started)return previous;
  const lease=withGatewayLockV2_(()=>{verifyFixedResources_();let old={};try{old=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');}catch(_){}
   if(Number(old.until||0)>started)return false;
@@ -131,7 +131,7 @@ function pfdV214SkuMaintenance(force){
   return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token!==token||Date.now()>=cur.until)throw Error('SKU_SOURCE_LEASE_EXPIRED');return pfd214SkuCommit_(snapshot,cached,new Date().toISOString());});
  }catch(e){
   const msg=String(e&&e.message||''),status=/^SKU_SOURCE_[A-Z0-9_]+$/.test(msg)?msg:'SKU_SOURCE_FAILED';
-  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,source_schema:PFD214_SOURCE_SCHEMA,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));if(status!=='SKU_SOURCE_HTTP_401'&&status!=='SKU_SOURCE_HTTP_403'&&status!=='SKU_SOURCE_KEY_MISSING')props.setProperty(PFD214_SKU_DUE,String(Date.now()+5*60*1000));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
+  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,attempt_schema:PFD214_SOURCE_SCHEMA,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));if(status!=='SKU_SOURCE_HTTP_401'&&status!=='SKU_SOURCE_HTTP_403'&&status!=='SKU_SOURCE_KEY_MISSING')props.setProperty(PFD214_SKU_DUE,String(Date.now()+5*60*1000));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
  }finally{withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token)props.deleteProperty(PFD214_SKU_LEASE);});}
 }
 // Optional independent time trigger and approved-client fallback share due checks.
