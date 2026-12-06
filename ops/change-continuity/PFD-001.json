@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "main",
-  "pr": 24,
+  "working_branch": "work/pfd-014-v220-storage",
+  "pr": null,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E097",
+  "last_checkpoint": "PFD-001-E098",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1854,6 +1854,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47692179980",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47691260192"
       ]
+    },
+    {
+      "id": "PFD-001-E098",
+      "date_vn": "2026-12-07",
+      "topic": "OWNER requests v2.2.0 EXE-only package and storage manager",
+      "kind": "DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER requests ZIP with only executable and per-group/total local storage size, individual or all data relocation.",
+        "Candidate routes queue, report/SKU cache, owner archive, originals, drafts, image cache, local logs and config separately; storage measurement manual and grouped. Fixed device identity remains at existing Windows-protected location and is included separately in overall size, not moved.",
+        "Migration is staged at shutdown and performed next startup under instance lock before workers; fresh destination, free space check, SHA-256 comparison, SQLite integrity, atomic locator switch. Optional explicit verified-source cleanup; default preserve old data. Old Rust versions must not be used after splitting storage.",
+        "Technical test evidence kept as separate GitHub assets/CI, not inside end-user ZIP. Backend unchanged. Candidate CI not yet verified."
+      ],
+      "next_action": "Confirm exact Windows and Gateway candidate CI then publish verified EXE-only package through read-only production checks.",
+      "evidence": [
+        "1df41356e8fb01a598d49add5b002c128069373d",
+        "work/pfd-014-v220-storage"
+      ]
     }
   ],
   "resume": {
@@ -1868,7 +1887,8 @@
       "2026-12-05 OWNER: keep original UI and business, Rust, optional Wi-Fi preference when both adapters are connected, normal approved Internet, official release only.",
       "2026-12-05: OWNER requests v1.4.33 exact GUI except approved account removal/additions, relevant icon, hide to tray on X, device-based automatic access, concurrent creation and cross-device report edits with audit.",
       "PFD-004 owner approved 8 choices plus automatic device ID and per-session OWNER elevation.",
-      "2026-12-07 OWNER approved v2.1.9 dark/light/auto UI and quick header selection"
+      "2026-12-07 OWNER approved v2.1.9 dark/light/auto UI and quick header selection",
+      "2026-12-07 OWNER approves EXE-only end-user package, grouped storage size and individual/all relocation for v2.2.0."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -1884,7 +1904,9 @@
       "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified.",
       "PFD-013 v2.1.9 official opt-in released, exact artifact verified, native WebView2 theme checks and Gateway read-only verification PASS."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-014 v2.2.0 grouped storage candidate and EXE-only package"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1892,7 +1914,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "OWNER field-check v2.1.9 quick theme switching, persistence, scheduled switching, eight tabs/dialogs and usage."
+      "Verify exact v2.2.0 Windows storage/DOM tests and release gates."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

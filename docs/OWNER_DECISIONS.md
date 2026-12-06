@@ -133,3 +133,7 @@ OWNER confirms the Project instructions now explicitly permit backend-only GET `
 ## 2026-12-07 — PFD-013 (approved)
 
 OWNER approves v2.1.9 source-backed light/dark/automatic UI (06:00–18:00 default Vietnam time, editable) and requests a direct icon selector on the same header row as Google Online. Settings are local per machine; preserve v2.1.8 business and sync. Candidate must pass Windows verification before publication.
+
+## 2026-12-07 — PFD-014 (approved)
+
+OWNER requests v2.2.0 end-user ZIP with only EXE, local storage total and per-group sizes, and individual/all relocation. Keep technical evidence outside ZIP. Migration must preserve data and identity, verify copy and SQLite before switching, optionally clean verified source only on explicit local confirmation. Device identity remains fixed for access security. No backend, scope or permission change.
