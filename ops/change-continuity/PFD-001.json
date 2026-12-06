@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E081",
+  "last_checkpoint": "PFD-001-E082",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1558,6 +1558,24 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47644067321",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47644156823"
       ]
+    },
+    {
+      "id": "PFD-001-E082",
+      "date_vn": "2026-12-06",
+      "topic": "OWNER selects hourly trigger; first source result not yet verified",
+      "kind": "STATUS",
+      "status": "BLOCKED",
+      "owner_approval": true,
+      "facts": [
+        "OWNER screenshot shows pfdV214SkuMaintenance completed 18:41:42 VN and reports selecting a one-hour trigger instead of 30 minutes.",
+        "Scoped spreadsheet metadata readback shows SKU_Catalog still 8 columns, 3064 grid rows; no source provenance columns. No source snapshot commit verified. No business values or credentials read.",
+        "Deploy run 47644156823 source-readback still in progress, no v2.1.4 release tag verified. Existing backend interval remains 30 minutes for approved active-device polling."
+      ],
+      "next_action": "Verify trigger points to pfdV214Maintenance (combined SKU/trash), read only status from PFD214_SKU_SOURCE_META in Script Properties without exposing any keys, diagnose source failure or skip. Preserve owner-selected hourly independent trigger; do not claim all active-device polling is hourly while deployed shared due interval is 30 minutes. Verify release receipt once source commit is successful.",
+      "evidence": [
+        "OWNER screenshot, 06/12/2026",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47644156823"
+      ]
     }
   ],
   "resume": {
@@ -1590,13 +1608,13 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Gateway v32 deployed successfully, exact Windows/Gateway CI PASS. First D173 backend catalog commit not yet observed; live SKU_Catalog grid remained 8 columns when checked.",
-      "No existing authorized device session or Apps Script editor execution/trigger tool is available in chat. OWNER can run pfdV214Maintenance once and install its 30-minute trigger in the scoped Apps Script editor; no new permission scope was added.",
-      "Official v2.1.4 publication is gated on positive consumer readiness receipt; v2.1.3 remains last verified Rust release."
+      "OWNER reports 60-minute timer selection and manually ran pfdV214SkuMaintenance; completion log alone does not establish success. Scoped SKU_Catalog still has eight columns, no D173 provenance columns. Exact backend metadata status needed.",
+      "Production release job gated on positive authenticated source receipt; v2.1.4 not verified published. Existing backend shared due interval remains 30 minutes when approved devices poll."
     ],
     "next_actions": [
-      "OWNER run pfdV214Maintenance in the existing scoped Apps Script editor and create a 30-minute clock trigger for independent maintenance, or open an approved Rust device for first source sync.",
-      "Check run 47644156823 source-readback and publish jobs; if source receipt succeeds after timeout, rerun only failed jobs. Verify release assets and update continuity."
+      "Verify trigger points to pfdV214Maintenance (combined SKU/trash), read only status from PFD214_SKU_SOURCE_META in Script Properties without exposing any keys, diagnose source failure or skip.",
+      "Preserve owner-selected hourly independent trigger; do not claim all active-device polling is hourly while deployed shared due interval is 30 minutes.",
+      "Verify release receipt once source commit is successful."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

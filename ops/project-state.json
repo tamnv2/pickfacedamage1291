@@ -56,7 +56,8 @@
     },
     "pfd008_deploy_run": 47644156823,
     "pfd008_deploy_commit": "47768aaaacff0ac043684c8f2f0a3b94b5250a1d",
-    "pfd008_source_readback": "in_progress"
+    "pfd008_source_readback": "PENDING_NO_SOURCE_COLUMNS",
+    "pfd008_owner_timer_interval_minutes": 60
   },
   "change_control": {
     "serial_order": [
@@ -65,15 +66,15 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E081"
+    "last_checkpoint": "PFD-001-E082"
   },
   "blockers": [
-    "Gateway v32 deployed successfully, exact Windows/Gateway CI PASS. First D173 backend catalog commit not yet observed; live SKU_Catalog grid remained 8 columns when checked.",
-    "No existing authorized device session or Apps Script editor execution/trigger tool is available in chat. OWNER can run pfdV214Maintenance once and install its 30-minute trigger in the scoped Apps Script editor; no new permission scope was added.",
-    "Official v2.1.4 publication is gated on positive consumer readiness receipt; v2.1.3 remains last verified Rust release."
+    "OWNER reports 60-minute timer selection and manually ran pfdV214SkuMaintenance; completion log alone does not establish success. Scoped SKU_Catalog still has eight columns, no D173 provenance columns. Exact backend metadata status needed.",
+    "Production release job gated on positive authenticated source receipt; v2.1.4 not verified published. Existing backend shared due interval remains 30 minutes when approved devices poll."
   ],
   "next_actions": [
-    "OWNER run pfdV214Maintenance in the existing scoped Apps Script editor and create a 30-minute clock trigger for independent maintenance, or open an approved Rust device for first source sync.",
-    "Check run 47644156823 source-readback and publish jobs; if source receipt succeeds after timeout, rerun only failed jobs. Verify release assets and update continuity."
+    "Verify trigger points to pfdV214Maintenance (combined SKU/trash), read only status from PFD214_SKU_SOURCE_META in Script Properties without exposing any keys, diagnose source failure or skip.",
+    "Preserve owner-selected hourly independent trigger; do not claim all active-device polling is hourly while deployed shared due interval is 30 minutes.",
+    "Verify release receipt once source commit is successful."
   ]
 }
