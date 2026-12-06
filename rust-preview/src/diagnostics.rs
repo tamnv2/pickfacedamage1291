@@ -34,7 +34,7 @@ pub fn ram()->Option<u64>{
 }
 #[cfg(not(windows))]pub fn ram()->Option<u64>{None}
 pub fn human(n:u64)->String{if n>=1024*1024{format!("{:.2} MB",n as f64/1048576.)}else if n>=1024{format!("{:.2} KB",n as f64/1024.)}else{format!("{n} B")}}
-pub fn resources()->R<Value>{let p=root()?;Ok(json!({"total":size(&p),"database":size(&p.join("outbox-v2.db"))+size(&p.join("read-cache-v2.db"))+size(&p.join("outbox-v2.db-wal"))+size(&p.join("read-cache-v2.db-wal")),"images":size(&p.join("originals"))+size(&p.join("drafts"))+size(&p.join("image-cache")),"logs":size(&p.join("logs")),"ram":ram()}))}
+pub fn resources()->R<Value>{let p=root()?;Ok(json!({"total":size(&p),"database":size(&p.join("outbox-v2.db"))+size(&p.join("read-cache-v2.db"))+size(&p.join("outbox-v2.db-wal"))+size(&p.join("read-cache-v2.db-wal"))+size(&p.join("local-archive-v218.db"))+size(&p.join("local-archive-v218.db-wal")),"images":size(&p.join("originals"))+size(&p.join("drafts"))+size(&p.join("image-cache")),"logs":size(&p.join("logs")),"ram":ram()}))}
 pub fn open_dir(p:&Path)->R<()>{std::fs::create_dir_all(p).map_err(err)?;std::process::Command::new("explorer.exe").arg(p).spawn().map_err(err)?;Ok(())}
 pub fn open_url(url:&str)->R<()>{if !matches!(url,"https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC"|"https://drive.google.com/drive/folders/1Z19VgAAmCN1u7z_xSSztx9IVuq3kFSlK"|"https://github.com/tamnv2/pickfacedamage1291/releases"){return Err("URL ngoài phạm vi".into())}std::process::Command::new("explorer.exe").arg(url).spawn().map_err(err)?;Ok(())}
 struct Meter{v:Value,last:std::time::Instant,persist:bool}
