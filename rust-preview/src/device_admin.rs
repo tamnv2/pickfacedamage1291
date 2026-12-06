@@ -12,6 +12,7 @@ impl Panel{
  fn list(&mut self,ctx:&egui::Context){if let Some(n)=self.nonce.clone(){self.send(ctx,Action::Load,"devices_list",json!({"owner_nonce":n}));}}
  pub fn forget(&mut self){self.lease=crate::device::load_owner_lease().ok().flatten();self.lease_expires=None;self.verify_dialog=false;self.nonce=None;self.expires=None;self.password.clear();self.clock_code.clear();self.rows.clear();self.confirm=None;}
  pub fn tick(&mut self,ctx:&egui::Context){
+  if self.pending.is_none()&&self.lease.is_some()&&self.lease_expires.is_none()&&!crate::device::ever_owner()&&crate::device::load_owner_lease().ok().flatten().is_none(){self.forget();self.status="Xác minh OWNER đã bị hủy hoặc thu hồi.".into();}
   if self.lease_expires.is_some_and(|v|v<=Instant::now()){self.forget();self.status="Cần xác minh lại thiết bị OWNER.".into();}else if self.expires.is_some_and(|v|v<=Instant::now()){self.nonce=None;self.expires=None;self.rows.clear();self.confirm=None;self.status="Phiên OWNER đã hết hạn.".into();}
   let result=self.pending.as_ref().and_then(|(_,r)|match r.try_recv(){Ok(v)=>Some(v),Err(mpsc::TryRecvError::Disconnected)=>Some(Err("Yêu cầu gián đoạn".into())),_=>None});
   if let Some(result)=result{let(action,_)=self.pending.take().unwrap();match result{
@@ -47,7 +48,7 @@ impl Panel{
        if design::icon_button(ui,"key","Kích hoạt OWNER",valid,true,egui::vec2(ui.available_width(),48.)).clicked(){let nonce=crate::device::nonce();self.nonce=Some(nonce.clone());let clock=std::mem::take(&mut self.clock_code);let lease=self.lease.clone().unwrap_or_default();self.send(ctx,Action::Start,"owner_start_code",json!({"clock_code":clock,"session_nonce":nonce,"lease_nonce":lease}));}
        if !self.verified(){if ui.button("Xác minh thiết bị OWNER").clicked(){self.verify_dialog=true;}}else{
         design::status(ui,true,"Thiết bị OWNER đã xác minh");
-        if ui.button("Hủy xác minh thiết bị").clicked(){if let Some(lease)=self.lease.clone(){self.send(ctx,Action::Forget,"owner_forget",json!({"lease_nonce":lease}));}}
+        if ui.button("Hủy xác minh thiết bị").clicked(){self.send(ctx,Action::CancelVerification,"owner_cancel_verification",json!({"confirmed":true}));}
        }
       });
      }else{

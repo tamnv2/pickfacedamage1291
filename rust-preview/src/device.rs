@@ -51,7 +51,7 @@ fn load()->R<Identity>{
  let id=format!("pc-{}",uuid::Uuid::new_v4().simple());let secret=nonce();save_protected(&p,&json!({"id":id,"binding":binding,"secret":secret}))?;Ok(Identity{id,secret})
 }
 pub fn save_owner_lease(lease:&str)->R<()>{let id=identity()?;if !hex(lease,64){return Err("Mã xác minh không hợp lệ".into())}save_protected(&path("owner-verification.dpapi")?,&json!({"id":id.id,"lease":lease}))}
-pub fn load_owner_lease()->R<Option<String>>{let id=identity()?;Ok(read_protected(&path("owner-verification.dpapi")?)?.filter(|v|v["id"]==id.id).and_then(|v|v["lease"].as_str().filter(|s|hex(s,64)).map(str::to_owned)))}
+pub fn load_owner_lease()->R<Option<String>>{let Some(v)=read_protected(&path("owner-verification.dpapi")?)? else{return Ok(None)};let id=identity()?;Ok(Some(v).filter(|v|v["id"]==id.id).and_then(|v|v["lease"].as_str().filter(|s|hex(s,64)).map(str::to_owned)))}
 pub fn clear_owner_lease(){if let Ok(p)=path("owner-verification.dpapi"){let _=std::fs::remove_file(p);}}
 pub fn machine_name()->String{std::env::var("COMPUTERNAME").ok().filter(|s|!s.is_empty()&&s.len()<=63&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'||b==b'.')).unwrap_or_else(||"Windows PC".into())}
 pub fn identity()->R<Identity>{ID.get_or_init(load).clone()}
@@ -77,7 +77,7 @@ pub fn wrap(mut body:Value)->R<Value>{
  Ok(json!({"action":"device_v210","operation":op,"device":device,"payload":payload}))
 }
 pub fn is_token(s:&str)->bool{s.starts_with(PREFIX)}
-pub fn status(c:&reqwest::blocking::Client,id:&Identity,op:&str)->R<Value>{let r=crate::live::post(c,id.envelope(op,json!({})));match &r{Ok(v)=>set_ever_owner(v["ever_owner"]==true),Err(e) if e.starts_with("AUTH_REVOKED:")=>set_ever_owner(false),_=>{}}r}
+pub fn status(c:&reqwest::blocking::Client,id:&Identity,op:&str)->R<Value>{let r=crate::live::post(c,id.envelope(op,json!({})));match &r{Ok(v)=>{set_ever_owner(v["ever_owner"]==true);if v["ever_owner"]==false{clear_owner_lease();}},Err(e) if e.starts_with("AUTH_REVOKED:")=>{set_ever_owner(false);clear_owner_lease();},_=>{}}r}
 pub fn request(op:&str,payload:Value)->R<Value>{let id=identity()?;let route=crate::network::route_now()?;let c=crate::live::client(true,&route)?;crate::live::post(&c,id.envelope(op,payload))}
 pub fn report_operation_id(uid:&str,action:&str,report:&Value,version:&Value)->String{
  let hash=format!("{:x}",Sha256::digest(serde_json::to_vec(&json!([uid,action,report,version])).unwrap_or_default()));

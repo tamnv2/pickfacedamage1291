@@ -279,8 +279,8 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     let c=gas.as_ref().map_err(Clone::clone)?;
     let r=post(c,json!({"action":"trash_view_v217","id_token":s.token,"payload":{"after_row":after,"if_version":old.as_ref().and_then(|x|x["version"].as_str())}}))?;
-    let r=if r["not_modified"]==true{old.ok_or("Thiếu cache thùng rác")?}else{r};
-    let (rows,next,days)=view_trash(&r)?;let _=cache.put_view_page(&s.uid,"trash",after,&r);Ok(Event::Trash(rows,next,days))
+    let unchanged=r["not_modified"]==true;let r=if unchanged{old.ok_or("Thiếu cache thùng rác")?}else{r};
+    let (rows,next,days)=view_trash(&r)?;if !unchanged{let _=cache.put_view_page(&s.uid,"trash",after,&r);}Ok(Event::Trash(rows,next,days))
    }
    Job::Restore(r)=>{
     let s=session.as_mut().ok_or("Máy chưa được duyệt")?;if s.offline{return Err("Cần Internet để khôi phục".into())}
@@ -357,8 +357,8 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      let cache=crate::cache::Cache::open()?;let key=before.unwrap_or(0);let old=cache.view_page(&s.uid,"audit",key).ok().flatten();
      let reply=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"audit_view_v217","id_token":s.token,"payload":{"limit":100,"before_server_time_exclusive":before,"if_version":old.as_ref().and_then(|x|x["version"].as_str()),"generation":old.as_ref().and_then(|x|x["generation"].as_str()),"last_row":old.as_ref().and_then(|x|x["last_row"].as_u64())}}));
      let r=match reply{Ok(r)=>r,Err(e)=>{if e.contains("OWNER_HISTORY_REQUIRED"){crate::device::set_ever_owner(false);}return Err(e)}};
-     let r=if r["not_modified"]==true{old.ok_or("Thiếu cache lịch sử")?}else if r["delta"]==true{combine_audit_delta(old.as_ref().ok_or("Thiếu cache lịch sử")?,&r)?}else{r};
-     let (entries,next)=view_history(&r)?;let _=cache.put_view_page(&s.uid,"audit",key,&r);Ok(Event::AdminData(true,entries,next))
+     let unchanged=r["not_modified"]==true;let r=if unchanged{old.ok_or("Thiếu cache lịch sử")?}else if r["delta"]==true{combine_audit_delta(old.as_ref().ok_or("Thiếu cache lịch sử")?,&r)?}else{r};
+     let (entries,next)=view_history(&r)?;if !unchanged{let _=cache.put_view_page(&s.uid,"audit",key,&r);}Ok(Event::AdminData(true,entries,next))
     }else{
      let response=direct.as_ref().map_err(Clone::clone)?.get(format!("{RTDB}/users.json")).query(&[("auth",s.token.as_str())]).send().map_err(|_|"Không đọc được tài khoản")?;
      if !response.status().is_success(){return Err("Firebase từ chối danh sách tài khoản".into())}
