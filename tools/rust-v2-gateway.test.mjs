@@ -21,7 +21,7 @@ function fakeBackend(){
   Utilities:{base64Decode:s=>Array.from(Buffer.from(s,'base64')),newBlob:(bytes,mime,name)=>({bytes,mime,name})},
   sha256BytesV140_:()=> 'hash',
   LockService:{getScriptLock:()=>({tryLock:()=>{if(state.locked)return false;state.locked=true;return true;},releaseLock:()=>{state.locked=false;state.release++;}})},
-  verifyFixedResources_:()=>{},ensureReportHeadersV140_:()=>{},
+  verifyFixedResources_:()=>{},ensureReportHeadersV140_:()=>{},deviceV210AssertApproved_:()=>{},
   CFG:{IMAGE_FOLDER_ID:'test-folder',SPREADSHEET_ID:'test-sheet'},REPORT_HEADERS_V140:Array(30),
   getDataSheet_:()=>({getRange:(row)=>({getValues:()=>[Array.from(state.rows.values())[row-2]]})}),
   findReportRow_:(_s,id)=>{const i=Array.from(state.rows.keys()).indexOf(id);return i<0?0:i+2;},
@@ -170,3 +170,5 @@ test('combined sync avoids unchanged sheet scans and enforces report read permis
  assert.equal(c.rustSyncPagesV2_(a,{products_after:3,reports_after:8}).products.changes.length,1);assert.equal(reads,1);
  assert.throws(()=>c.rustSyncPagesV2_({profile:{}},{reports_after:8}));assert.throws(()=>c.rustSyncPagesV2_(a,{products_after:-1}));
 });
+
+test('device report requires photo before creating rows',()=>{const {state,create}=fakeBackend();const device={...auth,device_id:'pc-'+ 'a'.repeat(32)};assert.throws(()=>create(device,report,[]),/tối thiểu 1 ảnh/);assert.equal(state.rows.size,0);assert.equal(state.createCount,0);assert.equal(create(device,report,image).change_seq,1);assert.equal(state.rows.size,1);});

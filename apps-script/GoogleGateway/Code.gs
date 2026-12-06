@@ -960,6 +960,7 @@ function deleteAuditRangeV140_(auth,payload) {
     const t=Number(r[1]||0), action=String(r[7]||'');
     if(t>=from&&t<=to&&action!=='AUDIT_LOGS_DELETED') deleted++; else kept.push(r);
   });
+  PropertiesService.getScriptProperties().setProperty('PFD217_AUDIT_RESET',Utilities.getUuid());
   sheet.getRange(2,1,last-1,AUDIT_HEADERS_V140.length).clearContent();
   if(kept.length) sheet.getRange(2,1,kept.length,AUDIT_HEADERS_V140.length).setValues(kept);
   appendAuditV140_(auth,{event_id:Utilities.getUuid().replace(/-/g,''),device_id:'server',session_id:'',action:'AUDIT_LOGS_DELETED',client_time:new Date().toISOString(),details:{from_server_time:from,to_server_time:to,deleted_count:deleted}});

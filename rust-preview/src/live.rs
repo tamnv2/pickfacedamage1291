@@ -175,7 +175,7 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
  Ok(Page{changes:rows.clone(),cursor,more,sku_source:Value::Null})
 }
 enum Job{NetworkChanged,DeviceConnect,Trash(u64),Restore(Value),Login(String,String,bool),LoginCached,ResumeOnline(bool),Reconnect,Pull(bool,u64),PullBoth(u64,u64),RefreshSource(u64),Logout,QueueList,Save(Input),Send(String),SyncPending,PrepareExport(bool),Export(bool,std::path::PathBuf,Vec<Value>,String,String,String,bool),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits,Logs(bool),OpenLogs,Usage(bool)}
-enum Event{NetworkChanged,DevicePending(String),ConnectionLost(String),Trash(Vec<Value>,Option<u64>,u64),Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Pages(Page,Page),Logout,Error(String),Queue(Vec<Pending>,String),ExportPrepared(ExportPlan,Option<u64>),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String),UsageReady(Value,String)}
+enum Event{Progress(String),CachedTrash(Vec<Value>,Option<u64>,u64),NetworkChanged,DevicePending(String),ConnectionLost(String),Trash(Vec<Value>,Option<u64>,u64),Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Pages(Page,Page),Logout,Error(String),Queue(Vec<Pending>,String),ExportPrepared(ExportPlan,Option<u64>),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String),UsageReady(Value,String)}
 fn sync_one(c:&Client,s:&mut Session,q:&Queue,id:&str)->R<String>{
  let payload=q.payload(&s.uid,id)?;if !supports_create(c,s)?{return Err("Gateway chưa hỗ trợ ghi Rust v2; phiếu vẫn ở local.".into());}
  match post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload})){
@@ -209,8 +209,26 @@ fn cached_image(c:Option<&Client>,s:&Session,im:&Value,local_only:bool)->R<Vec<u
 fn trim_image_cache(dir:&std::path::Path,keep:&std::path::Path){
  const CAP:u64=256*1024*1024;
  let Ok(entries)=std::fs::read_dir(dir)else{return};let mut files=Vec::new();let mut total=0u64;
- for entry in entries.flatten(){let p=entry.path();let name=p.file_stem().and_then(|x|x.to_str()).unwrap_or("");if p.extension().and_then(|x|x.to_str())!=Some("img")||name.len()!=64||!name.bytes().all(|x|x.is_ascii_hexdigit()){continue}if let Ok(m)=entry.metadata(){if m.is_file(){total=total.saturating_add(m.len());if p!=keep{files.push((m.modified().unwrap_or(std::time::UNIX_EPOCH),p,m.len()));}}}}
+ for entry in entries.flatten(){let p=entry.path();let name=p.file_stem().and_then(|x|x.to_str()).unwrap_or("");if p.extension().and_then(|x|x.to_str())!=Some("img")||name.len()!=64||!name.bytes().all(|x|x.is_ascii_hexdigit()){continue}if let Ok(m)=entry.metadata(){if m.is_file(){total=total.saturating_add(m.len());if p.as_path()!=keep{files.push((m.modified().unwrap_or(std::time::UNIX_EPOCH),p,m.len()));}}}}
  files.sort_by_key(|x|x.0);for (_,p,n) in files{if total<=CAP{break}if std::fs::remove_file(p).is_ok(){total=total.saturating_sub(n);}}
+}
+fn view_trash(v:&Value)->R<(Vec<Value>,Option<u64>,u64)>{
+ let rows=v["rows"].as_array().ok_or("Thiếu danh sách phiếu đã xóa")?.clone();
+ let next=if v["has_more"]==true{Some(v["next_after_row"].as_u64().ok_or("Cursor sai")?)}else{None};
+ Ok((rows,next,v["retention_days"].as_u64().unwrap_or(30)))
+}
+fn view_history(v:&Value)->R<(Vec<Value>,Option<u64>)>{
+ let rows=v["entries"].as_array().ok_or("Thiếu lịch sử")?.clone();
+ let next=if v["has_more"]==true{Some(v["next_before_server_time"].as_u64().ok_or("Thiếu cursor nhật ký")?)}else{None};Ok((rows,next))
+}
+fn combine_audit_delta(old:&Value,new:&Value)->R<Value>{
+ if new["delta"]!=true{return Ok(new.clone())}
+ let mut rows=new["entries"].as_array().ok_or("Thiếu lịch sử mới")?.clone();
+ rows.extend(old["entries"].as_array().ok_or("Thiếu lịch sử local")?.iter().cloned());
+ let mut seen=std::collections::BTreeSet::new();rows.retain(|r|seen.insert(string(r,"event_id")));rows.truncate(100);
+ let total=new["total_rows"].as_u64().ok_or("Thiếu số dòng lịch sử")?;let more=total>rows.len() as u64;
+ let next=if more{rows.last().and_then(|r|r["server_time"].as_u64()).map(|n|json!(n)).unwrap_or(Value::Null)}else{Value::Null};
+ Ok(json!({"entries":rows,"has_more":more,"next_before_server_time":next,"version":new["version"],"generation":new["generation"],"last_row":new["last_row"],"total_rows":total}))
 }
 fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  let mut session:Option<Session>=None;
@@ -254,11 +272,15 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     session=Some(s);Ok(Event::Login(p,snapshot,offline))
    }
    Job::Trash(after)=>{
-    let s=session.as_mut().ok_or("Máy chưa được duyệt")?;if s.offline{return Err("Cần Internet để xem thùng rác".into())}
-    let r=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"trash","id_token":s.token,"payload":{"after_row":after}}))?;
-    let rows=r["rows"].as_array().ok_or("Thiếu danh sách phiếu đã xóa")?.clone();
-    let next=if r["has_more"]==true{Some(r["next_after_row"].as_u64().ok_or("Cursor sai")?)}else{None};
-    Ok(Event::Trash(rows,next,r["retention_days"].as_u64().unwrap_or(30)))
+    let s=session.as_mut().ok_or("Máy chưa được duyệt")?;
+    let cache=crate::cache::Cache::open()?;let old=cache.view_page(&s.uid,"trash",after).ok().flatten();
+    if let Some(old)=old.as_ref(){if let Ok((rows,next,days))=view_trash(old){let _=tx.send(Event::CachedTrash(rows,next,days));ctx.request_repaint();}}
+    if s.offline{return Err("Đang offline; thùng rác hiển thị dữ liệu local nếu đã tải".into())}
+    fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
+    let c=gas.as_ref().map_err(Clone::clone)?;
+    let r=post(c,json!({"action":"trash_view_v217","id_token":s.token,"payload":{"after_row":after,"if_version":old.as_ref().and_then(|x|x["version"].as_str())}}))?;
+    let r=if r["not_modified"]==true{old.ok_or("Thiếu cache thùng rác")?}else{r};
+    let (rows,next,days)=view_trash(&r)?;let _=cache.put_view_page(&s.uid,"trash",after,&r);Ok(Event::Trash(rows,next,days))
    }
    Job::Restore(r)=>{
     let s=session.as_mut().ok_or("Máy chưa được duyệt")?;if s.offline{return Err("Cần Internet để khôi phục".into())}
@@ -331,9 +353,12 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     if !business(&s.profile)||!audit{return Err("Không có quyền quản lý tài khoản".into())}
     if audit{
-     let r=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"list_audit","id_token":s.token,"payload":{"limit":100,"before_server_time_exclusive":before}}))?;
-     let entries=r["entries"].as_array().ok_or("Thiếu nhật ký")?.clone();let next=if r["has_more"]==true{Some(r["next_before_server_time"].as_u64().ok_or("Thiếu cursor nhật ký")?)}else{None};
-     Ok(Event::AdminData(true,entries,next))
+     if !crate::device::ever_owner()||s.offline{return Err("Máy chưa xác minh quyền lịch sử online".into())}
+     let cache=crate::cache::Cache::open()?;let key=before.unwrap_or(0);let old=cache.view_page(&s.uid,"audit",key).ok().flatten();
+     let reply=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"audit_view_v217","id_token":s.token,"payload":{"limit":100,"before_server_time_exclusive":before,"if_version":old.as_ref().and_then(|x|x["version"].as_str()),"generation":old.as_ref().and_then(|x|x["generation"].as_str()),"last_row":old.as_ref().and_then(|x|x["last_row"].as_u64())}}));
+     let r=match reply{Ok(r)=>r,Err(e)=>{if e.contains("OWNER_HISTORY_REQUIRED"){crate::device::set_ever_owner(false);}return Err(e)}};
+     let r=if r["not_modified"]==true{old.ok_or("Thiếu cache lịch sử")?}else if r["delta"]==true{combine_audit_delta(old.as_ref().ok_or("Thiếu cache lịch sử")?,&r)?}else{r};
+     let (entries,next)=view_history(&r)?;let _=cache.put_view_page(&s.uid,"audit",key,&r);Ok(Event::AdminData(true,entries,next))
     }else{
      let response=direct.as_ref().map_err(Clone::clone)?.get(format!("{RTDB}/users.json")).query(&[("auth",s.token.as_str())]).send().map_err(|_|"Không đọc được tài khoản")?;
      if !response.status().is_success(){return Err("Firebase từ chối danh sách tài khoản".into())}
@@ -583,11 +608,11 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      if from!=to{return Err("BBBG Inventory chỉ xuất một ngày nhập thực tế.".into())}
      let mut count=0;let mut files=0;let mut plans=vec![];
      for sh in ["Ca 1","Ca 2"]{if shift!="Tất cả"&&shift!=sh{continue}let group:Vec<_>=rows.iter().filter(|v|string(v,"shift").trim().eq_ignore_ascii_case(sh)).cloned().collect();if group.is_empty(){continue}let target=crate::export::unique_path(&path.join(crate::export::default_filename(true,&from,&to,sh)?))?;plans.push((target,group));}
-     if plans.is_empty(){return Err("Không có dữ liệu hư hỏng trong phạm vi đã chọn.".into())}for (target,group) in plans{crate::export::word_for_day(&target,&group,&from)?;count+=group.len();files+=1;}
+     if plans.is_empty(){return Err("Không có dữ liệu hư hỏng trong phạm vi đã chọn.".into())}for (target,group) in plans{let _=tx.send(Event::Progress(format!("Đang tạo BBBG Inventory {}",group.first().map(|v|string(v,"shift")).unwrap_or_default())));ctx.request_repaint();crate::export::word_for_day(&target,&group,&from)?;count+=group.len();files+=1;}
      return Ok(Event::Exported(format!("Đã xuất {files} file BBBG Inventory, {count} phiếu theo ca.")))
     }else{
      let c=gas.as_ref().ok().map(|v|&**v);
-     crate::export::excel(&path,&rows,&from,&to,&shift,|im|cached_image(c,s,im,local))?;    }
+     let total:usize=rows.iter().map(|r|r["_images"].as_array().map_or(0,|a|a.len())).sum();let mut n=0;crate::export::excel(&path,&rows,&from,&to,&shift,|im|{n+=1;let _=tx.send(Event::Progress(format!("Đang tải ảnh xuất Excel {n}/{total}")));ctx.request_repaint();cached_image(c,s,im,local)})?;    }
     Ok(Event::Exported(format!("Đã xuất {} phiếu",rows.len())))
    }
    Job::PullBoth(product_cursor,report_cursor)=>{
@@ -648,7 +673,9 @@ impl LiveUi{
  fn receive(&mut self,ctx:&egui::Context){
   let event=self.worker.as_ref().map(|(_,rx)|rx.try_recv());
   match event{
-   Some(Ok(event))=>{self.web_revision=self.web_revision.wrapping_add(1);if !matches!(&event,Event::Permissions(_)){self.busy=false;self.saving=false;}match event{
+   Some(Ok(event))=>{self.web_revision=self.web_revision.wrapping_add(1);if !matches!(&event,Event::Permissions(_)|Event::Progress(_)|Event::CachedTrash(..)){self.busy=false;self.saving=false;}match event{
+    Event::Progress(msg)=>self.status=msg,
+    Event::CachedTrash(rows,next,days)=>{self.trash_rows=rows;self.trash_next=next;self.trash_retention=days;},
     Event::DevicePending(msg)=>{self.status=msg;self.next_device=Instant::now()+crate::device::retry_interval();},
     Event::ConnectionLost(msg)=>{self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();self.status=msg;self.load_edits=true;},
     Event::Trash(rows,next,days)=>{self.trash_rows=rows;self.trash_next=next;self.trash_retention=days;self.status="Đã tải thùng rác".into();},
@@ -962,7 +989,7 @@ impl LiveUi{
   if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Đồng bộ nhật ký chờ")).clicked(){self.send(Job::FlushAudit,ctx);}
  }
  pub fn refresh_after_owner_trash(&mut self){self.report_refresh=true;}
- pub fn set_report_focus(&mut self,focused:bool){if focused&&!self.report_focus{self.next_report_check=Instant::now();}self.report_focus=focused;}
+ pub fn set_report_focus(&mut self,focused:bool){self.report_focus=focused;}
  pub fn set_background(&mut self,hidden:bool){if self.background!=hidden{self.background=hidden;self.next_refresh=Instant::now()+Duration::from_secs(if hidden{900}else{300});if !hidden{self.next_report_check=Instant::now();}}}
  pub fn tick(&mut self,ctx:&egui::Context){
   self.receive(ctx);
@@ -1216,7 +1243,7 @@ impl LiveUi{
    "queue"=>Job::QueueList,
    "edit_queue"=>Job::EditList,
    "retry_edit"|"archive_edit"|"rebase_edit"=>{read()?;let id=v["id"].as_str().ok_or("Thiếu ID thao tác")?.to_owned();let (_,desired,status,_)=self.edit_queue.iter().find(|x|x.0==id).ok_or("Không có thao tác chờ")?;if op=="retry_edit"{online()?;Job::RetryEdit(id)}else{confirmed()?;if status!="CONFLICT"{return Err("Không có xung đột".into())}if op=="archive_edit"{Job::ArchiveEdit(id)}else{online()?;if !self.report_loaded{return Err("Cần tải đầy đủ dữ liệu Google".into())}let current=self.reports.get(&string(&desired["report"],"report_id")).ok_or("Phiếu Google không còn tồn tại")?;if current["version"]!=v["version"]{return Err("Phiếu Google đã thay đổi".into())}Job::RebaseEdit(id,current.clone())}}}
-   "trash"|"trash_next"=>{read()?;online()?;Job::Trash(if op=="trash_next"{self.trash_next.ok_or("Không còn trang tiếp")?}else{1})}
+   "trash"|"trash_next"=>{read()?;Job::Trash(if op=="trash_next"{self.trash_next.ok_or("Không còn trang tiếp")?}else{1})}
    "history"|"history_next"=>{owner()?;Job::AdminRead(true,if op=="history_next"{Some(self.audit_next.ok_or("Không còn trang cũ hơn")?)}else{None})}
    "logs"=>{owner()?;Job::Logs(false)}
    "upload_logs"=>{owner()?;confirmed()?;Job::Logs(true)}

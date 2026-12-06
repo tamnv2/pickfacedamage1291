@@ -278,7 +278,7 @@ function pfd214PurgeOne_(auth,id,version,now,automatic){
   for(const file of ids){const state=inspectImageFileV1410_(file);if(state.exists&&!state.in_scope)throw Error('TRASH_IMAGE_SCOPE_DENIED');}
  }
  // Prevent restoration of an incomplete purge. Retries can finish the same version.
- if(!raw[31]){raw[31]=new Date(now).toISOString();range.setValues([raw]);SpreadsheetApp.flush();}
+ if(!raw[31]){deviceV210Props_().setProperty('PFD217_TRASH_PURGE_REV',Utilities.getUuid());raw[31]=new Date(now).toISOString();range.setValues([raw]);SpreadsheetApp.flush();}
  const result=hardDeleteReportsV1410_(auth,{reports:[{report_id:id,version}],device_id:auth.device_id||'server',client_time:new Date(now).toISOString()});
  return result.results[0]||{report_id:id,deleted:false,error:'TRASH_PURGE_NO_RECEIPT'};
 }
@@ -311,6 +311,8 @@ function deviceV210Dispatch_(request){
  if(op==='owner_cancel_verification')return deviceV214CancelVerification_(d,p);
  if(op==='owner_trash_policy_set')return pfd214TrashPolicySet_(d,p);
  if(op==='owner_trash_purge')return pfd214OwnerPurge_(d,p);
+ if(op==='audit_view_v217')return withGatewayLockV2_(()=>{const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);deviceV213RequireHistory_(deviceV210Read_(d.device_id));return pfd217AuditView_(p);});
+ if(op==='trash_view_v217')return withGatewayLockV2_(()=>{const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);return pfd217TrashView_(p);});
  if(['owner_end','devices_list','device_set_status'].includes(op))return deviceV210Manage_(d,p,op);
  verifyFixedResources_();
  const auth=deviceV210Auth_(d);

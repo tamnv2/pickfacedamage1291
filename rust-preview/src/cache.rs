@@ -7,7 +7,21 @@ pub struct Cache{db:Connection}
 pub struct Snapshot{pub products:BTreeMap<String,Value>,pub reports:BTreeMap<String,Value>,pub product_cursor:u64,pub report_cursor:u64,pub products_complete:bool,pub reports_complete:bool}
 impl Cache{
  pub fn open()->R<Self>{let root=crate::storage::root()?;std::fs::create_dir_all(&root).map_err(err)?;Self::at(root.join("read-cache-v2.db"))}
- pub(crate) fn at(path:PathBuf)->R<Self>{let db=Connection::open(path).map_err(err)?;db.busy_timeout(Duration::from_secs(5)).map_err(err)?;db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS cache(uid TEXT NOT NULL,kind INTEGER NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(uid,kind,id));CREATE TABLE IF NOT EXISTS cursor(uid TEXT NOT NULL,kind INTEGER NOT NULL,seq INTEGER NOT NULL,complete INTEGER NOT NULL,PRIMARY KEY(uid,kind));").map_err(err)?;Ok(Self{db})}
+ pub(crate) fn at(path:PathBuf)->R<Self>{let db=Connection::open(path).map_err(err)?;db.busy_timeout(Duration::from_secs(5)).map_err(err)?;db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS cache(uid TEXT NOT NULL,kind INTEGER NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(uid,kind,id));CREATE TABLE IF NOT EXISTS cursor(uid TEXT NOT NULL,kind INTEGER NOT NULL,seq INTEGER NOT NULL,complete INTEGER NOT NULL,PRIMARY KEY(uid,kind));CREATE TABLE IF NOT EXISTS view_page(uid TEXT NOT NULL,kind TEXT NOT NULL,page INTEGER NOT NULL,body BLOB NOT NULL,PRIMARY KEY(uid,kind,page));").map_err(err)?;Ok(Self{db})}
+ pub fn view_page(&self,uid:&str,kind:&str,page:u64)->R<Option<Value>>{
+  use rusqlite::OptionalExtension;
+  let body:Option<Vec<u8>>=self.db.query_row("SELECT body FROM view_page WHERE uid=?1 AND kind=?2 AND page=?3",params![uid,kind,page],|r|r.get(0)).optional().map_err(err)?;
+  let Some(body)=body else{return Ok(None)};
+  let plain=if kind=="audit"{crate::secure::crypt(&body,false)?}else{body};
+  serde_json::from_slice(&plain).map(Some).map_err(err)
+ }
+ pub fn put_view_page(&self,uid:&str,kind:&str,page:u64,v:&Value)->R<()>{
+  if page!=0&&page!=1{return Ok(())}
+  let raw=serde_json::to_vec(v).map_err(err)?;
+  if raw.len()>900_000{return Ok(())}
+  let body=if kind=="audit"{crate::secure::crypt(&raw,true)?}else{raw};
+  self.db.execute("INSERT INTO view_page(uid,kind,page,body) VALUES (?1,?2,?3,?4) ON CONFLICT(uid,kind,page) DO UPDATE SET body=excluded.body",params![uid,kind,page,body]).map_err(err)?;Ok(())
+ }
  fn position(&self,uid:&str,kind:i32)->R<(u64,bool)>{let mut s=self.db.prepare("SELECT seq,complete FROM cursor WHERE uid=?1 AND kind=?2").map_err(err)?;let mut rows=s.query(params![uid,kind]).map_err(err)?;match rows.next().map_err(err)?{Some(r)=>Ok((r.get(0).map_err(err)?,r.get(1).map_err(err)?)),None=>Ok((0,false))}}
  fn load(&self,uid:&str,kind:i32)->R<BTreeMap<String,Value>>{let mut s=self.db.prepare("SELECT id,body FROM cache WHERE uid=?1 AND kind=?2").map_err(err)?;let mut rows=s.query(params![uid,kind]).map_err(err)?;let mut out=BTreeMap::new();while let Some(r)=rows.next().map_err(err)?{let id:String=r.get(0).map_err(err)?;let body:String=r.get(1).map_err(err)?;out.insert(id,serde_json::from_str(&body).map_err(err)?);}Ok(out)}
  pub fn product(&self,uid:&str,sku:&str)->R<Value>{let body:String=self.db.query_row("SELECT body FROM cache WHERE uid=?1 AND kind=0 AND id=?2",params![uid,sku],|r|r.get(0)).map_err(|_|"SKU chưa có trong danh mục local")?;serde_json::from_str(&body).map_err(err)}
