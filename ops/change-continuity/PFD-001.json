@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E071",
+  "last_checkpoint": "PFD-001-E072",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1397,6 +1397,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47603156050",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47605685956"
       ]
+    },
+    {
+      "id": "PFD-001-E072",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-007 v2.1.3 official public release and production Gateway v31 verified",
+      "kind": "RELEASE",
+      "status": "RUNTIME_VERIFIED",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate 6e5ae4b33aa039119f0853eb0d043e5e63a04290, CI 47605685956 SUCCESS: 39 Rust tests, 41 Gateway tests, native Windows WebView2 synthetic DOM checks (six visible tabs, SKU lookup, reports, select, confirm, catalog, settings, locked OWNER), isolated executable selftest and native tray lifecycle passed. Artifact 15969172718, ZIP SHA256 54cebc5b544d14db360bd2acacaccc1c20fafa67c908fb49b26e18d24e28b427.",
+        "Production workflow 47605776112 all jobs success; verified previous v30 baseline before promotion, pinned Gateway @31 confirmed, live capability checks and denial of unauthenticated devices/OWNER requests, GitHub-only metadata v1.4.33. No production business-data test writes or changes to C# source, Firebase rules or project permissions.",
+        "Official v2.1.3 public, non-draft, non-prerelease published 2026-12-06T04:03:58Z; ZIP 6950369 bytes sha256:ba2e8aa180f6554d581b65485dd17c607dbf8d00bcc0f2ff7ba09876566f32cd; byte readback all four assets; C# v1.4.33 remains latest.",
+        "No physical field acceptance or pixel parity claim. WebView2 Runtime required. Legacy deletion mapped to recoverable soft deletion, not hard deletion; old C# ADMIN can edit shared device rows with version checks, ordinary legacy user retains prior own-row restrictions. Historical OWNER eligibility may need fresh verified activation."
+      ],
+      "next_action": "OWNER may install v2.1.3 in separate Rust folder or update existing Rust; C# v1.4.33 retained. Field acceptance on real warehouse PCs remains unverified, especially exact DPI appearance, concurrent C#/Rust edits, physical Wi-Fi, WebView2 resource usage.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.3",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47605685956",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47605776112"
+      ]
     }
   ],
   "resume": {
@@ -1421,19 +1441,18 @@
       "Official v2.0.2 public opt-in release verified, exact release workflow PASS.",
       "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified.",
       "PFD-005 v2.1.1 official publication, verified executable and synthetic UI render evidence, Gateway v28.",
-      "PFD-006 official v2.1.2 release and Gateway v30 verified; native tray harness PASS."
+      "PFD-006 official v2.1.2 release and Gateway v30 verified; native tray harness PASS.",
+      "PFD-007 v2.1.3 WebView2 official release, exact Windows/Node CI, production Gateway @31 and release byte readback verified."
     ],
-    "in_progress": [
-      "PFD-007 approved WebView2 UI and C# coexistence"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Exact Windows WebView2 compile/runtime and full business integration verification outstanding; no v2.1.3 publication."
+      "Field acceptance remains unverified: real C#/Rust interop, physical Wi-Fi, DPI parity and WebView2 resource usage."
     ],
     "next_actions": [
-      "Verify exact CI, deployment and non-draft v2.1.3 assets; resolve any failures before claiming publication."
+      "OWNER may install v2.1.3 in separate Rust folder or update existing Rust; C# v1.4.33 retained. Field acceptance on real warehouse PCs remains unverified, especially exact DPI appearance, concurrent C#/Rust edits, physical Wi-Fi, WebView2 resource usage."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
