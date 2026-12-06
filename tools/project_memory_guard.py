@@ -18,6 +18,10 @@ def check() -> None:
     assert scope["google_cloud"]["project_id"] == "pickface-damage-1291"
     assert scope["drive"]["root_id"] == "16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC"
     assert scope["github_reference_read_only"]["repository"] == "tamnv2/supra-inventory"
+    d = scope["d173_sku_read_only"]
+    assert d["base_url"] == "https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master"
+    assert d["method"] == "GET" and d["paths"] == ["/info", "/catalog"] and d["source_write"] is False
+    assert d["runtime_secret_name"] == "PICKFACE_SKU_KEY"
     for entry in m["bootstrap_order"]:
         if entry not in {"recent_commits_and_ci", "relevant_live_source"}:
             assert (ROOT / entry).is_file(), f"bootstrap file missing: {entry}"
