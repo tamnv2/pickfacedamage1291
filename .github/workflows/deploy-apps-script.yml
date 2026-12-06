@@ -1,7 +1,7 @@
-name: PFD011 Ổn định và tối ưu v2.1.7 build and release
+name: PFD012 Local-first v2.1.8 build and release
 on:
   push:
-    branches: [main, work/pfd-011-v217]
+    branches: [main, work/pfd-012-v218]
     paths: ['rust-preview/**', 'apps-script/GoogleGateway/**', 'tools/**', 'ops/**', '.github/workflows/deploy-apps-script.yml']
   workflow_dispatch:
 permissions:
@@ -50,7 +50,7 @@ jobs:
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'WebView timeout' }
           if ($p.ExitCode -ne 0) { throw "WebView test exit $($p.ExitCode)" }
           $r = Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json" -Raw | ConvertFrom-Json
-          if (-not $r.ok -or $r.live_writes -or $r.dom.version -ne 'v2.1.7') { throw 'WebView DOM check failed' }
+          if (-not $r.ok -or $r.live_writes -or $r.dom.version -ne 'v2.1.8') { throw 'WebView DOM check failed' }
           Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json"
       - name: Verify exact Windows executable and package
         shell: pwsh
@@ -60,14 +60,14 @@ jobs:
           $p=Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
           if($p.ExitCode -ne 0){throw 'EXE selftest failed'}
           $r=Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
-          if($r.ok -ne $true -or $r.version -ne '2.1.7' -or $r.live_writes -ne $false){throw 'Wrong selftest'}
+          if($r.ok -ne $true -or $r.version -ne '2.1.8' -or $r.live_writes -ne $false){throw 'Wrong selftest'}
           $trayResult=Join-Path $dir 'tray-result.json'
           $test=Start-Process -FilePath $exe -ArgumentList @('--tray-self-test', ('"'+$trayResult+'"')) -PassThru
           if(!$test.WaitForExit(40000)){$test.Kill();throw 'Native tray lifecycle timeout'}
           if($test.ExitCode -ne 0){throw 'Native tray failed'}
           $tr=Get-Content $trayResult -Raw | ConvertFrom-Json
           if($tr.ok -ne $true -or $tr.hidden_reopen_cycles -ne 2 -or $tr.exit_from_hidden -ne $true -or $tr.live_writes -ne $false){throw 'Native tray evidence invalid'}
-          $out=Join-Path $env:RUNNER_TEMP 'pfd-v217'
+          $out=Join-Path $env:RUNNER_TEMP 'pfd-v218'
           New-Item -ItemType Directory -Path $out | Out-Null
           Copy-Item $exe (Join-Path $out 'PickfaceDamage1291.exe')
           Copy-Item (Join-Path $dir 'result.json') (Join-Path $out 'selftest.json')
@@ -78,8 +78,8 @@ jobs:
           "$hash  PickfaceDamage1291.exe" | Set-Content -Encoding ascii (Join-Path $out 'SHA256.txt')
       - uses: actions/upload-artifact@v4
         with:
-          name: pfd-v217-verified-exe
-          path: ${{ runner.temp }}/pfd-v217/*
+          name: pfd-v218-verified-exe
+          path: ${{ runner.temp }}/pfd-v218/*
           if-no-files-found: error
   gateway:
     if: github.repository == 'tamnv2/pickfacedamage1291'
@@ -87,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/project_memory_guard.py
-      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs
+      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs tools/local-sync-v218.test.mjs
 
   deploy:
     needs: [windows, gateway]
@@ -116,10 +116,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/project_memory_guard.py
-          BASE=5343fb86330ca18ca644450b61d40063e293bcf4
-          test "$(git diff --name-only "$BASE" HEAD -- apps-script/GoogleGateway | sort)" = "$(printf '%s\n' apps-script/GoogleGateway/Code.gs apps-script/GoogleGateway/DeviceV210.gs apps-script/GoogleGateway/HardDeleteV1410.gs apps-script/GoogleGateway/ReadViewsV217.gs apps-script/GoogleGateway/RustCreateV2.gs | sort)"
+          BASE=c3bcc0f8b915cd56c7ef42583e902b2feeb7f0b5
+          test "$(git diff --name-only "$BASE" HEAD -- apps-script/GoogleGateway | sort)" = "$(printf '%s\n' apps-script/GoogleGateway/DeviceV210.gs apps-script/GoogleGateway/HardDeleteV1410.gs apps-script/GoogleGateway/LocalSyncV218.gs | sort)"
           git diff --exit-code "$BASE" HEAD -- runtime-config.json src firebase
-          node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs
+          node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs tools/local-sync-v218.test.mjs
 
       - name: Verify project scope
         shell: bash
@@ -229,8 +229,8 @@ jobs:
           REMOTE="$REMOTE" python3 - <<'PY'
           import os, pathlib, subprocess, json
           root=pathlib.Path(os.environ['REMOTE'])/'source'
-          approved=['5343fb86330ca18ca644450b61d40063e293bcf4','6df114c4e7ddbdf7b8296424fb421233d6025b1d',os.environ['GITHUB_SHA']]
-          if os.environ.get('PREVIOUS_VERSION')!='33': raise SystemExit('Expected deployed Apps Script version 33')
+          approved=['c3bcc0f8b915cd56c7ef42583e902b2feeb7f0b5',os.environ['GITHUB_SHA']]
+          if os.environ.get('PREVIOUS_VERSION')!='34': raise SystemExit('Expected deployed Apps Script version 34')
           files={p.name:p for p in root.iterdir() if p.is_file()}
           def matches(old):
               expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
@@ -247,7 +247,7 @@ jobs:
                   if not equal: return False
               return set(files)==allowed
           if not any(matches(old) for old in approved): raise SystemExit('Remote source drift: not an approved exact baseline')
-          print('Remote HEAD matches exact approved baseline or exact previously pushed candidate; deployed version separately verified as 33.')
+          print('Remote HEAD matches exact approved baseline or exact previously pushed candidate; deployed version separately verified as 34.')
           PY
 
       - name: Push GAS source
@@ -312,7 +312,7 @@ jobs:
           if (data.ok !== true) process.exit(2);
           if (data.version !== '1.4.12') process.exit(3);
           const caps = Array.isArray(data.capabilities) ? data.capabilities : [];
-          for (const cap of ['rtdb_proxy','hard_delete_reports','firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210','device_webview_v213','legacy_soft_delete_v213','pfd214_sku_source_metadata','pfd214_trash_retention','pfd217_cached_views','pfd217_persistent_owner','pfd217_required_image']) {
+          for (const cap of ['rtdb_proxy','hard_delete_reports','firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210','device_webview_v213','legacy_soft_delete_v213','pfd214_sku_source_metadata','pfd214_trash_retention','pfd217_cached_views','pfd217_persistent_owner','pfd217_required_image','pfd218_local_sync','pfd218_log_archive','pfd218_usage_snapshot']) {
             if (!caps.includes(cap)) process.exit(4);
           }
           NODE
@@ -344,7 +344,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for OP in owner_prepare owner_start_code owner_forget owner_start_clock owner_cancel_verification owner_trash_policy_set owner_trash_purge sku_source_refresh audit_view_v217 trash_view_v217; do
+          for OP in owner_prepare owner_start_code owner_forget owner_start_clock owner_cancel_verification owner_trash_policy_set owner_trash_purge sku_source_refresh audit_view_v217 trash_view_v217 local_sync_v218 log_page_v218 usage_snapshot_v218; do
             RESPONSE="$(curl --fail --silent --show-error --max-time 30 -L -H 'Content-Type: application/json' --data "{\"action\":\"device_v210\",\"operation\":\"$OP\",\"device\":{\"device_id\":\"invalid\",\"secret\":\"invalid\"},\"payload\":{}}" "$GATEWAY_URL")"
             RESPONSE="$RESPONSE" node -e 'const j=JSON.parse(process.env.RESPONSE);if(j.ok!==false||!String(j.error||"").includes("DEVICE_INVALID"))process.exit(1);'
           done
@@ -415,7 +415,7 @@ jobs:
           echo 'No complete authenticated source sync receipt yet. Open an approved Rust client or run pfdV214SkuRetryNow from the scoped Apps Script editor. Do not publish.'
           exit 1
 
-  publish-v217:
+  publish-v218:
     needs: [windows, gateway, deploy, source-readback]
     if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -427,7 +427,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: pfd-v217-verified-exe
+          name: pfd-v218-verified-exe
           path: verified
       - name: Verify and package exact tested EXE
         shell: bash
@@ -438,20 +438,20 @@ jobs:
           import pathlib,zipfile,hashlib,json
           v=pathlib.Path('verified')
           r=json.loads((v/'selftest.json').read_text())
-          assert r['ok'] and r['version']=='2.1.7' and not r['live_writes']
+          assert r['ok'] and r['version']=='2.1.8' and not r['live_writes']
           exe=(v/'PickfaceDamage1291.exe').read_bytes()
           assert exe[:2]==b'MZ'
           out=pathlib.Path('publish');out.mkdir()
-          n='PickfaceDamage1291-win-x64-v2.1.7.zip'
+          n='PickfaceDamage1291-win-x64-v2.1.8.zip'
           with zipfile.ZipFile(out/n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
               z.writestr('PickfaceDamage1291.exe',exe)
-              z.write('docs/releases/v2.1.7.md','README.md')
+              z.write('docs/releases/v2.1.8.md','README.md')
               z.write(v/'SHA256.txt','SHA256.txt')
               z.write(v/'selftest.json','selftest.json')
               z.write(v/'tray-result.json','tray-result.json')
               z.write(v/'webview-result.json','webview-result.json')
           (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
-          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.7','source_sha':__import__('os').environ['GITHUB_SHA'],'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS','d173_consumer_complete_snapshot_receipt':'PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.8','source_sha':__import__('os').environ['GITHUB_SHA'],'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS','d173_consumer_complete_snapshot_receipt':'PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
           PY
           cp verified/webview-result.json publish/webview-result.json
           (cd publish && sha256sum -c SHA256SUMS.txt)
@@ -461,13 +461,13 @@ jobs:
         run: |
           set -euo pipefail
           REPO=tamnv2/pickfacedamage1291
-          TAG=v2.1.7
-          ZIP=PickfaceDamage1291-win-x64-v2.1.7.zip
+          TAG=v2.1.8
+          ZIP=PickfaceDamage1291-win-x64-v2.1.8.zip
           test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
           gh api "repos/$REPO/releases?per_page=100" > existing.json
-          python3 -c 'import json; assert not any(r["tag_name"]=="v2.1.7" for r in json.load(open("existing.json"))), "Refuse overwrite of existing release"'
-          gh api --method POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Pickface Damage 1291 v2.1.7 — Ổn định thao tác và tối ưu đồng bộ" -F body=@docs/releases/v2.1.7.md -F draft=true -F prerelease=false -f make_latest=false > draft.json
-          RID="$(python3 -c 'import json; r=json.load(open("draft.json")); assert r["draft"] and r["tag_name"]=="v2.1.7"; print(r["id"])')"
+          python3 -c 'import json; assert not any(r["tag_name"]=="v2.1.8" for r in json.load(open("existing.json"))), "Refuse overwrite of existing release"'
+          gh api --method POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Pickface Damage 1291 v2.1.8 — Local-first và đồng bộ nền" -F body=@docs/releases/v2.1.8.md -F draft=true -F prerelease=false -f make_latest=false > draft.json
+          RID="$(python3 -c 'import json; r=json.load(open("draft.json")); assert r["draft"] and r["tag_name"]=="v2.1.8"; print(r["id"])')"
           mkdir readback
           for NAME in "$ZIP" SHA256SUMS.txt build-evidence.json webview-result.json; do
             curl --fail --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@publish/$NAME" "https://uploads.github.com/repos/$REPO/releases/$RID/assets?name=$NAME" > uploaded.json
@@ -480,8 +480,8 @@ jobs:
           gh api "repos/$REPO/releases/tags/$TAG" > receipt.json
           python3 - <<'PY'
           import json,hashlib,pathlib
-          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.1.7' and not r['draft'] and not r['prerelease']
-          n='PickfaceDamage1291-win-x64-v2.1.7.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
+          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.1.8' and not r['draft'] and not r['prerelease']
+          n='PickfaceDamage1291-win-x64-v2.1.8.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
           assert a['size']==len(b)
           assert not a.get('digest') or a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
           print(r['html_url'],len(b),hashlib.sha256(b).hexdigest())
