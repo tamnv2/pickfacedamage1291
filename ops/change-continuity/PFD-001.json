@@ -6,7 +6,7 @@
   "pr": null,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E090",
+  "last_checkpoint": "PFD-001-E091",
   "entries": [
     {
       "id": "PFD-001-E001",
