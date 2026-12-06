@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E077",
+  "last_checkpoint": "PFD-001-E079",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1504,6 +1504,42 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47615190237",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47614993279"
       ]
+    },
+    {
+      "id": "PFD-001-E078",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-008 E309 SKU contract, source merge and BBBG parity",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner confirmed secret configured in Pickface Gateway and source Production PASS. Owner-supplied E309 handover reports 2560 active SKUs, all with official Base Units; no independent external source read.",
+        "Replaced obsolete API validation with E309 version-fenced /info and /catalog pages, per-field merge against last source values preserving later manual changes, single locked central write and metadata, server timer handler, client status. Fixed BBBG folder/per-shift name logic, version bumped candidate to 2.1.4. Synthetic tests only; no live transport invoked.",
+        "External API remains outside current project scope lock; transport fail-closed until scope amendment. Timer not installed. No production writes/deployment/release."
+      ],
+      "next_action": "Run exact candidate CI, confirm explicit project scope amendment for dedicated GET endpoint, then scoped deployment and timer/smoke verification.",
+      "evidence": [
+        "Owner-supplied BAN_GIAO_PICKFACE_SKU_API_D173_E309.md",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47615190237"
+      ]
+    },
+    {
+      "id": "PFD-001-E079",
+      "date_vn": "2026-12-06",
+      "topic": "E309 candidate CI and scope gate",
+      "kind": "BLOCKER",
+      "status": "BLOCKED",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate 3fa90746e69a9579b21690e5402d037ce5ed87d1 on work/pfd-008-v214; Gateway CI 51/51 pass on 47643174070, Windows in_progress. First run 47643050088 failed only the combined sync mock missing new metadata function; corrected and retested.",
+        "Source consumer code uses fixed E309 API, scope gate, no redirect, server-only key, coverage and version validation, staged locked merge, provenance UI. BBBG C# folder/per-shift export; source commit recovery, image selection, purge receipt refresh. No live writes or release.",
+        "User confirmed key and source production readback; current project scope still lists only GitHub, Drive and GCP Pickface resources. No source repo read or endpoint request."
+      ],
+      "next_action": "Explicitly extend project scope to permit only backend read-only GET https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master/info and /catalog; all other D173 access remains denied. Verify exact candidate CI, prepare scope-pinned deployment, activate source read gate and install scoped 30-minute maintenance timer, verify consumer receipt without data or secret exposure, publish exact tested v2.1.4.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47643174070",
+        "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-008-v214"
+      ]
     }
   ],
   "resume": {
@@ -1536,13 +1572,12 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "D173 source catalog requires source-side authorized read-only service identity; none verified or provisioned in handover. No cross-project API access performed.",
-      "D173 payload supplies SKU/name/updated_at only; Pickface requires Base Units. Existing units preserved; new rows cannot be safely activated without verified units.",
-      "Production timer and Gateway deployment not performed. v2.1.4 not published; exact candidate CI status recorded separately."
+      "Source-side E309 PASS and consumer secret setup reported by OWNER; dedicated D173 HTTPS API remains outside literal project scope lock. No live call or credential read performed.",
+      "Production Gateway v214 not deployed; maintenance trigger not installed; candidate Windows CI in_progress. No v2.1.4 release."
     ],
     "next_actions": [
-      "Source project OWNER provisions read-only SKU consumer identity and confirms the allowed Base Units handling, without exposing credentials in public repo or chat.",
-      "Resume exact candidate branch, check final Windows CI, complete transport and atomic source commit, verify scoped production timer, then deploy and publish."
+      "Explicitly extend project scope to permit only backend read-only GET https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master/info and /catalog; all other D173 access remains denied.",
+      "Verify exact candidate CI, prepare scope-pinned deployment, activate source read gate and install scoped 30-minute maintenance timer, verify consumer receipt without data or secret exposure, publish exact tested v2.1.4."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
