@@ -263,7 +263,7 @@ function pfd214PurgeOne_(auth,id,version,now,automatic){
  if(!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(id)||!Number.isSafeInteger(version)||version<1)throw Error('REPORT_CONFIRM_REQUIRED');
  verifyFixedResources_();ensureReportHeadersV140_();
  const sheet=getDataSheet_(),row=findReportRow_(sheet,id);
- if(!row)return {report_id:id,conflict:true,reason:'MISSING'};
+ if(!row){const receipt=findHardDeleteAuditV1410_(id);if(receipt&&receipt.report.version===version+1)return {report_id:id,deleted:false,already_deleted:true};return {report_id:id,conflict:true,reason:'MISSING'};}
  const range=sheet.getRange(row,1,1,REPORT_HEADERS_V140.length),raw=range.getValues()[0],r=rowToChangeV140_(raw);
  if(!r.deleted||r.report.sku==='__DELETED__'||r.report.version!==version)return {report_id:id,conflict:true,reason:'NOT_CURRENT_TRASH'};
  // Pre-v2.1.4 rows had no expiry. Do not retroactively make them eligible for automatic removal.

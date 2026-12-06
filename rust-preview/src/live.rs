@@ -936,6 +936,7 @@ impl LiveUi{
   if self.account_confirm{ui.horizontal(|ui|{ui.label("Cập nhật tài khoản hiện tại?");if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Xác nhận")).clicked(){let value=std::mem::take(&mut self.account_value);let pw=std::mem::take(&mut self.account_password);self.account_confirm=false;self.send(Job::Account(self.account_kind,value,pw),ctx);}if ui.button("Hủy").clicked(){self.account_confirm=false;self.account_password.clear();}});}
   if ui.add_enabled(!self.busy&&!self.offline,egui::Button::new("Đồng bộ nhật ký chờ")).clicked(){self.send(Job::FlushAudit,ctx);}
  }
+ pub fn refresh_after_owner_trash(&mut self){self.report_refresh=true;}
  pub fn set_report_focus(&mut self,focused:bool){if focused&&!self.report_focus{self.next_report_check=Instant::now();}self.report_focus=focused;}
  pub fn tick(&mut self,ctx:&egui::Context){
   self.receive(ctx);

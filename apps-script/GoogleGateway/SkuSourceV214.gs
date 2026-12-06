@@ -3,6 +3,7 @@
 const PFD214_SKU_NAMESPACE='https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master';
 const PFD214_SKU_META='PFD214_SKU_SOURCE_META';
 const PFD214_SKU_LEASE='PFD214_SKU_SOURCE_LEASE';
+const PFD214_SKU_DIRTY='PFD214_SKU_SOURCE_DIRTY';
 const PFD214_SKU_SOURCE='D173 – Báo hàng / Confirm Picklist';
 const PFD214_SKU_HEADERS=['D173 Name','D173 Base Units','D173 Updated At','D173 Active'];
 function pfd214SkuSafe_(v,max){return typeof v==='string'&&v.length>0&&v.length<=max&&v.trim()===v&&!/^[=+@-]/.test(v)&&!/[\x00-\x1f]/.test(v);}
@@ -62,7 +63,7 @@ function pfd214PlanSkuMerge_(localRows,snapshot,seq,now){
  return {rows,changed,metadataChanged,seq};
 }
 function pfd214SkuMeta_(){
- const raw=PropertiesService.getScriptProperties().getProperty(PFD214_SKU_META);if(!raw)return {status:'NOT_CONNECTED'};
+ const props=PropertiesService.getScriptProperties();const raw=props.getProperty(PFD214_SKU_META);if(!raw)return {status:props.getProperty('PFD214_D173_SCOPE_APPROVED')==='true'?'NOT_CONNECTED':'SCOPE_NOT_APPROVED'};
  try{const m=JSON.parse(raw);return m&&typeof m==='object'?m:{status:'INVALID_METADATA'};}catch(_){return {status:'INVALID_METADATA'};}
 }
 // No secret or response body is emitted; immutable host, no redirect, GET only.
@@ -96,25 +97,27 @@ function pfd214SkuCommit_(snapshot,cached,now){
   sheet.getRange(2,1,plan.rows.length,3).setNumberFormat('@');
   sheet.getRange(2,9,plan.rows.length,3).setNumberFormat('@');
   sheet.getRange(1,9,1,4).setValues([PFD214_SKU_HEADERS]);
+  props.setProperty(PFD214_SKU_DIRTY,'1');
   props.setProperty('PRODUCT_CHANGE_SEQ_V140',String(plan.seq));
   sheet.getRange(2,1,plan.rows.length,cols).setValues(plan.rows);
   SpreadsheetApp.flush();
  }
  const {rows,unchanged,...meta}=snapshot;
  const m={...meta,valid:true,status:'OK',changed:plan.changed};
- props.setProperty(PFD214_SKU_META,JSON.stringify(m));return m;
+ props.setProperty(PFD214_SKU_META,JSON.stringify(m));props.deleteProperty(PFD214_SKU_DIRTY);return m;
 }
 // Timer/single-flight job. Fetch outside the shared report lock, then re-read and
 // merge current catalog under lock; manual updates and report writes remain serialized.
 function pfdV214SkuMaintenance(){
  const props=PropertiesService.getScriptProperties();
  if(props.getProperty('PFD214_D173_SCOPE_APPROVED')!=='true')return {status:'SCOPE_NOT_APPROVED'};
- const started=Date.now(),token=Utilities.getUuid(),cached=pfd214SkuMeta_();
+ const started=Date.now(),token=Utilities.getUuid();
  const lease=withGatewayLockV2_(()=>{verifyFixedResources_();let old={};try{old=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');}catch(_){}
   if(Number(old.until||0)>started)return false;
   props.setProperty(PFD214_SKU_LEASE,JSON.stringify({token,until:started+360000}));return true;});
  if(!lease)return {status:'BUSY'};
  try{
+  const cached=pfd214SkuMeta_();if(props.getProperty(PFD214_SKU_DIRTY)==='1')cached.valid=false;
   const snapshot=pfd214StageSkuFull_(pfd214SkuTransport_,cached,Date.now);
   return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token!==token||Date.now()>=cur.until)throw Error('SKU_SOURCE_LEASE_EXPIRED');return pfd214SkuCommit_(snapshot,cached,new Date().toISOString());});
  }catch(e){
