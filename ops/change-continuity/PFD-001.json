@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "work/pfd-014-v220-storage",
+  "working_branch": "main",
   "pr": 25,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E099",
+  "last_checkpoint": "PFD-001-E100",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1890,6 +1890,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47693674771",
         "https://github.com/tamnv2/pickfacedamage1291/pull/25"
       ]
+    },
+    {
+      "id": "PFD-001-E100",
+      "date_vn": "2026-12-07",
+      "topic": "PFD-014 v2.2.0 official publication verified",
+      "kind": "RELEASE",
+      "status": "RELEASED",
+      "owner_approval": true,
+      "facts": [
+        "Official public non-draft non-prerelease v2.2.0 released. Exact candidate run 47693674771 PASS: 50 Rust tests (including four storage tests), WebView2 storage UI/theme and tray, Gateway regressions. Release run 47695500409 PASS: unchanged backend, production read-only Gateway checks, EXE-only ZIP, checksum and asset byte readback.",
+        "ZIP 7143527 bytes SHA256 1d995fcae9b24c7a7effaa983c262f42e7b28812afebd777d690bd69bdfcdbaa. SHA256SUMS.txt separate; legacy latest v1.4.33 unchanged.",
+        "No production data migration or deployment performed. Actual user-machine migration and resource usage not field verified. Fixed device identity retained; source cleanup requires explicit local selection. After splitting storage use v2.2.0 or later only."
+      ],
+      "next_action": "OWNER field-check storage inventory and verified relocation on Windows; no FIELD_PASS claimed.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.0",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47695500409",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47693674771"
+      ]
     }
   ],
   "resume": {
@@ -1919,11 +1938,10 @@
       "PFD-006 official v2.1.2 release and Gateway v30 verified; native tray harness PASS.",
       "PFD-007 v2.1.3 WebView2 official release, exact Windows/Node CI, production Gateway @31 and release byte readback verified.",
       "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified.",
-      "PFD-013 v2.1.9 official opt-in released, exact artifact verified, native WebView2 theme checks and Gateway read-only verification PASS."
+      "PFD-013 v2.1.9 official opt-in released, exact artifact verified, native WebView2 theme checks and Gateway read-only verification PASS.",
+      "PFD-014 v2.2.0 official EXE-only release and grouped storage manager, exact artifact CI/release PASS."
     ],
-    "in_progress": [
-      "PFD-014 v2.2.0 grouped storage candidate and EXE-only package"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1931,7 +1949,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Verify exact v2.2.0 Windows storage/DOM tests and release gates."
+      "OWNER field-check storage inventory and relocation; preserve backups until verified."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
