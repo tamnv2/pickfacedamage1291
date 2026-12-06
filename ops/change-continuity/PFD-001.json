@@ -6,7 +6,7 @@
   "pr": null,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E095",
+  "last_checkpoint": "PFD-001-E096",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1817,6 +1817,24 @@
         "Rust cf7342a171c4bbaf4bde779849a257ec93c6a92c",
         "work/pfd-013-v219-theme"
       ]
+    },
+    {
+      "id": "PFD-001-E096",
+      "date_vn": "2026-12-07",
+      "topic": "v2.1.9 candidate CI passed; release exact verified artifact",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Candidate exact SHA b6ffb57ceda8c95ae64600c04eb4062d1b8a1fc0; Windows Rust build/test, native WebView2 DOM including theme controls, tray and Gateway regression passed in run 47691260192.",
+        "Owner requests completion. Publish only verified candidate artifact, with fresh read-only production capability/negative auth and SKU receipt checks. No backend or cloud deployment; historical v218 auto-deployment trigger isolated to historical branch to prevent unintended redeploy."
+      ],
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47691260192",
+        "Artifact 16005740979",
+        "PR #24"
+      ],
+      "next_action": "Merge PR and run official publish workflow; verify public release receipt and checksum."
     }
   ],
   "resume": {
@@ -1847,7 +1865,7 @@
       "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified."
     ],
     "in_progress": [
-      "PFD-013 v2.1.9 candidate implementation and CI"
+      "PFD-013 exact candidate artifact official publication"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"

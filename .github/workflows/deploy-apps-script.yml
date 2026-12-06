@@ -1,8 +1,8 @@
 name: PFD012 Local-first v2.1.8 build and release
 on:
   push:
-    branches: [main, work/pfd-012-v218]
-    paths: ['rust-preview/**', 'apps-script/GoogleGateway/**', 'tools/**', 'ops/**', '.github/workflows/deploy-apps-script.yml']
+    branches: [work/pfd-012-v218]
+    paths: ['rust-preview/**', 'apps-script/GoogleGateway/**', 'tools/**', 'ops/**']
   workflow_dispatch:
 permissions:
   contents: read
