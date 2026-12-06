@@ -11,7 +11,7 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
+    "branch": "work/pfd-007-webview",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
@@ -19,8 +19,8 @@
     "deploy": "GAS_V30_LIVE_VERIFIED",
     "ci": "PFD006_WINDOWS_39_GATEWAY_35_NATIVE_TRAY_PASS",
     "runtime": "V2_1_2_EXE_NATIVE_TRAY_PASS_EFRAME_NOT_ASSESSED_GRAPHICS",
-    "field": "OWNER_REJECTED_V211_UI_AND_TRAY",
-    "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
+    "field": "OWNER_REJECTED_V212_UI_APPROVED_HTML_REFERENCE",
+    "coexistence": "OWNER_REQUIRES_CSHARP_AND_RUST_SHARED_DATA_NO_CSHARP_UPDATE",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
     "rewrite": "V2_1_2_OFFICIAL_OPT_IN_PUBLISHED",
@@ -34,7 +34,7 @@
       "zip_digest": "sha256:f56d2d66418eedb68077ef3baa9d889eca42164c4e8f9e186648bfcc5b5e7790",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.2"
     },
-    "next_change": "PFD006_RELEASED_FIELD_PENDING",
+    "next_change": "PFD007_WEBVIEW_SOURCE_IN_PROGRESS",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -53,12 +53,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E067"
+    "last_checkpoint": "PFD-001-E068"
   },
   "blockers": [
-    "Actual eframe GUI lifecycle, physical tray interaction and exact mockup parity not field verified. Code-only activation requires independent temporary OWNER verification."
+    "WebView2 production bridge and C# interop not implemented/verified; no production deployment of PFD007."
   ],
   "next_actions": [
-    "OWNER voluntarily updates to v2.1.2; verify actual Windows tray interaction and interface. No pending deploy or publish."
+    "Integrate exact HTML into native Rust WebView2 shell with real typed command bridge, preserve all business workflows, verify legacy coexistence and release only after tests."
   ]
 }

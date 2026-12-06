@@ -47,10 +47,11 @@ fn load()->R<Identity>{
  }
  let id=format!("pc-{}",uuid::Uuid::new_v4().simple());let secret=nonce();save_protected(&p,&json!({"id":id,"binding":binding,"secret":secret}))?;Ok(Identity{id,secret})
 }
+pub fn machine_name()->String{std::env::var("COMPUTERNAME").ok().filter(|s|!s.is_empty()&&s.len()<=63&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'||b==b'.')).unwrap_or_else(||"Windows PC".into())}
 pub fn identity()->R<Identity>{ID.get_or_init(load).clone()}
 impl Identity{
  pub fn token(&self)->String{format!("{PREFIX}{}:{}",self.id,self.secret)}
- pub fn envelope(&self,op:&str,payload:Value)->Value{json!({"action":"device_v210","operation":op,"device":{"device_id":self.id,"secret":self.secret},"payload":payload})}
+ pub fn envelope(&self,op:&str,payload:Value)->Value{json!({"action":"device_v210","operation":op,"device":{"device_id":self.id,"secret":self.secret,"machine_name":machine_name()},"payload":payload})}
  pub fn remember_approved(&self)->R<()>{save_protected(&path("approved.dpapi")?,&json!({"id":self.id,"verified":chrono::Utc::now().timestamp()}))}
  pub fn forget_approval(&self){if let Ok(p)=path("approved.dpapi"){let _=std::fs::remove_file(p);}}
  pub fn cached_age(&self)->R<u64>{

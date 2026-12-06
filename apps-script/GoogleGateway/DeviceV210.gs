@@ -11,7 +11,18 @@ function deviceV210Secret_(v){return typeof v==='string'&&/^[a-f0-9]{64}$/.test(
 function deviceV210Equal_(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0;}
 function deviceV210Props_(){return PropertiesService.getScriptProperties();}
 function deviceV210Read_(id){if(!deviceV210Id_(id))throw Error('DEVICE_INVALID');const raw=deviceV210Props_().getProperty(DEVICE_PREFIX_V210+id);return raw?JSON.parse(raw):null;}
-function deviceV210Public_(d){return {device_id:d.device_id,status:d.status,registered_at:d.registered_at,approved_at:d.approved_at||null};}
+function deviceV213Name_(value){
+ if(typeof value!=='string')return '';
+ const s=value.trim();
+ return /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/.test(s)?s:'';
+}
+function deviceV210Public_(d){return {device_id:d.device_id,machine_name:d.machine_name||'',ever_owner:d.ever_owner===true,status:d.status,registered_at:d.registered_at,approved_at:d.approved_at||null};}
+function deviceV213MarkOwner_(d){
+ if(d.ever_owner!==true){d.ever_owner=true;deviceV210Props_().setProperty(DEVICE_PREFIX_V210+d.device_id,JSON.stringify(d));}
+}
+function deviceV213RequireHistory_(d){
+ if(d.ever_owner!==true)throw Error('OWNER_HISTORY_REQUIRED');
+}
 function deviceV210Get_(credential,allowPending){
  const id=credential?.device_id,secret=credential?.secret;
  if(!deviceV210Id_(id)||!deviceV210Secret_(secret))throw Error('DEVICE_INVALID');
@@ -26,10 +37,10 @@ function deviceV210Enroll_(credential){
  if(!deviceV210Id_(id)||!deviceV210Secret_(secret))throw Error('DEVICE_INVALID');
  return withGatewayLockV2_(()=>{
   const props=deviceV210Props_(),existing=deviceV210Read_(id);
-  if(existing)return deviceV210Public_(deviceV210Get_(credential,true));
+  if(existing){const current=deviceV210Get_(credential,true),name=deviceV213Name_(credential.machine_name);if(name&&name!==current.machine_name){current.machine_name=name;props.setProperty(DEVICE_PREFIX_V210+id,JSON.stringify(current));}return deviceV210Public_(current);}
   const keys=props.getKeys().filter(k=>k.startsWith(DEVICE_PREFIX_V210));
   if(keys.length>=DEVICE_MAX_V210)throw Error('DEVICE_REGISTRY_FULL');
-  const d={device_id:id,digest:sha256TextV140_(id+':'+secret),status:'pending',registered_at:new Date().toISOString()};
+  const d={device_id:id,digest:sha256TextV140_(id+':'+secret),status:'pending',machine_name:deviceV213Name_(credential.machine_name),registered_at:new Date().toISOString()};
   props.setProperty(DEVICE_PREFIX_V210+id,JSON.stringify(d));return deviceV210Public_(d);
  });
 }
@@ -91,7 +102,8 @@ function deviceV212OwnerStartCode_(d,p){
   if(!current||current.status==='revoked'||!deviceV210Equal_(current.digest,d.digest))throw Error('DEVICE_REVOKED');
   const lease=deviceV212OwnerLease_(current,p.lease_nonce),expires=Math.min(Date.now()+DEVICE_OWNER_TTL_V210,lease.expires);
   deviceV210Props_().setProperty(DEVICE_OWNER_PREFIX_V210+d.device_id,JSON.stringify({digest:sha256TextV140_(d.device_id+':'+p.session_nonce),expires,owner_uid:lease.owner_uid,owner_username:DEVICE_OWNER_USERNAME_V210,lease_digest:lease.digest}));
-  return {expires_at:expires,ttl_ms:expires-Date.now()};
+  deviceV213MarkOwner_(current);
+  return {expires_at:expires,ttl_ms:expires-Date.now(),ever_owner:true};
  });
 }
 function deviceV212OwnerForget_(d,p){
@@ -114,7 +126,8 @@ function deviceV210OwnerStart_(d,p){
   const current=deviceV210Read_(d.device_id);if(!current||current.status==='revoked')throw Error('DEVICE_REVOKED');
   const expires=Date.now()+DEVICE_OWNER_TTL_V210;
   deviceV210Props_().setProperty(DEVICE_OWNER_PREFIX_V210+d.device_id,JSON.stringify({digest:sha256TextV140_(d.device_id+':'+p.session_nonce),expires,owner_uid:auth.uid,owner_username:expected}));
-  return {expires_at:expires};
+  deviceV213MarkOwner_(current);
+  return {expires_at:expires,ever_owner:true};
  });
 }
 function deviceV210Owner_(d,nonce){
@@ -139,7 +152,7 @@ function deviceV210Manage_(d,p,action){
   appendAuditV140_(deviceV210Auth_(d),{event_id:'PFD210_DEV_'+Utilities.getUuid().replace(/-/g,''),device_id:d.device_id,action:'DEVICE_STATUS_CHANGED',client_time:new Date().toISOString(),details:{target_id:target.device_id,previous:target.status,next:p.status,owner_uid:owner.owner_uid}});
   target.status=p.status;if(p.status==='approved')target.approved_at=new Date().toISOString();
   props.setProperty(DEVICE_PREFIX_V210+target.device_id,JSON.stringify(target));
-  if(p.status==='revoked'){props.deleteProperty(DEVICE_OWNER_PREFIX_V210+target.device_id);props.deleteProperty(DEVICE_OWNER_LEASE_PREFIX_V212+target.device_id);}
+  if(p.status==='revoked'){target.ever_owner=false;props.setProperty(DEVICE_PREFIX_V210+target.device_id,JSON.stringify(target));props.deleteProperty(DEVICE_OWNER_PREFIX_V210+target.device_id);props.deleteProperty(DEVICE_OWNER_LEASE_PREFIX_V212+target.device_id);}
   return {device:deviceV210Public_(target)};
  });
 }
@@ -227,7 +240,7 @@ function deviceV210Dispatch_(request){
   case 'pull_changes':return withGatewayLockV2_(()=>pullReportChangesV1410_(p));
   case 'pull_products':return withGatewayLockV2_(()=>pullProductsV140_(p));
   case 'get_image':verifyFixedResources_();return getImage_(String(p.file_id||''));
-  case 'list_audit':verifyFixedResources_();return withGatewayLockV2_(()=>listAuditV140_(p));
+  case 'list_audit':deviceV213RequireHistory_(d);verifyFixedResources_();return withGatewayLockV2_(()=>listAuditV140_(p));
   case 'append_audit':{
    // Client telemetry may not forge business or owner events.
    if(!['USAGE_SNAPSHOT_V146','DEVICE_SESSION_OPEN','SKU_IMPORT_LOCAL'].includes(p.action)||!(/^[a-f0-9]{32}$/.test(String(p.event_id||''))))throw Error('AUDIT_EVENT_DENIED');
