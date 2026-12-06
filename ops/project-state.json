@@ -56,7 +56,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E075"
+    "last_checkpoint": "PFD-001-E076"
   },
   "blockers": [
     "D173 handover does not provide a verified consumer identity or Base Units for new SKUs; cross-project production access not performed.",
@@ -64,6 +64,6 @@
     "v2.1.4 candidate not released; new tests pending; Windows field acceptance outstanding."
   ],
   "next_actions": [
-    "Verify new candidate CI; review safe purge scheduling and D173 identity/Base Units; no release before complete."
+    "Verify candidate CI, resolve D173 read-only identity and Base Units; production timer installation and release gates pending."
   ]
 }

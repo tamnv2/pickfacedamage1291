@@ -22,8 +22,9 @@ impl Cache{
  }
  fn apply_one(t:&rusqlite::Transaction<'_>,uid:&str,products:bool,after:u64,cursor:u64,more:bool,rows:&[Value])->R<()>{
   let kind=if products{0}else{1};
-  let stored:u64=t.query_row("SELECT COALESCE((SELECT seq FROM cursor WHERE uid=?1 AND kind=?2),0)",params![uid,kind],|r|r.get(0)).map_err(err)?;
+  let (stored,complete):(u64,bool)=t.query_row("SELECT COALESCE((SELECT seq FROM cursor WHERE uid=?1 AND kind=?2),0),COALESCE((SELECT complete FROM cursor WHERE uid=?1 AND kind=?2),0)",params![uid,kind],|r|Ok((r.get(0)?,r.get(1)?))).map_err(err)?;
   if stored!=after||cursor<after{return Err("Cache đã đổi từ phiên khác; đăng nhập lại để đọc cursor mới.".into());}
+  if rows.is_empty()&&!more&&complete&&cursor==after{return Ok(())}
   let mut seq=after;
   for x in rows{
    let next=x["change_seq"].as_u64().ok_or("Thiếu change_seq")?;if next<=seq{return Err("change_seq không tăng".into());}seq=next;
