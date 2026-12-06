@@ -17,6 +17,7 @@ mod device_admin;
 mod tray;
 mod icon_art;
 mod design;
+#[cfg(all(windows,feature="webview"))]mod webview;
 use eframe::egui;
 use std::{sync::mpsc,time::{Duration,Instant}};
 fn main() -> eframe::Result<()> {
@@ -38,9 +39,13 @@ fn main() -> eframe::Result<()> {
   let result=args.get(2).ok_or("Thiếu thư mục kiểm tra".to_owned()).and_then(|p|network_check::run(std::path::Path::new(p)));
   if !matches!(result,Ok(true)){std::process::exit(1)}return Ok(())
  }
+ #[cfg(all(windows,feature="webview"))]
+ if args.get(1).and_then(|x|x.to_str())==Some("--webview-self-test"){let Some(p)=args.get(2)else{std::process::exit(1)};if let Err(e)=webview::run(false,Some(std::path::PathBuf::from(p))){eprintln!("{e}");std::process::exit(1)}return Ok(())}
  let _instance=match storage::instance_lock(){Ok(f)=>f,Err(e)=>{let _=rfd::MessageDialog::new().set_title("Không mở được phần mềm").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}};
  if let Err(e)=storage::root(){let _=rfd::MessageDialog::new().set_title("Không mở được dữ liệu local").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}
  let auto=args.get(1).and_then(|v|v.to_str())==Some("--autostart");
+ #[cfg(all(windows,feature="webview"))]
+ if args.get(1).and_then(|x|x.to_str())==Some("--webview-candidate"){if let Err(e)=webview::run(auto,None){let _=rfd::MessageDialog::new().set_title("Không mở được WebView2").set_description(&e).show();}return Ok(())}
  let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1408.,1006.]).with_min_inner_size([980.,680.]).with_icon(std::sync::Arc::new(egui::IconData{rgba:icon_art::rgba(64),width:64,height:64})),..Default::default()};
  eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(move |cc|{
   configure_style(&cc.egui_ctx);

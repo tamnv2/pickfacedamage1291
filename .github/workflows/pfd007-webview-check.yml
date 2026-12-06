@@ -1,0 +1,47 @@
+name: PFD007 WebView candidate verification
+on:
+  push:
+    branches: [work/pfd-007-webview]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: rust-preview
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify approved reference and runtime script
+        shell: pwsh
+        run: |
+          $expected = 'D3520C298E6E763F1877C2EBEFF1F2DFCD50C24ABD81EFEC28A3D0C7EDCC3E52'
+          if ((Get-FileHash ui/approved-reference.html).Hash -ne $expected) { throw 'Approved source changed' }
+          node --check ui/runtime.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and test Rust
+        run: |
+          cargo generate-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --features webview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --release --features webview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native WebView2 DOM handshake (no live data)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath target/release/pickface-damage-preview.exe -ArgumentList '--webview-self-test',"$env:RUNNER_TEMP/pfd-webview-result.json" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'WebView timeout' }
+          if ($p.ExitCode -ne 0) { throw "WebView test exit $($p.ExitCode)" }
+          $r = Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json" -Raw | ConvertFrom-Json
+          if (-not $r.ok -or $r.live_writes) { throw 'WebView DOM check failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfd007-dom-result
+          path: ${{ runner.temp }}/pfd-webview-result.json
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tools/device-v210.test.mjs
