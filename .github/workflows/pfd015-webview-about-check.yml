@@ -1,0 +1,87 @@
+name: PFD015 v2.2.1 storage candidate verification
+on:
+  push:
+    branches: [work/pfd-015-v221-webview-about]
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: rust-preview
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify approved reference and runtime script
+        shell: pwsh
+        run: |
+          $expected = 'D3520C298E6E763F1877C2EBEFF1F2DFCD50C24ABD81EFEC28A3D0C7EDCC3E52'
+          $content = [IO.File]::ReadAllText((Resolve-Path ui/approved-reference.html)).Replace("`r`n","`n")
+          $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content)))
+          if ($actual -ne $expected) { throw "Approved source changed: $actual" }
+          node --check ui/runtime.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Resolve candidate lockfile
+        run: cargo generate-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust-preview/target
+          key: pfd007-windows-${{ hashFiles('rust-preview/Cargo.lock') }}
+      - name: Build and test Rust
+        run: |
+          cargo test --locked --features webview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --release --features webview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native WebView2 DOM handshake (no live data)
+        shell: pwsh
+        run: |
+          $cleanDir=Join-Path $env:RUNNER_TEMP ('pfd-single-exe-'+[guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $cleanDir | Out-Null
+          $single=Join-Path $cleanDir 'PickfaceDamage1291.exe'
+          Copy-Item target/release/pickface-damage-preview.exe $single
+          $p = Start-Process -FilePath $single -ArgumentList '--webview-self-test',"$env:RUNNER_TEMP/pfd-webview-result.json" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'WebView timeout' }
+          if ($p.ExitCode -ne 0) { throw "WebView test exit $($p.ExitCode)" }
+          $r = Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json" -Raw | ConvertFrom-Json
+          if (-not $r.ok -or $r.live_writes -or -not $r.custom_profile -or $r.adjacent_webview -or -not $r.dom.about_ui -or @(Get-ChildItem $cleanDir -Force).Count -ne 1 -or $r.dom.version -ne 'v2.2.1') { throw 'WebView DOM check failed' }
+          Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json"
+      - name: Verify exact Windows executable and package
+        shell: pwsh
+        run: |
+          $exe=(Resolve-Path target/release/pickface-damage-preview.exe).Path
+          $dir=Join-Path $env:RUNNER_TEMP ('pfd-selftest-'+[guid]::NewGuid().ToString('N'))
+          $p=Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'EXE selftest failed'}
+          $r=Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
+          if($r.ok -ne $true -or $r.version -ne '2.2.1' -or $r.live_writes -ne $false){throw 'Wrong selftest'}
+          $trayResult=Join-Path $dir 'tray-result.json'
+          $test=Start-Process -FilePath $exe -ArgumentList @('--tray-self-test', ('"'+$trayResult+'"')) -PassThru
+          if(!$test.WaitForExit(40000)){$test.Kill();throw 'Native tray lifecycle timeout'}
+          if($test.ExitCode -ne 0){throw 'Native tray failed'}
+          $tr=Get-Content $trayResult -Raw | ConvertFrom-Json
+          if($tr.ok -ne $true -or $tr.hidden_reopen_cycles -ne 2 -or $tr.exit_from_hidden -ne $true -or $tr.live_writes -ne $false){throw 'Native tray evidence invalid'}
+          $out=Join-Path $env:RUNNER_TEMP 'pfd-v221'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          Copy-Item $exe (Join-Path $out 'PickfaceDamage1291.exe')
+          Copy-Item (Join-Path $dir 'result.json') (Join-Path $out 'selftest.json')
+          Copy-Item $trayResult (Join-Path $out 'tray-result.json')
+          Copy-Item "$env:RUNNER_TEMP/pfd-webview-result.json" (Join-Path $out 'webview-result.json')
+          Copy-Item Cargo.lock (Join-Path $out 'Cargo.lock')
+          $hash=(Get-FileHash (Join-Path $out 'PickfaceDamage1291.exe') -Algorithm SHA256).Hash.ToLower()
+          "$hash  PickfaceDamage1291.exe" | Set-Content -Encoding ascii (Join-Path $out 'SHA256.txt')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfd-v221-verified-exe
+          path: ${{ runner.temp }}/pfd-v221/*
+          if-no-files-found: error
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs tools/local-sync-v218.test.mjs

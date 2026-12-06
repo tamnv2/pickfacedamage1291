@@ -11,8 +11,8 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
-    "pr": 25,
+    "branch": "work/pfd-015-v221-webview-about",
+    "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
@@ -35,7 +35,7 @@
       "zip_bytes": 7143527,
       "zip_digest": "sha256:1d995fcae9b24c7a7effaa983c262f42e7b28812afebd777d690bd69bdfcdbaa"
     },
-    "next_change": "PFD-014_V220_RELEASED",
+    "next_change": "PFD-015_V221_CANDIDATE",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -65,8 +65,8 @@
       "source-readback": "success",
       "publish-v214": "success"
     },
-    "candidate_version": "2.2.0",
-    "candidate_ci": "PASS",
+    "candidate_version": "2.2.1",
+    "candidate_ci": "PENDING",
     "candidate_sha": "241ae98ad7a94011d139399e80ca27f7f4ed087d",
     "candidate_run": 47693674771
   },
@@ -77,12 +77,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E100"
+    "last_checkpoint": "PFD-001-E101"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "OWNER field-check storage inventory and relocation; preserve backups until verified."
+    "Verify v2.2.1 Windows, single EXE and release gates."
   ]
 }
