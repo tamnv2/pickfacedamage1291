@@ -58,7 +58,7 @@ function doPost(e) {
       const idToken = String(request.id_token || '');
       const auth = authenticateFirebase_(idToken);
       requireAdmin_(auth.profile);
-      throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
+      return json_({ok:true,...pfdLegacySoftBatchV213_(auth,payload)});
     }
 
     if (action === 'pull_changes') {

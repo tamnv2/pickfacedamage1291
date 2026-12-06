@@ -28,9 +28,21 @@ test('legacy creates own reports with same contract, rejects forged device ident
  assert.throws(()=>f.run(user,{report_id:id,sku:'10000001',created_by:'someone'}),/giả danh/);
  assert.throws(()=>f.run(admin,{report_id:id,sku:'__DELETED__'}),/xóa mềm/);
 });
-test('legacy same-version retries preserve remote authorship and route still refuses hard deletion',()=>{
+test('legacy same-version retries preserve remote authorship and hard-delete route maps only to soft deletion',()=>{
  const f=fixture(old);f.run(admin,{report_id:id,version:3,sku:'10000001',created_by:'admin',updated_by:'admin'});
  assert.equal(f.writes[0].r.updated_by,pc);
  const wrapper=fs.readFileSync('apps-script/GoogleGateway/HardDeleteV1410.gs','utf8');
- assert.match(wrapper,/action === 'hard_delete_reports'[\s\S]{0,300}throw new Error/);
+ assert.match(wrapper,/action === 'hard_delete_reports'[\s\S]{0,400}pfdLegacySoftBatchV213_\(auth,payload\)/);
+});
+
+test('legacy deletion adapter uses deterministic idempotency key and preserves image deletion count',()=>{
+ const f=fixture(old),calls=[];
+ f.context.requireAdmin_=p=>{if(p.role!=='admin')throw Error('denied')};
+ f.context.sha256TextV140_=()=> 'a'.repeat(64);
+ f.context.deviceV210Soft_=(a,p,restore)=>{calls.push({a,p,restore});return {report_id:p.report_id,deleted:true}};
+ const auth={uid:'uid-admin',profile:admin};
+ const result=f.context.pfdLegacySoftBatchV213_(auth,{reports:[{report_id:id,version:3}]});
+ assert.equal(result.deleted_reports,1);assert.equal(result.deleted_images,0);assert.equal(result.results[0].deleted,true);
+ assert.equal(calls[0].p.expected_version,3);assert.equal(calls[0].p.confirmed,true);assert.equal(calls[0].restore,false);
+ assert.throws(()=>f.context.pfdLegacySoftBatchV213_({uid:'u',profile:user},{reports:[{report_id:id,version:3}]}),/denied/);
 });

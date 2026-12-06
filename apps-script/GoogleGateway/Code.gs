@@ -102,6 +102,15 @@ function doPostLegacy_(e) {
 
     if (action === 'sync_report') {
       requireSyncPermission_(auth.profile);
+      const incoming=payload.report||{};
+      if(incoming.deleted===true||String(incoming.sku||'')==='__DELETED__'){
+        requireAdmin_(auth.profile);
+        const result=pfdLegacySoftDeleteV213_(auth,String(incoming.report_id||''),Number(incoming.version)-1);
+        if(result.conflict)return json_({ok:true,...result});
+        const row=findReportRow_(getDataSheet_(),String(incoming.report_id||''));
+        if(row<2)throw Error('Không tìm thấy phiếu đã xóa mềm.');
+        return json_({ok:true,...result,row,images:[]});
+      }
       const lock = LockService.getScriptLock();
       if (!lock.tryLock(10000)) throw new Error('Hệ thống đang đồng bộ một phiếu khác. Hãy thử lại sau vài giây.');
       try {
@@ -1095,4 +1104,31 @@ function pfdLegacySyncV213_(auth,payload){
  }
  const images=Array.isArray(payload.images)?payload.images:[];
  return syncReportV140_(incoming,images);
+}
+
+
+// Keep C# request/receipt compatibility without physically deleting a report or an image.
+function pfdLegacySoftDeleteV213_(auth,id,version){
+ requireAdmin_(auth.profile);
+ if(!auth.uid)throw Error('REPORT_ACTOR_REQUIRED');
+ const operation=sha256TextV140_(JSON.stringify(['legacy-soft-delete',auth.uid,id,version])).slice(0,32);
+ return deviceV210Soft_(auth,{report_id:id,operation_id:operation,expected_version:version,confirmed:true},false);
+}
+function pfdLegacySoftBatchV213_(auth,payload){
+ requireAdmin_(auth.profile);
+ const requested=Array.isArray(payload.reports)?payload.reports.slice(0,100):[];
+ if(!requested.length)throw Error('Chưa có phiếu cần xoá.');
+ const results=[];let deleted=0;
+ for(const item of requested){
+   const id=String(item.report_id||''),version=Number(item.version);
+   try{
+     const result=pfdLegacySoftDeleteV213_(auth,id,version);
+     if(result.conflict){
+       results.push({report_id:id,deleted:false,already_deleted:false,deleted_images:0,error:'Phiếu đã thay đổi hoặc không tồn tại; đồng bộ lại.'});
+     }else if(result.deleted===true){
+       deleted++;results.push({report_id:id,deleted:true,already_deleted:false,deleted_images:0,error:''});
+     }else throw Error('Không nhận được xác nhận xóa mềm.');
+   }catch(e){results.push({report_id:id,deleted:false,already_deleted:false,deleted_images:0,error:'Không thể xóa mềm phiếu; kiểm tra lại quyền hoặc dữ liệu.'});}
+ }
+ return {deleted_reports:deleted,deleted_images:0,results,soft_delete:true};
 }

@@ -169,6 +169,9 @@ function deviceV210Audit_(auth,event,action,details){
  return appendAuditV140_(auth,{event_id:event,device_id:auth.device_id,action,client_time:new Date().toISOString(),details});
 }
 function deviceV210Soft_(auth,p,restore){
+ if(!auth.device_id){requireAdmin_(auth.profile);if(restore)throw Error('DEVICE_OPERATION_DENIED');}
+ const actor=auth.device_id?auth.uid:String(auth.profile.username||'');
+ if(!actor)throw Error('REPORT_ACTOR_REQUIRED');
  const id=String(p.report_id||''),op=String(p.operation_id||''),version=p.expected_version;
  if(!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(id)||!(/^[a-f0-9]{32}$/.test(op))||!Number.isSafeInteger(version)||version<1||p.confirmed!==true)throw Error('REPORT_CONFIRM_REQUIRED');
  const action=restore?'DAMAGE_REPORT_RESTORED':'DAMAGE_REPORT_SOFT_DELETED',key='PFD210_SOFT_'+op;
@@ -187,7 +190,7 @@ function deviceV210Soft_(auth,p,restore){
    if(intent.uid!==auth.uid||intent.details.action!==action||intent.details.report_id!==id||intent.details.expected_version!==version)throw Error('OPERATION_ID_CONFLICT');
    next=intent.details.after;
    if(old.report.version!==version){
-    if(old.report.version!==next.report.version||old.deleted!==next.deleted||old.change_seq<next.change_seq||old.report.updated_by!==auth.uid||old.report.updated_at!==next.report.updated_at)return {report_id:id,conflict:true,remote_version:old.report.version};
+    if(old.report.version!==next.report.version||old.deleted!==next.deleted||old.change_seq<next.change_seq||old.report.updated_by!==actor||old.report.updated_at!==next.report.updated_at)return {report_id:id,conflict:true,remote_version:old.report.version};
     next={...next,change_seq:old.change_seq};
     const receipt={report_id:id,version:next.report.version,change_seq:next.change_seq,deleted:next.deleted,restored:restore};
     deviceV210Audit_(auth,key,action,{report_id:id,expected_version:version,before:intent.details.before,after:next,receipt});return receipt;
@@ -197,14 +200,14 @@ function deviceV210Soft_(auth,p,restore){
    if(restore&&(old.report.sku==='__DELETED__'||!old.fingerprint))return {report_id:id,conflict:true,reason:'LEGACY_TOMBSTONE'};
    if(restore&&findFingerprintRowV140_(sheet,old.fingerprint,id))return {report_id:id,conflict:true,reason:'DUPLICATE'};
    const now=new Date().toISOString(),seq=nextCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21);
-   next={...old,change_seq:seq,deleted:!restore,deleted_at:restore?'':now,deleted_by:restore?'':auth.uid,report:{...old.report,version:version+1,updated_at:now,updated_by:auth.uid}};
+   next={...old,change_seq:seq,deleted:!restore,deleted_at:restore?'':now,deleted_by:restore?'':actor,report:{...old.report,version:version+1,updated_at:now,updated_by:actor}};
    deviceV210Audit_(auth,key+'_INTENT','DEVICE_REPORT_INTENT',{action,report_id:id,expected_version:version,before:old,after:next});
   }
   // A retry after an unrelated higher sequence was allocated must get a fresh
   // sequence, otherwise clients could miss it. Keep the original intent/time.
   if(next.change_seq!==getCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21))next={...next,change_seq:nextCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21)};
   if(restore&&findFingerprintRowV140_(sheet,old.fingerprint,id))return {report_id:id,conflict:true,reason:'DUPLICATE'};
-  raw[17]=next.report.version;raw[18]=next.report.updated_at;raw[19]=auth.uid;raw[20]=next.change_seq;raw[21]=next.deleted;raw[28]=next.deleted_at;raw[29]=next.deleted_by;
+  raw[17]=next.report.version;raw[18]=next.report.updated_at;raw[19]=actor;raw[20]=next.change_seq;raw[21]=next.deleted;raw[28]=next.deleted_at;raw[29]=next.deleted_by;
   range.setValues([raw]);SpreadsheetApp.flush();
   const receipt={report_id:id,version:next.report.version,change_seq:next.change_seq,deleted:next.deleted,restored:restore};
   deviceV210Audit_(auth,key,action,{report_id:id,expected_version:version,before:old,after:next,receipt});
@@ -240,7 +243,7 @@ function deviceV210Dispatch_(request){
   case 'pull_changes':return withGatewayLockV2_(()=>pullReportChangesV1410_(p));
   case 'pull_products':return withGatewayLockV2_(()=>pullProductsV140_(p));
   case 'get_image':verifyFixedResources_();return getImage_(String(p.file_id||''));
-  case 'list_audit':deviceV213RequireHistory_(d);verifyFixedResources_();return withGatewayLockV2_(()=>listAuditV140_(p));
+  case 'list_audit':return withGatewayLockV2_(()=>{deviceV210AssertApproved_(auth);deviceV213RequireHistory_(deviceV210Read_(d.device_id));verifyFixedResources_();return listAuditV140_(p);});
   case 'append_audit':{
    // Client telemetry may not forge business or owner events.
    if(!['USAGE_SNAPSHOT_V146','DEVICE_SESSION_OPEN','SKU_IMPORT_LOCAL'].includes(p.action)||!(/^[a-f0-9]{32}$/.test(String(p.event_id||''))))throw Error('AUDIT_EVENT_DENIED');
