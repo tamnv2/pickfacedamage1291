@@ -1718,6 +1718,23 @@
         "OWNER approval 2026-12-06",
         "main 5343fb86330ca18ca644450b61d40063e293bcf4"
       ]
+    },
+    {
+      "id": "PFD-001-E091",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-011 v2.1.7 candidate source and guarded release",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Six requested areas implemented in candidate source. Cache views use conditional server versions; audit latest 100 with incremental append, trash page reload on change; bounded image cache. No production writes from tests.",
+        "OWNER persistent verification DPAPI and server grant, active session remains 15 minutes; C# release and data routes preserved.",
+        "Windows build, synthetic DOM/tray/selftest, Gateway tests and scoped deployment must pass before official release; field performance not yet verified."
+      ],
+      "next_action": "Verify exact CI, Gateway deploy, official release and readback; do not claim success before receipt.",
+      "evidence": [
+        "candidate parent 2c6623d79479aad2c03306249645d1b5a11279c4"
+      ]
     }
   ],
   "resume": {
@@ -1746,16 +1763,16 @@
       "PFD-007 v2.1.3 WebView2 official release, exact Windows/Node CI, production Gateway @31 and release byte readback verified."
     ],
     "in_progress": [
-      "PFD-011 / v2.1.7 candidate, incomplete"
+      "PFD-011 v2.1.7 candidate source committed; CI/deploy/release pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Exact v2.1.6 CI and release pending; field export parity unverified."
+      "Windows/Gateway CI and release not yet verified; physical field acceptance pending."
     ],
     "next_actions": [
-      "Finish cache invalidation and tests; deploy only after exact CI; publish verified binary."
+      "Verify exact build and scoped Gateway deploy, publish only on successful gates."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

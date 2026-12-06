@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V33_LIVE_VERIFIED",
-    "ci": "PFD007_WINDOWS_39_GATEWAY_41_WEBVIEW_DOM_TRAY_PASS",
+    "ci": "V217_PENDING",
     "runtime": "V2_1_3_EXE_SYNTHETIC_WEBVIEW_DOM_NATIVE_TRAY_SELFTEST_PASS",
     "field": "NOT_ASSESSED_V213",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
@@ -34,7 +34,7 @@
       "zip_digest": "sha256:54be91b9d47a5ca96dee6b738bd4a7cde8d2ff310b2bba5505413c62ed40f9bc",
       "source_commit": "16fe011b6a30f09227e194ce6312955e94b792c3"
     },
-    "next_change": "PFD-011_V217_CODE_IN_PROGRESS",
+    "next_change": "PFD-011_V217_CI_DEPLOY_RELEASE_PENDING",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -72,12 +72,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E090"
+    "last_checkpoint": "PFD-001-E091"
   },
   "blockers": [
-    "PFD-011 candidate not complete; CI, deploy and release pending."
+    "V217 CI, deployment and release not yet verified; field performance not measured."
   ],
   "next_actions": [
-    "Complete durable cache and regression tests; publish only after exact CI and Gateway deployment."
+    "Read exact Windows/Gateway CI, scoped deploy, official release receipt."
   ]
 }
