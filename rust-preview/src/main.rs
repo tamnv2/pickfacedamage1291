@@ -43,6 +43,7 @@ fn main() -> eframe::Result<()> {
  #[cfg(all(windows,feature="webview"))]
  if args.get(1).and_then(|x|x.to_str())==Some("--webview-self-test"){let Some(p)=args.get(2)else{std::process::exit(1)};if let Err(e)=webview::run(false,Some(std::path::PathBuf::from(p))){eprintln!("{e}");std::process::exit(1)}return Ok(())}
  let _instance=match storage::instance_lock(){Ok(f)=>f,Err(e)=>{let _=rfd::MessageDialog::new().set_title("Không mở được phần mềm").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}};
+ match storage::apply_pending(){Ok(Some(message))=>{let _=rfd::MessageDialog::new().set_title("Di chuyển dữ liệu").set_description(&message).show();},Ok(None)=>{},Err(e)=>{let _=rfd::MessageDialog::new().set_title("Không hoàn tất di chuyển dữ liệu").set_description(format!("{e}\nKiểm tra lại nơi lưu trước khi thao tác.")).set_level(rfd::MessageLevel::Error).show();}}
  if let Err(e)=storage::root(){let _=rfd::MessageDialog::new().set_title("Không mở được dữ liệu local").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}
  let auto=args.get(1).and_then(|v|v.to_str())==Some("--autostart");
  #[cfg(all(windows,feature="webview"))]

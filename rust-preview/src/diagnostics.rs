@@ -4,7 +4,7 @@ type R<T>=Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 pub fn root()->R<PathBuf>{crate::storage::root()}
 fn valid_uid(uid:&str)->bool{!uid.is_empty()&&uid.len()<150&&uid.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_')}
-pub fn log_dir(uid:&str)->R<PathBuf>{if !valid_uid(uid){return Err("UID sai".into())}let p=root()?.join("logs").join(uid);std::fs::create_dir_all(&p).map_err(err)?;Ok(p)}
+pub fn log_dir(uid:&str)->R<PathBuf>{if !valid_uid(uid){return Err("UID sai".into())}let p=crate::storage::path("logs")?.join(uid);std::fs::create_dir_all(&p).map_err(err)?;Ok(p)}
 fn log_name()->String{format!("rust_{}_{}.log",env!("CARGO_PKG_VERSION"),chrono::Local::now().format("%Y%m%d_%H"))}
 pub fn log(uid:&str,operation:&str,ok:bool,elapsed:u128){
  // Only caller-selected static operation names and timings; never serialize request or error details.
@@ -34,7 +34,7 @@ pub fn ram()->Option<u64>{
 }
 #[cfg(not(windows))]pub fn ram()->Option<u64>{None}
 pub fn human(n:u64)->String{if n>=1024*1024{format!("{:.2} MB",n as f64/1048576.)}else if n>=1024{format!("{:.2} KB",n as f64/1024.)}else{format!("{n} B")}}
-pub fn resources()->R<Value>{let p=root()?;Ok(json!({"total":size(&p),"database":size(&p.join("outbox-v2.db"))+size(&p.join("read-cache-v2.db"))+size(&p.join("outbox-v2.db-wal"))+size(&p.join("read-cache-v2.db-wal"))+size(&p.join("local-archive-v218.db"))+size(&p.join("local-archive-v218.db-wal")),"images":size(&p.join("originals"))+size(&p.join("drafts"))+size(&p.join("image-cache")),"logs":size(&p.join("logs")),"ram":ram()}))}
+pub fn resources()->R<Value>{let inv=crate::storage::inventory()?;let mut database=0u64;let mut images=0u64;let mut logs=0u64;for row in inv["groups"].as_array().into_iter().flatten(){let n=row["bytes"].as_u64().unwrap_or(0);match row["id"].as_str().unwrap_or(""){"queue"|"cache"|"archive"=>database=database.saturating_add(n),"originals"|"drafts"|"image-cache"=>images=images.saturating_add(n),"logs"=>logs=n,_=>{}}}Ok(json!({"total":inv["total"],"database":database,"images":images,"logs":logs,"ram":ram()}))}
 pub fn open_dir(p:&Path)->R<()>{std::fs::create_dir_all(p).map_err(err)?;std::process::Command::new("explorer.exe").arg(p).spawn().map_err(err)?;Ok(())}
 pub fn open_url(url:&str)->R<()>{if !matches!(url,"https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC"|"https://drive.google.com/drive/folders/1Z19VgAAmCN1u7z_xSSztx9IVuq3kFSlK"|"https://github.com/tamnv2/pickfacedamage1291/releases"){return Err("URL ngoài phạm vi".into())}std::process::Command::new("explorer.exe").arg(url).spawn().map_err(err)?;Ok(())}
 struct Meter{v:Value,last:std::time::Instant,persist:bool}
@@ -43,7 +43,7 @@ fn periods()->(String,String,String){
  let now=chrono::Utc::now().with_timezone(&chrono::FixedOffset::east_opt(7*3600).unwrap());(now.format("%Y-%m-%d-%H").to_string(),now.format("%Y-%m-%d").to_string(),now.format("%Y-%m").to_string())
 }
 fn fresh_meter()->Value{let (hour,day,month)=periods();json!({"device_id":format!("rust-{}",uuid::Uuid::new_v4().simple()),"hour":hour,"day":day,"month":month,"hour_metrics":{},"day_metrics":{},"month_metrics":{}})}
-fn meter_file()->R<PathBuf>{Ok(root()?.join("usage-v2.json"))}
+fn meter_file()->R<PathBuf>{crate::storage::path("usage-v2.json")}
 fn load_meter()->Meter{
  let mut v=fresh_meter();let mut persist=true;
  if let Ok(p)=meter_file(){match std::fs::read(p){Ok(bytes)=>{match serde_json::from_slice::<Value>(&bytes){Ok(old) if old["device_id"].as_str().is_some_and(|x|x.starts_with("rust-")&&valid_uid(x))&&["hour_metrics","day_metrics","month_metrics"].iter().all(|k|old[*k].is_object())=>v=old,_=>persist=false}},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(_)=>persist=false}}else{persist=false}

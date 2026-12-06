@@ -14,9 +14,7 @@ pub struct Pending{pub id:String,pub sku:String,pub status:String,pub message:St
 pub struct Queue{db:Connection}
 impl Queue{
  pub fn open()->R<Self>{
-  let base=crate::storage::root()?;
-  std::fs::create_dir_all(&base).map_err(err)?;
-  Self::at(base.join("outbox-v2.db"))
+  Self::at(crate::storage::path("outbox-v2.db")?)
  }
  pub(crate) fn at(path:PathBuf)->R<Self>{let db=Connection::open(path).map_err(err)?;db.busy_timeout(Duration::from_secs(5)).map_err(err)?;
  db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY, uid TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', receipt TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS pending_uid ON pending(uid,status);CREATE TABLE IF NOT EXISTS audit_pending(uid TEXT NOT NULL,event_id TEXT PRIMARY KEY,payload TEXT NOT NULL,sent INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS audit_pending_uid ON audit_pending(uid,sent);CREATE TABLE IF NOT EXISTS edit_pending(uid TEXT NOT NULL,op TEXT PRIMARY KEY,payload TEXT NOT NULL,status TEXT NOT NULL,message TEXT NOT NULL DEFAULT '',created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);CREATE INDEX IF NOT EXISTS edit_pending_uid ON edit_pending(uid,status);CREATE TABLE IF NOT EXISTS sku_local(uid TEXT NOT NULL,sku TEXT NOT NULL,body TEXT NOT NULL,source TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(uid,sku));CREATE TABLE IF NOT EXISTS sku_local_receipts(uid TEXT NOT NULL,sku TEXT NOT NULL,hash TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(uid,sku,hash,body));").map_err(err)?;Ok(Self{db})}
@@ -89,7 +87,7 @@ impl Queue{
 }
 pub fn preserve_originals(uid:&str,id:&str,paths:&[PathBuf],images:&[Value])->R<()>{
  if paths.len()!=images.len()||!uid.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'||x==b'_')||!id.bytes().all(|x|x.is_ascii_alphanumeric()||x==b'-'){return Err("Đường dẫn lưu ảnh không hợp lệ".into())}
- let root=crate::storage::root()?.join("originals").join(uid).join(id);
+ let root=crate::storage::path("originals")?.join(uid).join(id);
  if !paths.is_empty(){std::fs::create_dir_all(&root).map_err(err)?;}
  for (i,(p,im)) in paths.iter().zip(images).enumerate(){
   let raw=std::fs::read(p).map_err(err)?;if raw.len()>32*1024*1024{return Err("Ảnh gốc vượt giới hạn".into())}
