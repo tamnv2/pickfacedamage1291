@@ -11,7 +11,7 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "work/pfd-007-webview",
+    "branch": "work/pfd-008-v214",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
@@ -34,7 +34,7 @@
       "zip_digest": "sha256:ba2e8aa180f6554d581b65485dd17c607dbf8d00bcc0f2ff7ba09876566f32cd",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.3"
     },
-    "next_change": "AWAIT_OWNER_FIELD_ACCEPTANCE",
+    "next_change": "PFD-008_V214_BLOCKED_D173_IDENTITY_AND_UNIT_CONTRACT",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -47,7 +47,13 @@
     "pfd006_deploy_run": 47593835925,
     "pfd007_source_sha": "6e5ae4b33aa039119f0853eb0d043e5e63a04290",
     "pfd007_ci_run": 47605685956,
-    "pfd007_deploy_run": 47605776112
+    "pfd007_deploy_run": 47605776112,
+    "pfd008_candidate_sha": "a1c19e5a096e099da9bb9d09d120224a26b45b9e",
+    "pfd008_ci_run": 47615190237,
+    "pfd008_ci": {
+      "gateway": "success",
+      "windows": "success"
+    }
   },
   "change_control": {
     "serial_order": [
@@ -56,12 +62,15 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E072"
+    "last_checkpoint": "PFD-001-E077"
   },
   "blockers": [
-    "Field acceptance remains unverified: real C#/Rust interop, physical Wi-Fi, DPI parity and WebView2 resource usage."
+    "D173 source catalog requires source-side authorized read-only service identity; none verified or provisioned in handover. No cross-project API access performed.",
+    "D173 payload supplies SKU/name/updated_at only; Pickface requires Base Units. Existing units preserved; new rows cannot be safely activated without verified units.",
+    "Production timer and Gateway deployment not performed. v2.1.4 not published; exact candidate CI status recorded separately."
   ],
   "next_actions": [
-    "OWNER may install v2.1.3 in separate Rust folder or update existing Rust; C# v1.4.33 retained. Field acceptance on real warehouse PCs remains unverified, especially exact DPI appearance, concurrent C#/Rust edits, physical Wi-Fi, WebView2 resource usage."
+    "Source project OWNER provisions read-only SKU consumer identity and confirms the allowed Base Units handling, without exposing credentials in public repo or chat.",
+    "Resume exact candidate branch, check final Windows CI, complete transport and atomic source commit, verify scoped production timer, then deploy and publish."
   ]
 }

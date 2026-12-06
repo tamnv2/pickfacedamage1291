@@ -109,3 +109,10 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 - OWNER duyệt bản HTML/CSS tương tác gồm 8 tab và popup. Dùng trực tiếp asset HTML đã duyệt trong WebView2; Rust giữ nghiệp vụ. Không tạo lại mockup bằng AI hoặc dựng GUI khác.
 - Tên máy + ID, căn giữa theo chiều dọc, ngày/giờ đủ kích thước, Cài đặt dạng lưới, Danh sách đã nhập giữ chức năng v1.4.33. Đổi Logs thành Nhật ký hệ thống. Lịch sử và Nhật ký hệ thống chỉ hiển thị trên máy từng xác thực OWNER; không đồng nghĩa quyền quản lý vĩnh viễn.
 - C# v1.4.33 tiếp tục hoạt động song song, dữ liệu chung, không yêu cầu update C# và không khai tử khi chưa được OWNER chốt. Không xóa cứng dữ liệu/ảnh.
+
+
+## 2026-12-06 — PFD-008 / v2.1.4
+
+- OWNER approves 11 requested changes on Rust v2.1.3 baseline. Match C# exports; cancel OWNER verification; trash with restore and permanent deletion; footer credit; clean instructional text; clipboard preview; normalize location on blur; rename shift; direct photo viewer; automatic and manual SKU update; optimize near-real-time GSheet.
+- Trash defaults to 30 days, selectable 7/14/21/30; retain the original expiry of previously deleted items. Latest successful SKU update wins; keep manual import and display source/time. OWNER approves read-only SKU integration in principle; no cross-project credentials or source access outside verified scope.
+- No release or production data deletion until implementation and checks are complete.
