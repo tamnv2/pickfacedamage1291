@@ -3,7 +3,7 @@
   "project_key": "pickface-damage-1291",
   "timezone": "Asia/Ho_Chi_Minh",
   "repository": "tamnv2/pickfacedamage1291",
-  "updated_vn": "2026-12-05",
+  "updated_vn": "2026-12-06",
   "current_change": "PFD-001",
   "accepted_base": {
     "version": "v1.4.33",
@@ -16,25 +16,25 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V28_ROLLBACK_CONFIRMED_RECOVERY_PENDING",
-    "ci": "PFD006_EXACT_CANDIDATE_PASS_NATIVE_TRAY_PASS",
-    "runtime": "V2_1_1_EXE_SELFTEST_PASS",
+    "deploy": "GAS_V30_LIVE_VERIFIED",
+    "ci": "PFD006_WINDOWS_39_GATEWAY_35_NATIVE_TRAY_PASS",
+    "runtime": "V2_1_2_EXE_NATIVE_TRAY_PASS_EFRAME_NOT_ASSESSED_GRAPHICS",
     "field": "OWNER_REJECTED_V211_UI_AND_TRAY",
     "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_1_1_OFFICIAL_OPT_IN_PUBLISHED",
-    "source_sha": "75903b37ffb21cf98f901ce52e8cec793bcfbcbe",
+    "rewrite": "V2_1_2_OFFICIAL_OPT_IN_PUBLISHED",
+    "source_sha": "ec2b1f99007d5766f71cbff395fdd6cfcb3ea348",
     "release": {
-      "tag": "v2.1.1",
-      "published_at": "2026-12-05T14:00:31Z",
-      "source_commit": "76355c05b266c3191283841c260fabc1d3264cc7",
-      "workflow_run": 47528042536,
-      "zip_bytes": 7096738,
-      "zip_digest": "sha256:2d270454b9a1c2287c847f1665945dc6a5951c502c2357f11c80813480398af3",
-      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.1"
+      "tag": "v2.1.2",
+      "published_at": "2026-12-06T01:36:47Z",
+      "source_commit": "10ae42fea0d0b744c9651cabeacc40d861fa4ee5",
+      "workflow_run": 47593835925,
+      "zip_bytes": 7145414,
+      "zip_digest": "sha256:f56d2d66418eedb68077ef3baa9d889eca42164c4e8f9e186648bfcc5b5e7790",
+      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.2"
     },
-    "next_change": "PFD006_RECOVER_DEPLOYMENT_LISTING_VERIFICATION",
+    "next_change": "PFD006_RELEASED_FIELD_PENDING",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -43,7 +43,8 @@
     "pfd005_deploy_run": 47527853959,
     "pfd005_publish_run": 47528042536,
     "pfd006_source_sha": "ec2b1f99007d5766f71cbff395fdd6cfcb3ea348",
-    "pfd006_ci_run": 47531672387
+    "pfd006_ci_run": 47531672387,
+    "pfd006_deploy_run": 47593835925
   },
   "change_control": {
     "serial_order": [
@@ -52,12 +53,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E066"
+    "last_checkpoint": "PFD-001-E067"
   },
   "blockers": [
-    "Eframe GUI lifecycle unverified on physical Windows; hosted runner explicitly lacks OpenGL 2.0. Exact mockup parity not proven. One-field activation still requires temporary independent OWNER verification."
+    "Actual eframe GUI lifecycle, physical tray interaction and exact mockup parity not field verified. Code-only activation requires independent temporary OWNER verification."
   ],
   "next_actions": [
-    "Verify recovery workflow success, release receipt and exact SHA256."
+    "OWNER voluntarily updates to v2.1.2; verify actual Windows tray interaction and interface. No pending deploy or publish."
   ]
 }

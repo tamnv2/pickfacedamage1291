@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E066",
+  "last_checkpoint": "PFD-001-E067",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1302,6 +1302,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47531800308",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47531672387"
       ]
+    },
+    {
+      "id": "PFD-001-E067",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-006 official v2.1.2 release and Gateway v30 verified",
+      "kind": "RELEASE",
+      "status": "RELEASED",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate ec2b1f99007d5766f71cbff395fdd6cfcb3ea348: CI 47531672387 success, Rust 39/39, native Win32 tray hide/reopen twice and exit PASS, eframe startup NOT_ASSESSED_GRAPHICS_UNAVAILABLE. Synthetic UI renders inspected; field parity not established.",
+        "Recovered production workflow 47593835925 all three jobs success. Gateway tests 35/35; pinned deployment @30, live capability and negative OWNER auth PASS; stable v1.4.33 metadata PASS. No enrollment or business data writes in verification.",
+        "Official public v2.1.2 non-draft non-prerelease, all four asset byte-readbacks verified. Published 2026-12-06T01:36:47Z, ZIP 7145414 bytes, SHA256 f56d2d66418eedb68077ef3baa9d889eca42164c4e8f9e186648bfcc5b5e7790. v1.4.33 remains Latest.",
+        "One-field activation after temporary 60-minute OWNER device verification, 15-minute elevation; not unrestricted clock-only. Physical tray/GUI field acceptance and exact pixel parity not verified."
+      ],
+      "next_action": "OWNER voluntarily updates to v2.1.2; verify actual Windows tray interaction and interface. No pending deploy or publish.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.2",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47593835925",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47531672387"
+      ]
     }
   ],
   "resume": {
@@ -1325,11 +1345,10 @@
       "Final v2.0.2 source Windows CI PASS: 37 tests, ten UI renders, native EXE self-test and live default-network read-only HTTPS.",
       "Official v2.0.2 public opt-in release verified, exact release workflow PASS.",
       "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified.",
-      "PFD-005 v2.1.1 official publication, verified executable and synthetic UI render evidence, Gateway v28."
+      "PFD-005 v2.1.1 official publication, verified executable and synthetic UI render evidence, Gateway v28.",
+      "PFD-006 official v2.1.2 release and Gateway v30 verified; native tray harness PASS."
     ],
-    "in_progress": [
-      "PFD-006 tray correction and mockup content layout"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1337,7 +1356,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify recovery workflow success, release receipt and exact SHA256."
+      "OWNER voluntarily updates to v2.1.2; verify actual Windows tray interaction and interface. No pending deploy or publish."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
