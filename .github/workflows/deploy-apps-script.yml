@@ -2,7 +2,7 @@ name: PFD011 Ổn định và tối ưu v2.1.7 build and release
 on:
   push:
     branches: [main, work/pfd-011-v217]
-    paths: ['rust-preview/**', 'apps-script/GoogleGateway/**', 'tools/**', '.github/workflows/deploy-apps-script.yml']
+    paths: ['rust-preview/**', 'apps-script/GoogleGateway/**', 'tools/**', 'ops/**', '.github/workflows/deploy-apps-script.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -303,150 +303,8 @@ jobs:
               -w '\n%{http_code}' \
               "$GATEWAY_URL" || true)"
 
-            HTTP_CODE="${RESPONSE##*
-    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: pfd-v217-verified-exe
-          path: verified
-      - name: Verify and package exact tested EXE
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd verified && sha256sum -c SHA256.txt)
-          python3 - <<'PY'
-          import pathlib,zipfile,hashlib,json
-          v=pathlib.Path('verified')
-          r=json.loads((v/'selftest.json').read_text())
-          assert r['ok'] and r['version']=='2.1.7' and not r['live_writes']
-          exe=(v/'PickfaceDamage1291.exe').read_bytes()
-          assert exe[:2]==b'MZ'
-          out=pathlib.Path('publish');out.mkdir()
-          n='PickfaceDamage1291-win-x64-v2.1.7.zip'
-          with zipfile.ZipFile(out/n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-              z.writestr('PickfaceDamage1291.exe',exe)
-              z.write('docs/releases/v2.1.7.md','README.md')
-              z.write(v/'SHA256.txt','SHA256.txt')
-              z.write(v/'selftest.json','selftest.json')
-              z.write(v/'tray-result.json','tray-result.json')
-              z.write(v/'webview-result.json','webview-result.json')
-          (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
-          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.7','source_sha':__import__('os').environ['GITHUB_SHA'],'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS','d173_consumer_complete_snapshot_receipt':'PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
-          PY
-          cp verified/webview-result.json publish/webview-result.json
-          (cd publish && sha256sum -c SHA256SUMS.txt)
-      - name: Publish official opt-in release and verify byte readback
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          REPO=tamnv2/pickfacedamage1291
-          TAG=v2.1.7
-          ZIP=PickfaceDamage1291-win-x64-v2.1.7.zip
-          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
-          gh api "repos/$REPO/releases?per_page=100" > existing.json
-          python3 -c 'import json; assert not any(r["tag_name"]=="v2.1.7" for r in json.load(open("existing.json"))), "Refuse overwrite of existing release"'
-          gh api --method POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Pickface Damage 1291 v2.1.7 — Ổn định thao tác và tối ưu đồng bộ" -F body=@docs/releases/v2.1.7.md -F draft=true -F prerelease=false -f make_latest=false > draft.json
-          RID="$(python3 -c 'import json; r=json.load(open("draft.json")); assert r["draft"] and r["tag_name"]=="v2.1.7"; print(r["id"])')"
-          mkdir readback
-          for NAME in "$ZIP" SHA256SUMS.txt build-evidence.json webview-result.json; do
-            curl --fail --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@publish/$NAME" "https://uploads.github.com/repos/$REPO/releases/$RID/assets?name=$NAME" > uploaded.json
-            AID="$(python3 -c 'import json; a=json.load(open("uploaded.json")); assert a["state"]=="uploaded"; print(a["id"])')"
-            gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$AID" > "readback/$NAME"
-            cmp "publish/$NAME" "readback/$NAME"
-          done
-          (cd readback && sha256sum -c SHA256SUMS.txt)
-          gh api --method PATCH "repos/$REPO/releases/$RID" -F draft=false -F prerelease=false -f make_latest=false >/dev/null
-          gh api "repos/$REPO/releases/tags/$TAG" > receipt.json
-          python3 - <<'PY'
-          import json,hashlib,pathlib
-          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.1.7' and not r['draft'] and not r['prerelease']
-          n='PickfaceDamage1291-win-x64-v2.1.7.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
-          assert a['size']==len(b)
-          assert not a.get('digest') or a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
-          print(r['html_url'],len(b),hashlib.sha256(b).hexdigest())
-          PY
-          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
-\n'}"
-            BODY="${RESPONSE%
-    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: pfd-v217-verified-exe
-          path: verified
-      - name: Verify and package exact tested EXE
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd verified && sha256sum -c SHA256.txt)
-          python3 - <<'PY'
-          import pathlib,zipfile,hashlib,json
-          v=pathlib.Path('verified')
-          r=json.loads((v/'selftest.json').read_text())
-          assert r['ok'] and r['version']=='2.1.7' and not r['live_writes']
-          exe=(v/'PickfaceDamage1291.exe').read_bytes()
-          assert exe[:2]==b'MZ'
-          out=pathlib.Path('publish');out.mkdir()
-          n='PickfaceDamage1291-win-x64-v2.1.7.zip'
-          with zipfile.ZipFile(out/n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-              z.writestr('PickfaceDamage1291.exe',exe)
-              z.write('docs/releases/v2.1.7.md','README.md')
-              z.write(v/'SHA256.txt','SHA256.txt')
-              z.write(v/'selftest.json','selftest.json')
-              z.write(v/'tray-result.json','tray-result.json')
-              z.write(v/'webview-result.json','webview-result.json')
-          (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
-          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.7','source_sha':__import__('os').environ['GITHUB_SHA'],'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'UNCHANGED_V33_PREVIOUS_PASS','d173_consumer_complete_snapshot_receipt':'UNCHANGED_PREVIOUS_PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
-          PY
-          cp verified/webview-result.json publish/webview-result.json
-          (cd publish && sha256sum -c SHA256SUMS.txt)
-      - name: Publish official opt-in release and verify byte readback
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          REPO=tamnv2/pickfacedamage1291
-          TAG=v2.1.7
-          ZIP=PickfaceDamage1291-win-x64-v2.1.7.zip
-          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
-          gh api "repos/$REPO/releases?per_page=100" > existing.json
-          python3 -c 'import json; assert not any(r["tag_name"]=="v2.1.7" for r in json.load(open("existing.json"))), "Refuse overwrite of existing release"'
-          gh api --method POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Pickface Damage 1291 v2.1.7 — Ổn định thao tác và tối ưu đồng bộ" -F body=@docs/releases/v2.1.7.md -F draft=true -F prerelease=false -f make_latest=false > draft.json
-          RID="$(python3 -c 'import json; r=json.load(open("draft.json")); assert r["draft"] and r["tag_name"]=="v2.1.7"; print(r["id"])')"
-          mkdir readback
-          for NAME in "$ZIP" SHA256SUMS.txt build-evidence.json webview-result.json; do
-            curl --fail --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@publish/$NAME" "https://uploads.github.com/repos/$REPO/releases/$RID/assets?name=$NAME" > uploaded.json
-            AID="$(python3 -c 'import json; a=json.load(open("uploaded.json")); assert a["state"]=="uploaded"; print(a["id"])')"
-            gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$AID" > "readback/$NAME"
-            cmp "publish/$NAME" "readback/$NAME"
-          done
-          (cd readback && sha256sum -c SHA256SUMS.txt)
-          gh api --method PATCH "repos/$REPO/releases/$RID" -F draft=false -F prerelease=false -f make_latest=false >/dev/null
-          gh api "repos/$REPO/releases/tags/$TAG" > receipt.json
-          python3 - <<'PY'
-          import json,hashlib,pathlib
-          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.1.7' and not r['draft'] and not r['prerelease']
-          n='PickfaceDamage1291-win-x64-v2.1.7.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
-          assert a['size']==len(b)
-          assert not a.get('digest') or a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
-          print(r['html_url'],len(b),hashlib.sha256(b).hexdigest())
-          PY
-          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
-\n'*}"
+            HTTP_CODE="${RESPONSE##*$'\n'}"
+            BODY="${RESPONSE%$'\n'*}"
 
             if [[ "$HTTP_CODE" == "200" ]]; then
               if RESPONSE="$BODY" node <<'NODE'
@@ -593,7 +451,7 @@ jobs:
               z.write(v/'tray-result.json','tray-result.json')
               z.write(v/'webview-result.json','webview-result.json')
           (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
-          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.7','source_sha':__import__('os').environ['GITHUB_SHA'],'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'UNCHANGED_V33_PREVIOUS_PASS','d173_consumer_complete_snapshot_receipt':'UNCHANGED_PREVIOUS_PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.7','source_sha':__import__('os').environ['GITHUB_SHA'],'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS','d173_consumer_complete_snapshot_receipt':'PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
           PY
           cp verified/webview-result.json publish/webview-result.json
           (cd publish && sha256sum -c SHA256SUMS.txt)
