@@ -137,3 +137,7 @@ OWNER approves v2.1.9 source-backed light/dark/automatic UI (06:00–18:00 defau
 ## 2026-12-07 — PFD-014 (approved)
 
 OWNER requests v2.2.0 end-user ZIP with only EXE, local storage total and per-group sizes, and individual/all relocation. Keep technical evidence outside ZIP. Migration must preserve data and identity, verify copy and SQLite before switching, optionally clean verified source only on explicit local confirmation. Device identity remains fixed for access security. No backend, scope or permission change.
+
+## 2026-12-07 — PFD-015 (approved)
+
+OWNER approves v2.2.1 internal WebView2 data path, inventory/move/cache cleanup and a public-facing Thông tin phần mềm tab: free, noncommercial, purpose and data transparency, support via author tamnv2. No backend change. Existing adjacent WebView2 profile is only removed on explicit local confirmation.

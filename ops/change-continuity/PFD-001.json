@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "main",
-  "pr": 25,
+  "working_branch": "work/pfd-015-v221-webview-about",
+  "pr": null,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E100",
+  "last_checkpoint": "PFD-001-E101",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1909,6 +1909,23 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47695500409",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47693674771"
       ]
+    },
+    {
+      "id": "PFD-001-E101",
+      "date_vn": "2026-12-07",
+      "topic": "OWNER approves v2.2.1 WebView2 storage and software transparency tab",
+      "kind": "DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Explicit local WebView2 profile grouped under managed storage; include sizing and moves; cache cleanup only after explicit user confirmation and full shutdown/restart; old adjacent profile separately displayed and optionally cleaned after confirmation.",
+        "Add visible Thông tin phần mềm tab for all devices, purpose 1291 Pickface damage, free/noncommercial, public source, accurate data categories and security, support via tamnv2. No promise that operational data is public or absence of device identifiers.",
+        "No backend change; CI must prove isolated single EXE launch, custom profile, tab and cache tests."
+      ],
+      "next_action": "Verify Windows candidate and publish official single-EXE ZIP.",
+      "evidence": [
+        "work/pfd-015-v221-webview-about"
+      ]
     }
   ],
   "resume": {
@@ -1924,7 +1941,8 @@
       "2026-12-05: OWNER requests v1.4.33 exact GUI except approved account removal/additions, relevant icon, hide to tray on X, device-based automatic access, concurrent creation and cross-device report edits with audit.",
       "PFD-004 owner approved 8 choices plus automatic device ID and per-session OWNER elevation.",
       "2026-12-07 OWNER approved v2.1.9 dark/light/auto UI and quick header selection",
-      "2026-12-07 OWNER approves EXE-only end-user package, grouped storage size and individual/all relocation for v2.2.0."
+      "2026-12-07 OWNER approves EXE-only end-user package, grouped storage size and individual/all relocation for v2.2.0.",
+      "PFD-015 OWNER approves managed WebView2 storage/cache and transparent software information tab v2.2.1."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -1941,7 +1959,9 @@
       "PFD-013 v2.1.9 official opt-in released, exact artifact verified, native WebView2 theme checks and Gateway read-only verification PASS.",
       "PFD-014 v2.2.0 official EXE-only release and grouped storage manager, exact artifact CI/release PASS."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-015 candidate and release"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -1949,7 +1969,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "OWNER field-check storage inventory and relocation; preserve backups until verified."
+      "Verify v2.2.1 Windows, single EXE and release gates."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
