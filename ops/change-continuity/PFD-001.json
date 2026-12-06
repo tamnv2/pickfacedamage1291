@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E079",
+  "last_checkpoint": "PFD-001-E080",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1524,21 +1524,20 @@
       ]
     },
     {
-      "id": "PFD-001-E079",
+      "id": "PFD-001-E080",
       "date_vn": "2026-12-06",
-      "topic": "E309 candidate CI and scope gate",
-      "kind": "BLOCKER",
-      "status": "BLOCKED",
+      "topic": "Owner-approved D173 scope activation and shared maintenance",
+      "kind": "OWNER_DECISION",
+      "status": "CODE_IN_PROGRESS",
       "owner_approval": true,
       "facts": [
-        "Exact candidate 3fa90746e69a9579b21690e5402d037ce5ed87d1 on work/pfd-008-v214; Gateway CI 51/51 pass on 47643174070, Windows in_progress. First run 47643050088 failed only the combined sync mock missing new metadata function; corrected and retested.",
-        "Source consumer code uses fixed E309 API, scope gate, no redirect, server-only key, coverage and version validation, staged locked merge, provenance UI. BBBG C# folder/per-shift export; source commit recovery, image selection, purge receipt refresh. No live writes or release.",
-        "User confirmed key and source production readback; current project scope still lists only GitHub, Drive and GCP Pickface resources. No source repo read or endpoint request."
+        "OWNER added the explicit D173 exception to Project instructions and requested official release. Scope lock and repo authority updated for only fixed GET endpoints, backend key, allowed fields.",
+        "Previous exact candidate 3fa90746... Windows and Gateway CI passed. New candidate activates transport, server shared due checks on approved product pulls, manual source refresh, optional independent timer, no new scopes or unauthenticated mutation.",
+        "No production deployment or source request executed yet."
       ],
-      "next_action": "Explicitly extend project scope to permit only backend read-only GET https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master/info and /catalog; all other D173 access remains denied. Verify exact candidate CI, prepare scope-pinned deployment, activate source read gate and install scoped 30-minute maintenance timer, verify consumer receipt without data or secret exposure, publish exact tested v2.1.4.",
+      "next_action": "Run new exact candidate CI, deploy pinned Apps Script baseline, verify production capability/source readiness, publish verified binary.",
       "evidence": [
-        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47643174070",
-        "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-008-v214"
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47643174070"
       ]
     }
   ],
@@ -1572,12 +1571,10 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Source-side E309 PASS and consumer secret setup reported by OWNER; dedicated D173 HTTPS API remains outside literal project scope lock. No live call or credential read performed.",
-      "Production Gateway v214 not deployed; maintenance trigger not installed; candidate Windows CI in_progress. No v2.1.4 release."
+      "New exact candidate CI, production deploy and authenticated first sync not yet verified. Independent clock trigger not installed."
     ],
     "next_actions": [
-      "Explicitly extend project scope to permit only backend read-only GET https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master/info and /catalog; all other D173 access remains denied.",
-      "Verify exact candidate CI, prepare scope-pinned deployment, activate source read gate and install scoped 30-minute maintenance timer, verify consumer receipt without data or secret exposure, publish exact tested v2.1.4."
+      "Verify exact candidate CI, prepare pinned deployment and verify live source readiness; release v2.1.4."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

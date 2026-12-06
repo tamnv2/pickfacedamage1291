@@ -116,3 +116,6 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 - OWNER approves 11 requested changes on Rust v2.1.3 baseline. Match C# exports; cancel OWNER verification; trash with restore and permanent deletion; footer credit; clean instructional text; clipboard preview; normalize location on blur; rename shift; direct photo viewer; automatic and manual SKU update; optimize near-real-time GSheet.
 - Trash defaults to 30 days, selectable 7/14/21/30; retain the original expiry of previously deleted items. Latest successful SKU update wins; keep manual import and display source/time. OWNER approves read-only SKU integration in principle; no cross-project credentials or source access outside verified scope.
 - No release or production data deletion until implementation and checks are complete.
+
+## 06/12/2026 — D173 SKU exception
+OWNER confirms the Project instructions now explicitly permit backend-only GET `/info` and `/catalog` at the D173 Pickface namespace; key configured on Pickface backend and source production verified in supplied E309. Proceed with v2.1.4 development/deployment/release within scope. No other D173 routes, data, credentials or writes authorized.

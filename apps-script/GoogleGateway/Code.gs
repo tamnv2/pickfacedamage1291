@@ -624,7 +624,7 @@ function json_(value) {
 const REPORT_HEADERS_V140 = HEADERS.concat([
   'Change Seq', 'Đã xoá', 'Fingerprint',
   'Ảnh Hash 1', 'Ảnh Hash 2', 'Ảnh Hash 3', 'Ảnh Hash 4', 'Ảnh Hash 5',
-  'Deleted At', 'Deleted By'
+  'Deleted At', 'Deleted By', 'Purge After UTC', 'Purge Started UTC'
 ]);
 const PRODUCT_HEADERS_V140 = ['SKU','Tên sản phẩm','Base Units','First Seen','Last Seen','Source File','Change Seq','Updated By'];
 const AUDIT_HEADERS_V140 = ['Event ID','Server Time','Client Time','UID','Username','Device ID','Session ID','Action','Details JSON'];
@@ -639,7 +639,9 @@ function ensureV140Sheets_() {
 
 function ensureReportHeadersV140_() {
   const sheet = getDataSheet_();
-  sheet.getRange(1, 1, 1, REPORT_HEADERS_V140.length).setValues([REPORT_HEADERS_V140]);
+  if(sheet.getMaxColumns()<REPORT_HEADERS_V140.length)sheet.insertColumnsAfter(sheet.getMaxColumns(),REPORT_HEADERS_V140.length-sheet.getMaxColumns());
+  const headers=sheet.getRange(1,1,1,REPORT_HEADERS_V140.length);
+  if(headers.getValues()[0].some((v,i)=>String(v)!==REPORT_HEADERS_V140[i]))headers.setValues([REPORT_HEADERS_V140]);
   const last = sheet.getLastRow();
   if (last < 2) return;
   const rows = sheet.getRange(2, 1, last - 1, REPORT_HEADERS_V140.length).getValues();
@@ -808,7 +810,8 @@ function syncReportV140_(report, images) {
     finalFingerprint,
     imageHashes[0],imageHashes[1],imageHashes[2],imageHashes[3],imageHashes[4],
     deleted ? now.toISOString() : '',
-    deleted ? String(report.updated_by || '') : ''
+    deleted ? String(report.updated_by || '') : '',
+    '', ''
   ];
   sheet.getRange(row, 1, 1, REPORT_HEADERS_V140.length).setValues([values]);
   SpreadsheetApp.flush();
@@ -853,6 +856,7 @@ function rowToChangeV140_(v) {
     fingerprint:String(v[22] || ''),
     deleted_at:asIsoV140_(v[28]),
     deleted_by:String(v[29] || ''),
+    purge_after:asIsoV140_(v[30]), purge_started:asIsoV140_(v[31]),
     report:{
       report_id:String(v[0] || ''),
       occurred_date:isoDateV140_(v[1]),

@@ -63,9 +63,9 @@ test('soft deletion rejects invalid operation and unconfirmed request before tou
 
 test('soft delete and restore preserve image and original creator; stale version and lost receipt retry',()=>{
  const f=fake();f.run(f.a,'enroll');f.run(f.b,'enroll');f.elevate();f.set(f.a,'approved');f.set(f.b,'approved');
- const id='1'.repeat(32),row=Array(30).fill('');row[0]=id;row[4]='10000001';row[7]=3;row[9]='synthetic-image';row[16]='legacy-user';row[17]=1;row[20]=5;row[22]='synthetic-fingerprint';row[23]='image-hash';
+ const id='1'.repeat(32),row=Array(32).fill('');row[0]=id;row[4]='10000001';row[7]=3;row[9]='synthetic-image';row[16]='legacy-user';row[17]=1;row[20]=5;row[22]='synthetic-fingerprint';row[23]='image-hash';
  let seq=5,fail=false,failWrite=false,events=new Map();
- f.c.REPORT_HEADERS_V140=Array(30);f.c.ensureReportHeadersV140_=()=>{};
+ f.c.REPORT_HEADERS_V140=Array(32);f.c.ensureReportHeadersV140_=()=>{};
  f.c.getDataSheet_=()=>({getRange:()=>({getValues:()=>[row.slice()],setValues:v=>{if(failWrite){failWrite=false;throw Error('lost write')}row.splice(0,row.length,...v[0])}}),getLastRow:()=>2});
  f.c.findReportRow_=(_s,i)=>i===id?2:0;
  f.c.rowToChangeV140_=r=>({change_seq:r[20],deleted:r[21]===true,deleted_at:r[28],deleted_by:r[29],fingerprint:r[22],report:{report_id:r[0],sku:r[4],quantity:r[7],created_by:r[16],version:r[17],updated_at:r[18],updated_by:r[19]},images:[{sequence:1,url:r[9],sha256:r[23]}]});
@@ -73,11 +73,11 @@ test('soft delete and restore preserve image and original creator; stale version
  f.c.deviceV210FindAudit_=id=>events.get(id)||null;
  f.c.deviceV210Audit_=(a,id,action,details)=>{if(fail&&action==='DAMAGE_REPORT_SOFT_DELETED'){fail=false;throw Error('lost audit acknowledgement')}events.set(id,{uid:a.uid,action,details});};
  const del={report_id:id,operation_id:'2'.repeat(32),expected_version:1,confirmed:true};fail=true;
- assert.throws(()=>f.run(f.a,'soft_delete',del),/lost audit/);assert.equal(row[21],true);
- assert.equal(f.run(f.a,'soft_delete',del).version,2);assert.equal(row[9],'synthetic-image');assert.equal(row[16],'legacy-user');
+ assert.throws(()=>f.run(f.a,'soft_delete',del),/lost audit/);assert.equal(row[21],true);const expiry=row[30];assert(Date.parse(expiry)>Date.now()+29*86400000);f.props.set('PFD214_TRASH_RETENTION_DAYS','7');
+ assert.equal(f.run(f.a,'soft_delete',del).version,2);assert.equal(row[30],expiry);assert.equal(row[9],'synthetic-image');assert.equal(row[16],'legacy-user');
  assert.equal(f.run(f.b,'restore',{...del,operation_id:'3'.repeat(32)}).conflict,true);
  const restore={...del,operation_id:'4'.repeat(32),expected_version:2};assert.equal(f.run(f.b,'restore',restore).restored,true);
- assert.equal(row[21],false);assert.equal(row[17],3);assert.equal(row[7],3);assert.equal(row[16],'legacy-user');assert.equal(row[19],f.b.device_id);assert.equal(row[9],'synthetic-image');
+ assert.equal(row[21],false);assert.equal(row[30],'');assert.equal(row[17],3);assert.equal(row[7],3);assert.equal(row[16],'legacy-user');assert.equal(row[19],f.b.device_id);assert.equal(row[9],'synthetic-image');
  const del2={...del,operation_id:'5'.repeat(32),expected_version:3};failWrite=true;assert.throws(()=>f.run(f.a,'soft_delete',del2),/lost write/);seq++;fail=true;assert.throws(()=>f.run(f.a,'soft_delete',del2),/lost audit/);assert.equal(f.run(f.a,'soft_delete',del2).change_seq,seq);assert.equal(row[17],4);assert.equal(row[9],'synthetic-image');
 });
 test('legacy Firebase profile cannot self-assert device_verified',()=>{
@@ -163,4 +163,32 @@ test('machine display name does not replace ID or grant OWNER history',()=>{
  f.c.listAuditV140_=()=>({entries:[]});
  f.run(a,'owner_end',{owner_nonce:f.nonce});assert.equal(f.run(a,'list_audit').entries.length,0);
  f.elevate();f.set(b,'revoked');f.set(b,'approved');assert.equal(f.run(b,'status').ever_owner,false);
+});
+
+ test('explicit OWNER self-cancel clears history access without revoking business approval',()=>{
+ const f=fake();f.run(f.a,'enroll');f.run(f.b,'enroll');f.elevate();f.set(f.a,'approved');f.set(f.b,'approved');
+ assert.throws(()=>f.run(f.a,'owner_cancel_verification',{confirmed:false}),/OWNER_CANCEL_CONFIRM_REQUIRED/);
+ assert.equal(f.run(f.a,'owner_cancel_verification',{confirmed:true,target_id:f.b.device_id}).ever_owner,false);
+ assert.equal(f.run(f.a,'status').status,'approved');assert.equal(f.run(f.b,'status').status,'approved');
+ assert.throws(()=>f.run(f.a,'list_audit'),/OWNER_HISTORY_REQUIRED/);assert.throws(()=>f.set(f.b,'revoked'),/OWNER_REQUIRED/);
+ assert.equal(f.run(f.a,'rust_create_report_v2').created_by,f.a.device_id);f.elevate();assert.equal(f.run(f.a,'status').ever_owner,true);
+ });
+ test('trash cursor skips first 200 active rows and returns all deleted rows',()=>{
+ const f=fake();const data=Array.from({length:700},(_,i)=>({deleted:i===250||i===699,report:{sku:'synthetic',report_id:String(i)}}));
+ f.c.REPORT_HEADERS_V140=['synthetic'];f.c.getDataSheet_=()=>({getLastRow:()=>data.length+1,getRange:(row,col,n)=>({getValues:()=>data.slice(row-2,row-2+n)})});f.c.rowToChangeV140_=r=>r;
+ const r=f.c.deviceV210Trash_({after_row:1});assert.equal(r.rows.length,2);assert.equal(r.rows[0].report.report_id,'250');assert.equal(r.rows[1].report.report_id,'699');assert.equal(r.has_more,false);
+ });
+
+test('OWNER controls retention; purge requires active OWNER, exact version and trashed row',()=>{
+ const f=fake();f.run(f.a,'enroll');f.run(f.b,'enroll');f.elevate();f.set(f.a,'approved');f.set(f.b,'approved');
+ assert.equal(f.c.pfd214RetentionDays_(),30);assert.throws(()=>f.run(f.b,'owner_trash_policy_set',{days:7,confirmed:true,owner_nonce:f.nonce}),/OWNER_REQUIRED/);
+ assert.equal(f.run(f.a,'owner_trash_policy_set',{days:14,confirmed:true,owner_nonce:f.nonce}).retention_days,14);
+ assert.throws(()=>f.run(f.a,'owner_trash_policy_set',{days:3,confirmed:true,owner_nonce:f.nonce}),/TRASH_POLICY_INVALID/);
+ const id='1'.repeat(32),row=Array(32).fill('');row[0]=id;row[4]='10000001';row[17]=2;row[30]=new Date(Date.now()+100000).toISOString();let calls=0;
+ f.c.REPORT_HEADERS_V140=Array(32);f.c.ensureReportHeadersV140_=()=>{};f.c.getDataSheet_=()=>({getRange:()=>({getValues:()=>[row.slice()],setValues:v=>row.splice(0,row.length,...v[0])}),getLastRow:()=>2});f.c.findReportRow_=()=>2;
+ f.c.rowToChangeV140_=v=>({deleted:v[21]===true,report:{sku:v[4],version:v[17]}});f.c.SpreadsheetApp={flush(){}};f.c.hardDeleteReportsV1410_=()=>{calls++;return {results:[{report_id:id,deleted:true}]}};
+ const p={report_id:id,expected_version:2,owner_nonce:f.nonce,confirmed:true};
+ assert.throws(()=>f.run(f.b,'owner_trash_purge',p),/OWNER_REQUIRED/);assert.equal(f.run(f.a,'owner_trash_purge',p).conflict,true);row[21]=true;
+ assert.equal(f.run(f.a,'owner_trash_purge',{...p,expected_version:1}).conflict,true);assert.equal(f.c.pfd214PurgeOne_({},id,2,Date.now(),true).reason,'NOT_DUE');
+ assert.equal(calls,0);assert.equal(f.run(f.a,'owner_trash_purge',p).deleted,true);assert.equal(calls,1);assert(row[31]);
 });
