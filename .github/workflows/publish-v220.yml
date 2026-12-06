@@ -27,11 +27,11 @@ jobs:
         run: |
           set -euo pipefail
           REPO=tamnv2/pickfacedamage1291
-          CANDIDATE=1df41356e8fb01a598d49add5b002c128069373d
+          CANDIDATE=241ae98ad7a94011d139399e80ca27f7f4ed087d
           git diff --exit-code "$CANDIDATE" HEAD -- rust-preview apps-script firebase runtime-config.json tools
           git diff --exit-code 184818d4b57e01e79d373ed3fb99d22431800edd HEAD -- apps-script firebase runtime-config.json
-          gh api "repos/$REPO/actions/runs/47693212478" > candidate.json
-          python3 -c 'import json; r=json.load(open("candidate.json")); assert r["head_sha"]=="1df41356e8fb01a598d49add5b002c128069373d" and r["conclusion"]=="success" and r["path"]==".github/workflows/pfd014-storage-check.yml"'
+          gh api "repos/$REPO/actions/runs/47693674771" > candidate.json
+          python3 -c 'import json; r=json.load(open("candidate.json")); assert r["head_sha"]=="241ae98ad7a94011d139399e80ca27f7f4ed087d" and r["conclusion"]=="success" and r["path"]==".github/workflows/pfd014-storage-check.yml"'
       - name: Verify production Gateway read-only capabilities, denial and SKU receipt
         shell: bash
         run: |
@@ -47,7 +47,7 @@ jobs:
         with:
           name: pfd-v220-verified-exe
           path: verified
-          run-id: 47693212478
+          run-id: 47693674771
           github-token: ${{ github.token }}
       - name: Verify and package exact tested EXE
         shell: bash
@@ -68,7 +68,7 @@ jobs:
               z.writestr('PickfaceDamage1291.exe',exe)
           with zipfile.ZipFile(out/n) as z: assert z.namelist()==['PickfaceDamage1291.exe'] and z.read('PickfaceDamage1291.exe')==exe
           (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
-          (out/'build-evidence.json').write_text(json.dumps({'version':'2.2.0','source_sha':'1df41356e8fb01a598d49add5b002c128069373d','release_commit':__import__('os').environ['GITHUB_SHA'],'candidate_run':47693212478,'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS_READ_ONLY_V35','d173_consumer_complete_snapshot_receipt':'PASS_READ_ONLY_V35','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.2.0','source_sha':'241ae98ad7a94011d139399e80ca27f7f4ed087d','release_commit':__import__('os').environ['GITHUB_SHA'],'candidate_run':47693674771,'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS_READ_ONLY_V35','d173_consumer_complete_snapshot_receipt':'PASS_READ_ONLY_V35','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
           PY
           cp verified/webview-result.json publish/webview-result.json
           (cd publish && sha256sum -c SHA256SUMS.txt)
