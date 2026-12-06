@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E087",
+  "last_checkpoint": "PFD-001-E088",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1664,6 +1664,24 @@
         "https://github.com/tamnv2/pickfacedamage1291/blob/v2.1.3/rust-preview/src/migration.rs",
         "https://github.com/tamnv2/pickfacedamage1291/blob/v2.1.4/rust-preview/src/updater.rs"
       ]
+    },
+    {
+      "id": "PFD-001-E088",
+      "date_vn": "2026-12-06",
+      "topic": "OWNER approves Rust-only updater and v2.1.5",
+      "kind": "OWNER_DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner approves separating C# from Rust upgrade and explicit blockers.",
+        "Rust updater stage/apply no longer reads C# queue. WebView checks actual input/unsaved photos, running work, owner operation; Rust queue count shows pending report/edit/audit, retains hash and backup checks. Legacy C# inspection remains for migration information only. No backend or C# changes.",
+        "v2.1.5 candidate uses same-run exact Windows/Gateway CI and verified artifact publication, C# latest unchanged. Older blocked updater needs one manual EXE replacement with backup."
+      ],
+      "next_action": "Verify PFD009 workflow and official release receipt. Blocked older Rust updater requires manual EXE replacement once, keeping data and backup.",
+      "evidence": [
+        "OWNER approval 06/12/2026",
+        "https://github.com/tamnv2/pickfacedamage1291/blob/main/.github/workflows/publish-v215.yml"
+      ]
     }
   ],
   "resume": {
@@ -1696,11 +1714,10 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Owner reports v2.1.3 updater blocked by combined Rust/C# message despite C# sync apparently normal. Actual device-local condition not yet observed."
+      "v2.1.5 exact build and publication pending; actual device field update not yet verified."
     ],
     "next_actions": [
-      "Save any drafts and finish Rust queue, exit via tray, reopen and retry. If blocked, inspect device-local read-only counts and exact gate conditions; avoid deleting or resetting any local data.",
-      "Proposed fix: distinguish Rust-to-Rust upgrade from initial C# migration, separate draft/worker/queue/schema errors, retain data-protection checks for Rust. v2.1.4 updater still contains same combined legacy gate; no patch or release authorized/executed in this checkpoint."
+      "Verify PFD009 workflow and official release receipt. Blocked older Rust updater requires manual EXE replacement once, keeping data and backup."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

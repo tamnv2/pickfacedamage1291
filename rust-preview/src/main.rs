@@ -133,7 +133,7 @@ impl eframe::App for App{
     ui.separator();design::heading(ui,"save","Cập nhật phần mềm");
     if ui.add_enabled(self.update_rx.is_none()&&self.install_rx.is_none(),egui::Button::new("Kiểm tra bản chính thức trên GitHub")).clicked(){let (tx,rx)=mpsc::channel();self.update_rx=Some(rx);self.update_status="Đang kiểm tra".into();self.release=None;let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(updater::check());ctx.request_repaint();});}
     ui.label(&self.update_status);if ui.button("Mở GitHub Releases").clicked(){let _=diagnostics::open_url("https://github.com/tamnv2/pickfacedamage1291/releases");}
-    if let Some(r)=self.release.clone(){ui.label(&r.notes);let ready=self.live.ready_for_update()&&self.legacy.as_ref().is_some_and(|x|x.as_ref().is_ok_and(|s|s.safe()))&&self.install_rx.is_none();
+    if let Some(r)=self.release.clone(){ui.label(&r.notes);let ready=self.live.can_exit()&&self.install_rx.is_none()&&self.owner.web_state()["busy"]!=true;
      if !ready{ui.label("Đồng bộ hết dữ liệu local và hoàn tất thao tác trước khi cập nhật.");}
      if ui.add_enabled(ready,egui::Button::new(format!("Cập nhật {}",r.tag))).clicked(){self.update_confirm=true;}
      if self.update_confirm{ui.horizontal(|ui|{ui.label("Tải trực tiếp GitHub, kiểm tra SHA-256, giữ bản sao EXE cũ và khởi động lại?");

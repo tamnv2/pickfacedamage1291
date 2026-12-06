@@ -63,6 +63,7 @@ impl Queue{
  }
  pub fn audit_pending(&self,uid:&str)->R<Vec<Value>>{let mut s=self.db.prepare("SELECT payload FROM audit_pending WHERE uid=?1 AND sent=0 ORDER BY created,event_id LIMIT 20").map_err(err)?;let rows=s.query_map([uid],|r|r.get::<_,String>(0)).map_err(err)?;let mut out=vec![];for r in rows{out.push(serde_json::from_str(&r.map_err(err)?).map_err(err)?);}Ok(out)}
  pub fn audit_ack(&self,uid:&str,id:&str)->R<()>{self.db.execute("UPDATE audit_pending SET sent=1 WHERE uid=?1 AND event_id=?2",params![uid,id]).map_err(err)?;Ok(())}
+ pub fn update_queue_counts(&self)->R<(u64,u64,u64)>{self.db.query_row("SELECT (SELECT COUNT(*) FROM pending WHERE status NOT IN ('SYNCED','ARCHIVED')),(SELECT COUNT(*) FROM edit_pending WHERE status NOT IN ('SYNCED','ARCHIVED')),(SELECT COUNT(*) FROM audit_pending WHERE sent=0)",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(err)}
  pub fn unsent_count(&self)->R<u64>{self.db.query_row("SELECT (SELECT COUNT(*) FROM pending WHERE status IN ('PENDING','ERROR'))+(SELECT COUNT(*) FROM edit_pending WHERE status IN ('PENDING','ERROR','CONFLICT'))+(SELECT COUNT(*) FROM audit_pending WHERE sent=0)",[],|r|r.get(0)).map_err(err)}
  pub fn save_edit(&self,uid:&str,p:&Value)->R<String>{
   let op=p["operation_id"].as_str().ok_or("Thiếu ID thao tác")?;
@@ -167,3 +168,5 @@ mod tests{use super::*;
  #[test]fn receipt_must_match(){let p=json!({"report":{"report_id":"id"},"images":[]});assert_eq!(validate_receipt(&p,&json!({"report_id":"id","change_seq":1,"images":[]})).unwrap(),"SYNCED");assert!(validate_receipt(&p,&json!({"report_id":"other","change_seq":1,"images":[]})).is_err());}
  #[test]fn rejects_missing_image(){let p=json!({"report":{"report_id":"id"},"images":[{"sequence":1,"sha256":"hash"}]});assert!(validate_receipt(&p,&json!({"report_id":"id","change_seq":1,"images":[]})).is_err());}
 }
+
+#[cfg(test)]mod updater_queue_tests{use super::*;#[test]fn queue_counts_cover_all_rust_users_and_exclude_terminal_rows(){let d=tempfile::tempdir().unwrap();let q=Queue::at(d.path().join("outbox.db")).unwrap();q.db.execute_batch("INSERT INTO pending(id,uid,payload,status) VALUES('a','u1','{}','SYNCED'),('b','u2','{}','ERROR'),('c','u3','{}','SYNCING');INSERT INTO edit_pending(uid,op,payload,status) VALUES('u1','x','{}','ARCHIVED'),('u2','y','{}','CONFLICT');INSERT INTO audit_pending(uid,event_id,payload,sent) VALUES('u1','z','{}',0),('u2','ok','{}',1);").unwrap();assert_eq!(q.update_queue_counts().unwrap(),(2,1,1));assert!(crate::updater::check_counts(2,1,1).unwrap_err().contains("2 phiếu"));assert!(crate::updater::check_counts(0,0,1).unwrap_err().contains("1 nhật ký"));assert!(crate::updater::check_counts(0,0,0).is_ok());}}

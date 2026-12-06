@@ -11,7 +11,7 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "work/pfd-008-v214",
+    "branch": "main",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
@@ -34,7 +34,7 @@
       "zip_digest": "sha256:518b7a14856d78ad4d82e2ed5db94a2fafb925c9cb598e06352c4630910dc901",
       "source_commit": "f5c33501685856b5f30d29bc41e38af8c99bb0fd"
     },
-    "next_change": "PFD-009_UPDATE_GATE_DIAGNOSIS",
+    "next_change": "PFD-009_V215_UPDATER_FIX_CI",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -72,13 +72,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E087"
+    "last_checkpoint": "PFD-001-E088"
   },
   "blockers": [
-    "Owner reports v2.1.3 updater blocked by combined Rust/C# message despite C# sync apparently normal. Actual device-local condition not yet observed."
+    "v2.1.5 exact build and publication pending; actual device field update not yet verified."
   ],
   "next_actions": [
-    "Save any drafts and finish Rust queue, exit via tray, reopen and retry. If blocked, inspect device-local read-only counts and exact gate conditions; avoid deleting or resetting any local data.",
-    "Proposed fix: distinguish Rust-to-Rust upgrade from initial C# migration, separate draft/worker/queue/schema errors, retain data-protection checks for Rust. v2.1.4 updater still contains same combined legacy gate; no patch or release authorized/executed in this checkpoint."
+    "Verify PFD009 workflow and official release receipt. Blocked older Rust updater requires manual EXE replacement once, keeping data and backup."
   ]
 }

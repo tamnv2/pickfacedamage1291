@@ -51,8 +51,10 @@ fn extract_exe(bytes:&[u8])->R<Vec<u8>>{
  let mut out=vec![];f.take(MAX+1).read_to_end(&mut out).map_err(err)?;
  if out.len() as u64>MAX||out.get(..2)!=Some(b"MZ"){return Err("EXE không hợp lệ".into())}Ok(out)
 }
+pub(crate) fn check_counts(p:u64,e:u64,a:u64)->R<()>{if p==0&&e==0&&a==0{Ok(())}else{Err(format!("Rust còn chờ đồng bộ: {p} phiếu, {e} chỉnh sửa/xung đột, {a} nhật ký. Dữ liệu được giữ nguyên."))}}
+pub fn check_rust_queue()->R<()>{let q=crate::queue::Queue::open().map_err(|_|"Không đọc được CSDL hàng đợi Rust; giữ nguyên dữ liệu và chưa cập nhật".to_owned())?;let (p,e,a)=q.update_queue_counts().map_err(|_|"Không kiểm tra được hàng đợi Rust; chưa cập nhật".to_owned())?;check_counts(p,e,a)}
 pub fn stage(r:&Release)->R<()>{
- if !crate::migration::inspect()?.safe()||crate::queue::Queue::open()?.unsent_count()?>0{return Err("Còn dữ liệu local chưa đồng bộ; chưa cập nhật".into())}
+ check_rust_queue()?;
  let expected=format!("https://github.com/{REPO}/releases/download/{}/PickfaceDamage1291-win-x64-{}.zip",r.tag,r.tag);
  if r.url!=expected{return Err("URL cập nhật không hợp lệ".into())}
  crate::diagnostics::meter("github_download_requests",1);
@@ -92,12 +94,14 @@ pub fn apply(args:&[std::ffi::OsString])->R<()>{
  let dir=helper.parent().ok_or("Thiếu thư mục helper")?;
  if target.parent()!=Some(dir)||staged.parent()!=Some(dir)||staged.file_name().and_then(|x|x.to_str())!=Some(&format!(".pfd-{id}.staged.exe"))||helper.file_name().and_then(|x|x.to_str())!=Some(&format!(".pfd-{id}.helper.exe"))||target==helper||target==staged||target.extension().and_then(|x|x.to_str())!=Some("exe"){return Err("Đường dẫn cập nhật sai".into())}
  wait_parent(pid)?;
- if !crate::migration::inspect()?.safe()||crate::queue::Queue::open()?.unsent_count()?>0{return Err("Có dữ liệu chờ; hủy thay EXE".into())}
+ let instance=crate::storage::instance_lock()?;
+ check_rust_queue()?;
  let f=std::fs::File::open(&staged).map_err(err)?;let mut bytes=vec![];f.take(MAX+1).read_to_end(&mut bytes).map_err(err)?;
  if bytes.len() as u64>MAX||format!("{:x}",Sha256::digest(&bytes))!=digest{return Err("EXE stage không khớp SHA-256".into())}
  let backup=dir.join(format!(".pfd-{id}.backup.exe"));if backup.exists(){return Err("Backup đã tồn tại".into())}
  std::fs::rename(&target,&backup).map_err(err)?;
  if let Err(e)=std::fs::rename(&staged,&target){std::fs::rename(&backup,&target).map_err(err)?;return Err(err(e))}
+ drop(instance);
  if let Err(e)=std::process::Command::new(&target).spawn(){let _=std::fs::rename(&target,&staged);std::fs::rename(&backup,&target).map_err(err)?;return Err(err(e))}
  // Keep backup for manual rollback; do not delete it automatically.
  Ok(())

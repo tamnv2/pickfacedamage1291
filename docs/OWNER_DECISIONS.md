@@ -123,3 +123,5 @@ OWNER confirms the Project instructions now explicitly permit backend-only GET `
 - 06/12/2026: OWNER reports choosing 60-minute independent Apps Script trigger. Preserve this schedule; existing deployed approved-device due check is 30 minutes (separate mechanism). First source commit still unverified.
 
 - PFD-008 E083: honor hourly SKU shared due interval and independent trigger. Keep eight-digit report entry validation, preserve opaque source IDs in catalog and count incompatible rows; no change to existing manual import validation.
+
+- PFD-009: OWNER approves removing all C# queue gates from Rust-to-Rust upgrades, precise actual draft and Rust queue messages, preserve local data and old EXE. v2.1.5 client only.
