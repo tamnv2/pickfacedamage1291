@@ -11,7 +11,7 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
+    "branch": "work/pfd-011-v217",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
@@ -34,7 +34,7 @@
       "zip_digest": "sha256:54be91b9d47a5ca96dee6b738bd4a7cde8d2ff310b2bba5505413c62ed40f9bc",
       "source_commit": "16fe011b6a30f09227e194ce6312955e94b792c3"
     },
-    "next_change": "PFD-010_V216_EXPORT_PICKER_CI",
+    "next_change": "PFD-011_V217_CODE_IN_PROGRESS",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -72,12 +72,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E089"
+    "last_checkpoint": "PFD-001-E090"
   },
   "blockers": [
-    "Exact v2.1.6 CI and release pending; field export parity unverified."
+    "PFD-011 candidate not complete; CI, deploy and release pending."
   ],
   "next_actions": [
-    "Verify v2.1.6 exact build/release and test on actual device."
+    "Complete durable cache and regression tests; publish only after exact CI and Gateway deployment."
   ]
 }

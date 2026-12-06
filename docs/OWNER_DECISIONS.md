@@ -127,3 +127,5 @@ OWNER confirms the Project instructions now explicitly permit backend-only GET `
 - PFD-009: OWNER approves removing all C# queue gates from Rust-to-Rust upgrades, precise actual draft and Rust queue messages, preserve local data and old EXE. v2.1.5 client only.
 
 - PFD-010: OWNER requests fresh report data loaded upon Excel/BBBG click, then actual-day/shift selection like C#; keep list filters separate, exact selected dates, no source/backend change.
+
+- PFD-011: OWNER approves v2.1.7: prevent duplicate busy clicks, skip zero-record shift exports, cache-first incremental data and reduced background usage, mandatory fields and at least one image, operation-specific status, persistent device verification until explicit cancellation or revocation; retain 15-minute OWNER elevation, C# stable and scope.

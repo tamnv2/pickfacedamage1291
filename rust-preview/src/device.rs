@@ -50,6 +50,9 @@ fn load()->R<Identity>{
  }
  let id=format!("pc-{}",uuid::Uuid::new_v4().simple());let secret=nonce();save_protected(&p,&json!({"id":id,"binding":binding,"secret":secret}))?;Ok(Identity{id,secret})
 }
+pub fn save_owner_lease(lease:&str)->R<()>{let id=identity()?;if !hex(lease,64){return Err("Mã xác minh không hợp lệ".into())}save_protected(&path("owner-verification.dpapi")?,&json!({"id":id.id,"lease":lease}))}
+pub fn load_owner_lease()->R<Option<String>>{let id=identity()?;Ok(read_protected(&path("owner-verification.dpapi")?)?.filter(|v|v["id"]==id.id).and_then(|v|v["lease"].as_str().filter(|s|hex(s,64)).map(str::to_owned)))}
+pub fn clear_owner_lease(){if let Ok(p)=path("owner-verification.dpapi"){let _=std::fs::remove_file(p);}}
 pub fn machine_name()->String{std::env::var("COMPUTERNAME").ok().filter(|s|!s.is_empty()&&s.len()<=63&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'||b==b'.')).unwrap_or_else(||"Windows PC".into())}
 pub fn identity()->R<Identity>{ID.get_or_init(load).clone()}
 impl Identity{

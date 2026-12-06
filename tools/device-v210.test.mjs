@@ -192,3 +192,10 @@ test('OWNER controls retention; purge requires active OWNER, exact version and t
  assert.equal(f.run(f.a,'owner_trash_purge',{...p,expected_version:1}).conflict,true);assert.equal(f.c.pfd214PurgeOne_({},id,2,Date.now(),true).reason,'NOT_DUE');
  assert.equal(calls,0);assert.equal(f.run(f.a,'owner_trash_purge',p).deleted,true);assert.equal(calls,1);assert(row[31]);
 });
+
+ test('persistent verification keeps admin session short and cancellation invalidates lease',()=>{
+ const f=fake();f.run(f.a,'enroll');const lease_nonce='9'.repeat(64);const vn=new Date(Date.now()+420*60000),clock_code=String(vn.getUTCHours()).padStart(2,'0')+String(vn.getUTCMinutes()).padStart(2,'0')+'9876';
+ const grant=f.run(f.a,'owner_prepare',{password:'synthetic-test',lease_nonce,persistent:true});assert.equal(grant.persistent,true);assert.equal(grant.expires_at,Number.MAX_SAFE_INTEGER);assert.equal(f.run(f.a,'status').ever_owner,true);
+ const p={lease_nonce,clock_code,session_nonce:f.nonce};const session=f.run(f.a,'owner_start_code',p);assert(session.ttl_ms<=15*60*1000);f.run(f.a,'owner_end',{owner_nonce:f.nonce});assert(f.run(f.a,'owner_start_code',p).ttl_ms>0);
+ f.run(f.a,'owner_cancel_verification',{confirmed:true});assert.equal(f.run(f.a,'status').ever_owner,false);assert.throws(()=>f.run(f.a,'owner_start_code',p),/OWNER_REQUIRED/);
+ });

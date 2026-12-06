@@ -47,7 +47,7 @@ pub fn select_dates(rows:&[Value],dates:&[String],shift:&str,word:bool)->R<Vec<V
  for v in rows{let d=entry_date(v)?;available.insert(d);let sh=val(v,"shift");let sh=sh.trim();if selected.contains(&d)&&(shift=="Tất cả"&&(sh.eq_ignore_ascii_case("Ca 1")||sh.eq_ignore_ascii_case("Ca 2"))||shift!="Tất cả"&&sh.eq_ignore_ascii_case(shift)){out.push(v.clone());}}
  if !selected.is_subset(&available){return Err("Ngày chọn không có trong dữ liệu đã tải".into())}
  out.sort_by_key(|v|(val(v,"occurred_date"),v["hour"].as_u64().unwrap_or(0),v["minute"].as_u64().unwrap_or(0),val(v,"created_at")));
- if out.is_empty()&&!word{return Err("Không có phiếu phù hợp ngày/ca đã chọn".into())}Ok(out)
+ if out.is_empty(){return Err("Không có dữ liệu hư hỏng trong phạm vi đã chọn.".into())}Ok(out)
 }
 pub fn selected(rows:Vec<Value>,from:&str,to:&str,shift:&str)->R<Vec<Value>>{
  let a=NaiveDate::parse_from_str(from,"%Y-%m-%d").map_err(err)?;let b=NaiveDate::parse_from_str(to,"%Y-%m-%d").map_err(err)?;
@@ -187,5 +187,5 @@ mod tests{
 #[cfg(test)]mod export_picker_tests{use super::*;use serde_json::json;
 fn row(t:&str,shift:&str)->Value{json!({"created_at":t,"shift":shift,"occurred_date":"2026-12-01","hour":1,"minute":2})}
 #[test]fn actual_entry_dates_and_noncontiguous_selection(){let rows=vec![row("2026-12-01T18:00:00Z","Ca 1"),row("2026-12-02T18:00:00Z","Ca 2"),row("2026-12-03T18:00:00Z"," Ca 2 ")];let c=choices(&rows).unwrap();assert_eq!(c[0]["date"],"2026-12-04");assert_eq!(c[0]["ca2"],1);let d=vec!["2026-12-02".into(),"2026-12-04".into()];let s=select_dates(&rows,&d,"Tất cả",false).unwrap();assert_eq!(s.len(),2);assert_eq!(select_dates(&rows,&d,"Ca 2",false).unwrap().len(),1);assert!(select_dates(&rows,&d,"Ca 1",true).is_err());assert!(select_dates(&rows,&["2026-12-05".into()],"Tất cả",false).is_err());}
-#[test]fn bbbg_empty_selected_shift_has_header_without_fake_rows(){let rows=vec![row("2026-12-01T18:00:00Z","Ca 1")];assert!(select_dates(&rows,&["2026-12-02".into()],"Ca 2",true).unwrap().is_empty());let bytes=word_bytes_for_day(&[],NaiveDate::from_ymd_opt(2026,12,2).unwrap()).unwrap();let mut z=ZipArchive::new(Cursor::new(bytes)).unwrap();let mut xml=String::new();z.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();assert!(xml.contains("02/12/2026"));}
+#[test]fn bbbg_empty_selected_shift_has_header_without_fake_rows(){let rows=vec![row("2026-12-01T18:00:00Z","Ca 1")];assert!(select_dates(&rows,&["2026-12-02".into()],"Ca 2",true).is_err());let bytes=word_bytes_for_day(&[],NaiveDate::from_ymd_opt(2026,12,2).unwrap()).unwrap();let mut z=ZipArchive::new(Cursor::new(bytes)).unwrap();let mut xml=String::new();z.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();assert!(xml.contains("02/12/2026"));}
 }

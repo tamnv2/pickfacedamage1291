@@ -71,7 +71,7 @@ function deviceV211OwnerStartClock_(d,p){
 }
 // Temporary capability to activate OWNER from a verified machine.
 // The clock check is only meaningful when bound to this separate random grant.
-// No permanent owner flag; no stored password or Firebase token.
+// Persistent device verification is opt-in after admin password; active OWNER session remains 15 minutes. No stored password or Firebase token.
 const DEVICE_OWNER_LEASE_PREFIX_V212='PFD212_OWNER_LEASE_';
 const DEVICE_OWNER_LEASE_TTL_V212=60*60*1000;
 function deviceV212OwnerPrepare_(d,p){
@@ -81,10 +81,11 @@ function deviceV212OwnerPrepare_(d,p){
  return withGatewayLockV2_(()=>{
   const current=deviceV210Read_(d.device_id);
   if(!current||current.status==='revoked'||!deviceV210Equal_(current.digest,d.digest))throw Error('DEVICE_REVOKED');
-  const expires=Date.now()+DEVICE_OWNER_LEASE_TTL_V212,props=deviceV210Props_();
+  const persistent=p.persistent===true,expires=persistent?Number.MAX_SAFE_INTEGER:Date.now()+DEVICE_OWNER_LEASE_TTL_V212,props=deviceV210Props_();
   props.setProperty(DEVICE_OWNER_LEASE_PREFIX_V212+d.device_id,JSON.stringify({digest:sha256TextV140_(d.device_id+':'+p.lease_nonce),device_digest:d.digest,expires,owner_uid:auth.uid,owner_username:DEVICE_OWNER_USERNAME_V210}));
   props.deleteProperty(DEVICE_OWNER_PREFIX_V210+d.device_id);
-  return {verified:true,expires_at:expires};
+  if(persistent)deviceV213MarkOwner_(current);
+  return {verified:true,expires_at:expires,persistent};
  });
 }
 function deviceV212OwnerLease_(d,nonce){

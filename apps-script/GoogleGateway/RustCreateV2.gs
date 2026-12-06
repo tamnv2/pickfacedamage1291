@@ -79,6 +79,7 @@ function rustV2Create_(auth,payload) {
       rustV2Audit_(auth,r);
       return {report_id:r.report_id,change_seq:Number(old[20]||0),fingerprint:fp,images:existingImagesResultV140_(old)};
     }
+    if(auth.device_id&&input.images.length<1)throw new Error('Cần tối thiểu 1 ảnh hiện trạng.');
     if (findHardDeleteAuditV1410_(r.report_id)) throw new Error('Phiếu đã bị xóa trước đó, không tự khôi phục.');
     Object.assign(r,rustV2Catalog_(r.sku));
     r.base_unit=rustEffectiveBaseV2_(r.base_unit,r.base_override,null);
