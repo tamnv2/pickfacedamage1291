@@ -6,10 +6,14 @@ const PFD214_SKU_LEASE='PFD214_SKU_SOURCE_LEASE';
 const PFD214_SKU_DIRTY='PFD214_SKU_SOURCE_DIRTY';
 const PFD214_SKU_DUE='PFD214_SKU_NEXT_CHECK_MS';
 const PFD214_TRASH_DUE='PFD214_TRASH_NEXT_CHECK_MS';
-const PFD214_INTERVAL_MS=30*60*1000;
+const PFD214_INTERVAL_MS=60*60*1000;
+const PFD214_SOURCE_SCHEMA=2;
 const PFD214_SKU_SOURCE='D173 – Báo hàng / Confirm Picklist';
 const PFD214_SKU_HEADERS=['D173 Name','D173 Base Units','D173 Updated At','D173 Active'];
-function pfd214SkuSafe_(v,max){return typeof v==='string'&&v.length>0&&v.length<=max&&v.trim()===v&&!/^[=+@-]/.test(v)&&!/[\x00-\x1f]/.test(v);}
+// SKU is an opaque string in E309, not an eight-digit integer. Preserve exact IDs.
+function pfd214SkuId_(v){return typeof v==='string'&&v.length>0&&v.length<=128&&v.trim()===v&&!/^[=+@-]/.test(v)&&!/[\x00-\x1f\x7f]/.test(v);}
+function pfd214SkuText_(v,max,field){if(typeof v!=='string')throw Error('SKU_SOURCE_'+field+'_TYPE');const s=v.replace(/[\t\r\n]+/g,' ').trim();if(!s||s.length>max||/[\x00-\x1f\x7f]/.test(s))throw Error('SKU_SOURCE_'+field+'_INVALID');if(/^[=+@-]/.test(s))throw Error('SKU_SOURCE_'+field+'_FORMULA_PREFIX');return s;}
+function pfd214SkuRow_(item){if(!item||!pfd214SkuId_(item.sku))throw Error('SKU_SOURCE_SKU_INVALID');const product_name=pfd214SkuText_(item.product_name,500,'NAME'),base_unit=pfd214SkuText_(item.base_units,100,'UNIT');let source_updated_at;try{source_updated_at=pfd214SkuTime_(item.updated_at);}catch(_){throw Error('SKU_SOURCE_ROW_TIMESTAMP_INVALID');}return {sku:item.sku,product_name,base_unit,source_updated_at:source_updated_at||''};}
 function pfd214SkuTime_(v){if(v==null)return null;if(typeof v!=='string'||!Number.isFinite(Date.parse(v)))throw Error('SKU_SOURCE_TIMESTAMP_INVALID');return v;}
 function pfd214SkuInfo_(v){
  if(!v||!Number.isSafeInteger(v.count)||v.count<1||v.count>100000||typeof v.version!=='string'||!v.version||v.version.length>512||/[\x00-\x1f]/.test(v.version))throw Error('SKU_SOURCE_INFO_INVALID');
@@ -21,24 +25,23 @@ function pfd214StageSkuFull_(getJson,cached,clock){
  if(typeof getJson!=='function'||typeof clock!=='function')throw Error('SKU_SOURCE_TRANSPORT_REQUIRED');
  const before=pfd214SkuInfo_(getJson('/info')),checked_at=new Date(clock()).toISOString();
  if(cached&&cached.valid===true&&cached.version===before.version&&cached.count===before.count)return {unchanged:true,...before,checked_at};
- const rows=[],seen=new Set();let after='';
+ const rows=[],seen=new Set(),cursors=new Set();let after='',entry_eligible_count=0;
  for(let pageNo=0;pageNo<101;pageNo++){
   const page=getJson('/catalog?version='+encodeURIComponent(before.version)+'&limit=1000'+(after?'&after='+encodeURIComponent(after):''));
   if(!page||page.version!==before.version||page.count!==before.count||!Array.isArray(page.items)||page.items.length>1000||!(page.next_after===null||typeof page.next_after==='string'))throw Error('SKU_SOURCE_PAGE_INVALID');
   let last=after;
   for(const item of page.items){
-   // Pickface's existing WMS contract accepts eight decimal characters; no coercion.
-   if(!item||typeof item.sku!=='string'||!/^\d{8}$/.test(item.sku)||item.sku<=last||seen.has(item.sku)||!pfd214SkuSafe_(item.product_name,500)||!pfd214SkuSafe_(item.base_units,100)||!pfd214SkuTime_(item.updated_at))throw Error('SKU_SOURCE_ROW_INVALID');
-   last=item.sku;seen.add(item.sku);rows.push({sku:item.sku,product_name:item.product_name,base_unit:item.base_units,source_updated_at:item.updated_at});
+   const row=pfd214SkuRow_(item);if(seen.has(row.sku))throw Error('SKU_SOURCE_DUPLICATE');
+   last=row.sku;seen.add(row.sku);rows.push(row);if(/^\d{8}$/.test(row.sku))entry_eligible_count++;
    if(rows.length>before.count)throw Error('SKU_SOURCE_COUNT_MISMATCH');
   }
   if(page.next_after===null){
    const end=pfd214SkuInfo_(getJson('/info'));
    if(end.version!==before.version||end.count!==before.count||rows.length!==before.count||seen.size!==before.count)throw Error('SKU_SOURCE_CHANGED_DURING_PULL');
-   return {unchanged:false,...end,checked_at,last_successful_fetch_at:new Date(clock()).toISOString(),rows};
+   return {unchanged:false,...end,checked_at,last_successful_fetch_at:new Date(clock()).toISOString(),entry_eligible_count,non_entry_count:rows.length-entry_eligible_count,source_schema:PFD214_SOURCE_SCHEMA,rows};
   }
-  if(!page.items.length||page.next_after!==last||page.next_after<=after)throw Error('SKU_SOURCE_CURSOR_INVALID');
-  after=page.next_after;
+  if(!page.items.length||!pfd214SkuId_(page.next_after)||page.next_after!==last||page.next_after===after||cursors.has(page.next_after))throw Error('SKU_SOURCE_CURSOR_INVALID');
+  cursors.add(page.next_after);after=page.next_after;
  }
  throw Error('SKU_SOURCE_PAGE_LIMIT');
 }
@@ -73,7 +76,7 @@ function pfd214SkuMeta_(){
 // The exact namespace and two GET paths are the approved scope.
 function pfd214SkuTransport_(path){
  const props=PropertiesService.getScriptProperties();
- if(path!=='/info'&&!/^\/catalog\?version=[^&]+&limit=1000(?:&after=\d{8})?$/.test(path))throw Error('SKU_SOURCE_PATH_INVALID');
+ if(path!=='/info'){const m=/^\/catalog\?version=([^&]+)&limit=1000(?:&after=([^&]+))?$/.exec(path);if(!m)throw Error('SKU_SOURCE_PATH_INVALID');let version,cursor;try{version=decodeURIComponent(m[1]);cursor=m[2]===undefined?null:decodeURIComponent(m[2]);}catch(_){throw Error('SKU_SOURCE_PATH_INVALID');}if(!version||version.length>512||/[\x00-\x1f]/.test(version)||encodeURIComponent(version)!==m[1]||(cursor!==null&&(!pfd214SkuId_(cursor)||encodeURIComponent(cursor)!==m[2])))throw Error('SKU_SOURCE_PATH_INVALID');}
  const key=props.getProperty('PICKFACE_SKU_KEY')||'';
  if(!/^pfd1291_[a-f0-9]{64}$/.test(key))throw Error('SKU_SOURCE_KEY_MISSING');
  let response;try{response=UrlFetchApp.fetch(PFD214_SKU_NAMESPACE+path,{method:'get',headers:{Authorization:'Bearer '+key,Accept:'application/json'},followRedirects:false,validateHttpsCertificates:true,muteHttpExceptions:true});}catch(_){throw Error('SKU_SOURCE_NETWORK');}
@@ -112,22 +115,23 @@ function pfd214SkuCommit_(snapshot,cached,now){
 function pfdV214SkuMaintenance(force){
  const props=PropertiesService.getScriptProperties();
  const started=Date.now(),token=Utilities.getUuid();
- const due=Number(props.getProperty(PFD214_SKU_DUE)||0);
- if(force!==true&&due>started)return pfd214SkuMeta_();
+ const due=Number(props.getProperty(PFD214_SKU_DUE)||0),previous=pfd214SkuMeta_();
+ const needsSchema=previous.source_schema!==PFD214_SOURCE_SCHEMA&&previous.attempt_schema!==PFD214_SOURCE_SCHEMA;
+ if(force!==true&&!needsSchema&&due>started)return previous;
  const lease=withGatewayLockV2_(()=>{verifyFixedResources_();let old={};try{old=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');}catch(_){}
   if(Number(old.until||0)>started)return false;
   const next=Number(props.getProperty(PFD214_SKU_DUE)||0);
-  if(force!==true&&next>started)return false;
-  if(force===true&&Number(props.getProperty('PFD214_SKU_LAST_ATTEMPT_MS')||0)+60000>started)return false;
+  if(force!==true&&!needsSchema&&next>started)return false;
+  if((force===true||needsSchema)&&Number(props.getProperty('PFD214_SKU_LAST_ATTEMPT_MS')||0)+60000>started)return false;
   props.setProperty('PFD214_SKU_LAST_ATTEMPT_MS',String(started));props.setProperty(PFD214_SKU_LEASE,JSON.stringify({token,until:started+360000}));props.setProperty(PFD214_SKU_DUE,String(started+PFD214_INTERVAL_MS));return true;});
  if(!lease)return pfd214SkuMeta_();
  try{
-  const cached=pfd214SkuMeta_();if(props.getProperty(PFD214_SKU_DIRTY)==='1')cached.valid=false;
+  const cached=pfd214SkuMeta_();if(props.getProperty(PFD214_SKU_DIRTY)==='1'||cached.source_schema!==PFD214_SOURCE_SCHEMA)cached.valid=false;
   const snapshot=pfd214StageSkuFull_(pfd214SkuTransport_,cached,Date.now);
   return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token!==token||Date.now()>=cur.until)throw Error('SKU_SOURCE_LEASE_EXPIRED');return pfd214SkuCommit_(snapshot,cached,new Date().toISOString());});
  }catch(e){
   const msg=String(e&&e.message||''),status=/^SKU_SOURCE_[A-Z0-9_]+$/.test(msg)?msg:'SKU_SOURCE_FAILED';
-  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));if(status!=='SKU_SOURCE_HTTP_401'&&status!=='SKU_SOURCE_HTTP_403'&&status!=='SKU_SOURCE_KEY_MISSING')props.setProperty(PFD214_SKU_DUE,String(Date.now()+5*60*1000));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
+  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,attempt_schema:PFD214_SOURCE_SCHEMA,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));if(status!=='SKU_SOURCE_HTTP_401'&&status!=='SKU_SOURCE_HTTP_403'&&status!=='SKU_SOURCE_KEY_MISSING')props.setProperty(PFD214_SKU_DUE,String(Date.now()+5*60*1000));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
  }finally{withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token)props.deleteProperty(PFD214_SKU_LEASE);});}
 }
 // Optional independent time trigger and approved-client fallback share due checks.
@@ -135,4 +139,7 @@ function pfd214TrashIfDue_(){const props=PropertiesService.getScriptProperties()
 function pfdV214Maintenance(){let sku={status:'SKU_SOURCE_FAILED'},trash={processed:0,failed:0};try{sku=pfdV214SkuMaintenance(false);}catch(_){}try{trash=pfd214TrashIfDue_();}catch(_){trash.failed=1;}return {sku_status:sku.status,trash_processed:trash.processed||0,trash_failed:trash.failed||0};}
 function pfd214ApprovedProductMaintenance_(auth,p,force){deviceV210AssertApproved_(auth);if(!Number.isSafeInteger(p.products_after)||p.products_after<0)throw Error('SKU_CURSOR_INVALID');try{pfdV214SkuMaintenance(force===true);}catch(_){}try{pfd214TrashIfDue_();}catch(_){}return withGatewayLockV2_(()=>rustSyncPagesV2_(auth,p));}
 // Anonymous health exposes a boolean only, never source or business data.
-function pfd214SkuReady_(){const meta=pfd214SkuMeta_();return meta.valid===true&&meta.status==='OK'&&typeof meta.last_successful_fetch_at==='string';}
+function pfd214SkuReady_(){const meta=pfd214SkuMeta_();return meta.valid===true&&meta.status==='OK'&&meta.source_schema===PFD214_SOURCE_SCHEMA&&typeof meta.last_successful_fetch_at==='string';}
+
+// Owner-only Apps Script editor function; never exposed as a public operation.
+function pfdV214SkuRetryNow(){const m=pfdV214SkuMaintenance(true);console.log(JSON.stringify({status:m.status||'UNKNOWN',count:m.count||0,base_units_count:m.base_units_count||0,entry_eligible_count:m.entry_eligible_count||0,non_entry_count:m.non_entry_count||0}));return {status:m.status||'UNKNOWN'};}

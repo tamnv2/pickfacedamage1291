@@ -34,7 +34,7 @@
       "zip_digest": "sha256:ba2e8aa180f6554d581b65485dd17c607dbf8d00bcc0f2ff7ba09876566f32cd",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.3"
     },
-    "next_change": "PFD-008_DEPLOYED_WAITING_AUTHENTICATED_SOURCE_RECEIPT",
+    "next_change": "PFD-008_ROW_CONTRACT_FIX",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -66,15 +66,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E082"
+    "last_checkpoint": "PFD-001-E083"
   },
   "blockers": [
-    "OWNER reports 60-minute timer selection and manually ran pfdV214SkuMaintenance; completion log alone does not establish success. Scoped SKU_Catalog still has eight columns, no D173 provenance columns. Exact backend metadata status needed.",
-    "Production release job gated on positive authenticated source receipt; v2.1.4 not verified published. Existing backend shared due interval remains 30 minutes when approved devices poll."
+    "Exact offending source field unknown; patched parser and field-specific diagnostics not yet live. No release."
   ],
   "next_actions": [
-    "Verify trigger points to pfdV214Maintenance (combined SKU/trash), read only status from PFD214_SKU_SOURCE_META in Script Properties without exposing any keys, diagnose source failure or skip.",
-    "Preserve owner-selected hourly independent trigger; do not claim all active-device polling is hourly while deployed shared due interval is 30 minutes.",
-    "Verify release receipt once source commit is successful."
+    "Run CI, deploy scoped patch, run source retry and verify full receipt, release."
   ]
 }

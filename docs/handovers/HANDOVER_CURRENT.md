@@ -133,6 +133,3 @@ NEXT ACTION:
 2. Tạo 1 phiếu thử với PNG lớn và kiểm tra ảnh trên Drive + khả năng zoom thực tế.
 3. Đối chiếu log `IMAGE_UPLOAD_OPTIMIZED` để xem dung lượng trước/sau.
 4. Nếu ảnh thực tế đạt chất lượng, giữ cấu hình 2560 px / JPEG 90%.
-
-## PFD-008 / E081 — 06/12/2026
-Gateway Apps Script v32 deployed; exact v2.1.4 candidate CI passed (Gateway 52/52, Rust 40 + Windows DOM/tray). D173 scope authorized; consumer readiness still pending at checkpoint. No v2.1.4 official release verified. Run 47644156823 gates publication on source readiness. OWNER may run `pfdV214Maintenance` in the existing bound Apps Script and install a 30-minute time-driven trigger; no new OAuth scope or additional resource required. Keep v2.1.3 until release confirmed.

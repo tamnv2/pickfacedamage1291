@@ -32,14 +32,14 @@ jobs:
         run: |
           set -euo pipefail
           REPO=tamnv2/pickfacedamage1291
-          SOURCE=caead7147a0e5b2ba9f9b5ed4ef7edcd5be5d15c
-          RUN=47644067321
+          SOURCE=6df114c4e7ddbdf7b8296424fb421233d6025b1d
+          RUN=47645704592
           python3 tools/project_memory_guard.py
           git fetch --no-tags origin "$SOURCE"
           git diff --exit-code "$SOURCE" HEAD -- rust-preview runtime-config.json src apps-script firebase tools
           for attempt in $(seq 1 76); do
             gh api "repos/$REPO/actions/runs/$RUN" > run.json
-            python3 -c 'import json; r=json.load(open("run.json")); assert r["head_sha"]=="caead7147a0e5b2ba9f9b5ed4ef7edcd5be5d15c" and r["head_branch"]=="work/pfd-008-v214"'
+            python3 -c 'import json; r=json.load(open("run.json")); assert r["head_sha"]=="6df114c4e7ddbdf7b8296424fb421233d6025b1d" and r["head_branch"]=="work/pfd-008-v214"'
             STATUS=$(python3 -c 'import json; print(json.load(open("run.json"))["status"])')
             if [ "$STATUS" = completed ]; then break; fi
             sleep 15
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: pfd-v214-verified-exe
-          run-id: 47644067321
+          run-id: 47645704592
           github-token: ${{ github.token }}
           path: verified
       - name: Verify package before production deploy
@@ -97,8 +97,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/project_memory_guard.py
-          BASE=6e5ae4b33aa039119f0853eb0d043e5e63a04290
-          test "$(git diff --name-only "$BASE" HEAD -- apps-script/GoogleGateway | sort)" = "$(printf '%s\n' apps-script/GoogleGateway/Code.gs apps-script/GoogleGateway/DeviceV210.gs apps-script/GoogleGateway/HardDeleteV1410.gs apps-script/GoogleGateway/SkuSourceV214.gs)"
+          BASE=caead7147a0e5b2ba9f9b5ed4ef7edcd5be5d15c
+          test "$(git diff --name-only "$BASE" HEAD -- apps-script/GoogleGateway | sort)" = "$(printf '%s\n' apps-script/GoogleGateway/SkuSourceV214.gs)"
           git diff --exit-code "$BASE" HEAD -- runtime-config.json src firebase
           node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs
 
@@ -210,8 +210,8 @@ jobs:
           REMOTE="$REMOTE" python3 - <<'PY'
           import os, pathlib, subprocess, json
           root=pathlib.Path(os.environ['REMOTE'])/'source'
-          approved=['6e5ae4b33aa039119f0853eb0d043e5e63a04290','caead7147a0e5b2ba9f9b5ed4ef7edcd5be5d15c']
-          if os.environ.get('PREVIOUS_VERSION')!='31': raise SystemExit('Expected deployed Apps Script version 31')
+          approved=['caead7147a0e5b2ba9f9b5ed4ef7edcd5be5d15c','6df114c4e7ddbdf7b8296424fb421233d6025b1d']
+          if os.environ.get('PREVIOUS_VERSION')!='32': raise SystemExit('Expected deployed Apps Script version 32')
           files={p.name:p for p in root.iterdir() if p.is_file()}
           def matches(old):
               expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
@@ -228,7 +228,7 @@ jobs:
                   if not equal: return False
               return set(files)==allowed
           if not any(matches(old) for old in approved): raise SystemExit('Remote source drift: not an approved exact baseline')
-          print('Remote HEAD matches exact approved baseline or exact previously pushed candidate; deployed version separately verified as 31.')
+          print('Remote HEAD matches exact approved baseline or exact previously pushed candidate; deployed version separately verified as 32.')
           PY
 
       - name: Push GAS source
@@ -393,7 +393,7 @@ jobs:
             fi
             sleep 20
           done
-          echo 'No complete authenticated source sync receipt yet. Open an approved Rust client or run the scoped clock maintenance from Apps Script. Do not publish.'
+          echo 'No complete authenticated source sync receipt yet. Open an approved Rust client or run pfdV214SkuRetryNow from the scoped Apps Script editor. Do not publish.'
           exit 1
 
   publish-v214:
@@ -409,7 +409,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: pfd-v214-verified-exe
-          run-id: 47644067321
+          run-id: 47645704592
           github-token: ${{ github.token }}
           path: verified
       - name: Verify and package exact tested EXE
@@ -434,7 +434,7 @@ jobs:
               z.write(v/'tray-result.json','tray-result.json')
               z.write(v/'webview-result.json','webview-result.json')
           (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
-          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.4','source_sha':'caead7147a0e5b2ba9f9b5ed4ef7edcd5be5d15c','ci_run':47644067321,'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS','d173_consumer_complete_snapshot_receipt':'PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.4','source_sha':'6df114c4e7ddbdf7b8296424fb421233d6025b1d','ci_run':47645704592,'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS','d173_consumer_complete_snapshot_receipt':'PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
           PY
           cp verified/webview-result.json publish/webview-result.json
           (cd publish && sha256sum -c SHA256SUMS.txt)

@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E082",
+  "last_checkpoint": "PFD-001-E083",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1576,6 +1576,24 @@
         "OWNER screenshot, 06/12/2026",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47644156823"
       ]
+    },
+    {
+      "id": "PFD-001-E083",
+      "date_vn": "2026-12-06",
+      "topic": "D173 live row validation failure and E309 parser compatibility",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER supplied status SKU_SOURCE_ROW_INVALID at 18:41:42 VN; source-readback workflow failed, publish skipped. Existing catalog retained.",
+        "Old parser incorrectly assumed every D173 ID was exactly eight digits and required canonical trim/non-null row timestamp. E309 declares opaque string SKU. New parser validates opaque bounded IDs without coercion; normalizes whitespace in display name/unit, accepts absent source row timestamp as unknown, reports sanitized field error; full count/version fence retained. No independent evidence of which actual field triggered prior failure.",
+        "Business report entry still exactly eight digits; non-entry-compatible source IDs retained in catalog and separately counted. One-hour shared due interval matches OWNER trigger. Manual editor retry returns sanitized status/count only."
+      ],
+      "next_action": "Run exact candidate CI and deploy Gateway patch on v32 baseline, validate live source receipt and publish v2.1.4.",
+      "evidence": [
+        "OWNER status SKU_SOURCE_ROW_INVALID",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47644156823"
+      ]
     }
   ],
   "resume": {
@@ -1608,13 +1626,10 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "OWNER reports 60-minute timer selection and manually ran pfdV214SkuMaintenance; completion log alone does not establish success. Scoped SKU_Catalog still has eight columns, no D173 provenance columns. Exact backend metadata status needed.",
-      "Production release job gated on positive authenticated source receipt; v2.1.4 not verified published. Existing backend shared due interval remains 30 minutes when approved devices poll."
+      "Exact offending source field unknown; patched parser and field-specific diagnostics not yet live. No release."
     ],
     "next_actions": [
-      "Verify trigger points to pfdV214Maintenance (combined SKU/trash), read only status from PFD214_SKU_SOURCE_META in Script Properties without exposing any keys, diagnose source failure or skip.",
-      "Preserve owner-selected hourly independent trigger; do not claim all active-device polling is hourly while deployed shared due interval is 30 minutes.",
-      "Verify release receipt once source commit is successful."
+      "Run CI, deploy scoped patch, run source retry and verify full receipt, release."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
