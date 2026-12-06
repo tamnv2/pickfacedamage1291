@@ -45,7 +45,7 @@ fn main() -> eframe::Result<()> {
  if let Err(e)=storage::root(){let _=rfd::MessageDialog::new().set_title("Không mở được dữ liệu local").set_description(&e).set_level(rfd::MessageLevel::Error).show();return Ok(())}
  let auto=args.get(1).and_then(|v|v.to_str())==Some("--autostart");
  #[cfg(all(windows,feature="webview"))]
- if args.get(1).and_then(|x|x.to_str())==Some("--webview-candidate"){if let Err(e)=webview::run(auto,None){let _=rfd::MessageDialog::new().set_title("Không mở được WebView2").set_description(&e).show();}return Ok(())}
+ {if let Err(e)=webview::run(auto,None){let _=rfd::MessageDialog::new().set_title("Không mở được Pickface Damage 1291").set_description(format!("Cần Microsoft Edge WebView2 Runtime và khay hệ thống Windows. {e}")).show();}return Ok(())}
  let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1408.,1006.]).with_min_inner_size([980.,680.]).with_icon(std::sync::Arc::new(egui::IconData{rgba:icon_art::rgba(64),width:64,height:64})),..Default::default()};
  eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(move |cc|{
   configure_style(&cc.egui_ctx);

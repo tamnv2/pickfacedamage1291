@@ -1147,7 +1147,7 @@ impl LiveUi{
  pub fn web_take_image(&mut self)->Option<String>{self.web_image.take()}
  pub fn web_snapshot(&self)->Value{
   let p=self.profile.as_ref();let ever=crate::device::ever_owner()&&p.is_some()&&!self.offline;
-  let mut reports:Vec<Value>=self.reports.values().cloned().collect();
+  let mut reports:Vec<Value>=if p.is_some(){self.reports.values().cloned().collect()}else{vec![]};
   for item in &self.pending{if !self.reports.contains_key(&item.id){let mut r=item.report.clone();r["report_id"]=json!(item.id);r["_local_status"]=json!(item.status);r["_local_error"]=json!(item.message);reports.push(r);}}
   let pending=self.pending.iter().filter(|x|x.status!="SYNCED").map(|x|json!({"id":x.id,"sku":x.sku,"status":x.status,"message":x.message})).collect::<Vec<_>>();
   let edits=self.edit_queue.iter().filter(|(_,_,s,_)|s!="SYNCED").map(|(id,desired,status,msg)|json!({"id":id,"desired":desired["report"],"remote":self.reports.get(&string(&desired["report"],"report_id")),"status":status,"message":msg})).collect::<Vec<_>>();
