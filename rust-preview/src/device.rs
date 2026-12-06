@@ -7,6 +7,9 @@ const PREFIX:&str="pfd210:";
 const MAX_OFFLINE:i64=8*3600;
 #[derive(Clone)]pub struct Identity{pub id:String,secret:String}
 static ID:OnceLock<R<Identity>>=OnceLock::new();
+static EVER_OWNER:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+pub fn ever_owner()->bool{EVER_OWNER.load(std::sync::atomic::Ordering::Acquire)}
+pub fn set_ever_owner(value:bool){EVER_OWNER.store(value,std::sync::atomic::Ordering::Release);}
 pub fn nonce()->String{uuid::Uuid::new_v4().simple().to_string()+&uuid::Uuid::new_v4().simple().to_string()}
 fn hex(s:&str,n:usize)->bool{s.len()==n&&s.bytes().all(|x|x.is_ascii_digit()||(b'a'..=b'f').contains(&x))}
 fn valid_id(s:&str)->bool{s.strip_prefix("pc-").is_some_and(|v|hex(v,32))}
@@ -71,7 +74,7 @@ pub fn wrap(mut body:Value)->R<Value>{
  Ok(json!({"action":"device_v210","operation":op,"device":device,"payload":payload}))
 }
 pub fn is_token(s:&str)->bool{s.starts_with(PREFIX)}
-pub fn status(c:&reqwest::blocking::Client,id:&Identity,op:&str)->R<Value>{crate::live::post(c,id.envelope(op,json!({})))}
+pub fn status(c:&reqwest::blocking::Client,id:&Identity,op:&str)->R<Value>{let r=crate::live::post(c,id.envelope(op,json!({})));match &r{Ok(v)=>set_ever_owner(v["ever_owner"]==true),Err(e) if e.starts_with("AUTH_REVOKED:")=>set_ever_owner(false),_=>{}}r}
 pub fn request(op:&str,payload:Value)->R<Value>{let id=identity()?;let route=crate::network::route_now()?;let c=crate::live::client(true,&route)?;crate::live::post(&c,id.envelope(op,payload))}
 pub fn report_operation_id(uid:&str,action:&str,report:&Value,version:&Value)->String{
  let hash=format!("{:x}",Sha256::digest(serde_json::to_vec(&json!([uid,action,report,version])).unwrap_or_default()));
