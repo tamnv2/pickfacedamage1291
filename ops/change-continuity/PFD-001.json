@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E084",
+  "last_checkpoint": "PFD-001-E085",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1612,6 +1612,22 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47645704592",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47645757213"
       ]
+    },
+    {
+      "id": "PFD-001-E085",
+      "date_vn": "2026-12-06",
+      "topic": "E309 parser fix Gateway v33 deployed",
+      "kind": "STATUS",
+      "status": "DEPLOYED",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate CI Windows and Gateway success; 54 tests Gateway. Production deployment job success; pinned deployment @33, live capabilities/auth rejection and C# stable metadata PASS.",
+        "Source-readback state: {\"candidate\":\"success\",\"deploy\":\"success\",\"source-readback\":\"in_progress\"}. No official release or successful full source merge verified at checkpoint. Owner-only retry function available; hourly schedule configured in code."
+      ],
+      "next_action": "OWNER can refresh scoped Apps Script editor and run pfdV214SkuRetryNow once, capturing only sanitized status/count. Existing hourly trigger unchanged. Verify source receipt and release readback.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47645757213"
+      ]
     }
   ],
   "resume": {
@@ -1644,12 +1660,11 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Previous D173 source row validation failed; exact offending field unknown. New source parser synthetic Gateway tests 54/54 PASS. Local SKU_Catalog aggregate: 3063 rows, zero duplicate, five non-eight-digit, no D173 provenance columns at readback.",
-      "Latest exact CI and production deployment status recorded in working.pfd008_ci and pfd008_deploy_steps. No live successful source receipt or official v2.1.4 confirmed at checkpoint."
+      "Gateway v33 deployed and verified; full source snapshot receipt pending. Exact initial offending field was not independently observed; new field-specific diagnostics and hourly schedule deployed.",
+      "Official v2.1.4 release not yet confirmed."
     ],
     "next_actions": [
-      "Verify run 47645757213 deploy job passes on v32 baseline. When deploy PASS, OWNER can use new editor function pfdV214SkuRetryNow (no code edits) to bypass due check and obtain safe status/count, or approved device polling/clock trigger performs first pull.",
-      "Verify live schema-2 source receipt and official v2.1.4 release tag/asset. If source-readback timed out and source receipt later succeeds, rerun failed jobs only."
+      "OWNER can refresh scoped Apps Script editor and run pfdV214SkuRetryNow once, capturing only sanitized status/count. Existing hourly trigger unchanged. Verify source receipt and release readback."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

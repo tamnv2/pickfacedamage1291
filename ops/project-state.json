@@ -16,7 +16,7 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V32_LIVE_VERIFIED",
+    "deploy": "GAS_V33_LIVE_VERIFIED",
     "ci": "PFD007_WINDOWS_39_GATEWAY_41_WEBVIEW_DOM_TRAY_PASS",
     "runtime": "V2_1_3_EXE_SYNTHETIC_WEBVIEW_DOM_NATIVE_TRAY_SELFTEST_PASS",
     "field": "NOT_ASSESSED_V213",
@@ -34,7 +34,7 @@
       "zip_digest": "sha256:ba2e8aa180f6554d581b65485dd17c607dbf8d00bcc0f2ff7ba09876566f32cd",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.3"
     },
-    "next_change": "PFD-008_ROW_FIX_RELEASE_GATE",
+    "next_change": "PFD-008_V33_SOURCE_RECEIPT_PENDING",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -60,7 +60,8 @@
     "pfd008_owner_timer_interval_minutes": 60,
     "pfd008_deploy_steps": {
       "candidate": "success",
-      "deploy": "queued"
+      "deploy": "success",
+      "source-readback": "in_progress"
     }
   },
   "change_control": {
@@ -70,14 +71,13 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E084"
+    "last_checkpoint": "PFD-001-E085"
   },
   "blockers": [
-    "Previous D173 source row validation failed; exact offending field unknown. New source parser synthetic Gateway tests 54/54 PASS. Local SKU_Catalog aggregate: 3063 rows, zero duplicate, five non-eight-digit, no D173 provenance columns at readback.",
-    "Latest exact CI and production deployment status recorded in working.pfd008_ci and pfd008_deploy_steps. No live successful source receipt or official v2.1.4 confirmed at checkpoint."
+    "Gateway v33 deployed and verified; full source snapshot receipt pending. Exact initial offending field was not independently observed; new field-specific diagnostics and hourly schedule deployed.",
+    "Official v2.1.4 release not yet confirmed."
   ],
   "next_actions": [
-    "Verify run 47645757213 deploy job passes on v32 baseline. When deploy PASS, OWNER can use new editor function pfdV214SkuRetryNow (no code edits) to bypass due check and obtain safe status/count, or approved device polling/clock trigger performs first pull.",
-    "Verify live schema-2 source receipt and official v2.1.4 release tag/asset. If source-readback timed out and source receipt later succeeds, rerun failed jobs only."
+    "OWNER can refresh scoped Apps Script editor and run pfdV214SkuRetryNow once, capturing only sanitized status/count. Existing hourly trigger unchanged. Verify source receipt and release readback."
   ]
 }
