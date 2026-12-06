@@ -49,13 +49,14 @@ function pfd218LogPage_(d,p){
  assertHasParent_(folder,CFG.ROOT_FOLDER_ID,'thư mục Logs');
  const since=Number(p.since||0);
  if(!Number.isSafeInteger(since)||since<0||since>Date.now())throw Error('LOG_CURSOR_INVALID');
- const cache=CacheService.getScriptCache(),key='PFD218_LOG_ITER_'+d.device_id;
+ const cache=CacheService.getScriptCache(),prefix='PFD218_LOG_ITER_'+d.device_id+'_';
  let saved=null,iterator,started,token;
  if(p.cursor){
-  try{saved=JSON.parse(cache.get(key)||'null');}catch(_){}
+  if(!/^[a-f0-9-]{36}$/i.test(String(p.cursor)))throw Error('LOG_CURSOR_INVALID');
+  try{saved=JSON.parse(cache.get(prefix+p.cursor)||'null');}catch(_){}
   if(!saved||saved.cursor!==p.cursor||saved.since!==since)return {restart:true};
   try{iterator=DriveApp.continueFileIterator(saved.token);}catch(_){return {restart:true};}
-  started=saved.started;token=saved.cursor;
+  started=saved.started;token=Utilities.getUuid();
  }else{
   started=Date.now();token=Utilities.getUuid();
   const query="trashed = false"+(since>0?" and modifiedDate > '"+new Date(Math.max(0,since-60000)).toISOString()+"'":"");
@@ -72,6 +73,6 @@ function pfd218LogPage_(d,p){
   entries.push({id:file.getId(),name:file.getName(),modified:file.getLastUpdated().getTime(),size,encoding:'gzip',body:Utilities.base64Encode(compressed.getBytes())});
  }
  const more=iterator.hasNext();
- if(more)cache.put(key,JSON.stringify({cursor:token,token:iterator.getContinuationToken(),since,started}),21600);else cache.remove(key);
+ if(more)cache.put(prefix+token,JSON.stringify({cursor:token,token:iterator.getContinuationToken(),since,started}),21600);
  return {entries,cursor:more?token:null,watermark:started,has_more:more};
 }

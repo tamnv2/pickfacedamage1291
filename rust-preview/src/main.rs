@@ -3,6 +3,7 @@ mod live;
 mod queue;
 mod export;
 mod cache;
+mod local_store;
 mod import;
 mod migration;
 mod updater;
