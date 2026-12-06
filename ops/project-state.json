@@ -26,15 +26,15 @@
     "rewrite": "V2_1_3_OFFICIAL_OPT_IN_PUBLISHED",
     "source_sha": "6e5ae4b33aa039119f0853eb0d043e5e63a04290",
     "release": {
-      "tag": "v2.1.4",
-      "published_at": "2026-12-06T11:57:16Z",
-      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.4",
-      "workflow_run": 47645757213,
-      "zip_bytes": 6968569,
-      "zip_digest": "sha256:518b7a14856d78ad4d82e2ed5db94a2fafb925c9cb598e06352c4630910dc901",
-      "source_commit": "f5c33501685856b5f30d29bc41e38af8c99bb0fd"
+      "tag": "v2.1.5",
+      "published_at": "2026-12-06T12:24:22Z",
+      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.5",
+      "workflow_run": 47648406121,
+      "zip_bytes": 6959900,
+      "zip_digest": "sha256:54be91b9d47a5ca96dee6b738bd4a7cde8d2ff310b2bba5505413c62ed40f9bc",
+      "source_commit": "16fe011b6a30f09227e194ce6312955e94b792c3"
     },
-    "next_change": "PFD-009_V215_UPDATER_FIX_CI",
+    "next_change": "PFD-010_V216_EXPORT_PICKER_CI",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -72,12 +72,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E088"
+    "last_checkpoint": "PFD-001-E089"
   },
   "blockers": [
-    "v2.1.5 exact build and publication pending; actual device field update not yet verified."
+    "Exact v2.1.6 CI and release pending; field export parity unverified."
   ],
   "next_actions": [
-    "Verify PFD009 workflow and official release receipt. Blocked older Rust updater requires manual EXE replacement once, keeping data and backup."
+    "Verify v2.1.6 exact build/release and test on actual device."
   ]
 }

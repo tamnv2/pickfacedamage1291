@@ -34,6 +34,21 @@ pub fn default_filename(word:bool,from:&str,to:&str,shift:&str)->R<String>{
  Ok(format!("Thông tin hàng hư hỏng Pickface 1291 {day}{suffix}.xlsx"))
 }
 pub fn unique_path(path:&Path)->R<std::path::PathBuf>{if !path.exists(){return Ok(path.to_path_buf())}let stem=path.file_stem().and_then(|x|x.to_str()).ok_or("Tên file không hợp lệ")?;let ext=path.extension().and_then(|x|x.to_str()).ok_or("Thiếu phần mở rộng")?;for i in 2..10000{let p=path.with_file_name(format!("{stem} ({i}).{ext}"));if !p.exists(){return Ok(p)}}Err("Không thể tạo tên file không trùng".into())}
+pub fn choices(rows:&[Value])->R<Vec<Value>>{
+ let mut counts=std::collections::BTreeMap::<NaiveDate,(usize,usize,usize)>::new();
+ for r in rows{let d=entry_date(r)?;let n=counts.entry(d).or_default();n.0+=1;let sh=val(r,"shift");if sh.trim().eq_ignore_ascii_case("Ca 1"){n.1+=1;}else if sh.trim().eq_ignore_ascii_case("Ca 2"){n.2+=1;}}
+ Ok(counts.into_iter().rev().map(|(d,(total,ca1,ca2))|serde_json::json!({"date":d.to_string(),"total":total,"ca1":ca1,"ca2":ca2})).collect())
+}
+pub fn select_dates(rows:&[Value],dates:&[String],shift:&str,word:bool)->R<Vec<Value>>{
+ if dates.is_empty()||word&&dates.len()!=1||!matches!(shift,"Tất cả"|"Ca 1"|"Ca 2"){return Err("Chọn ngày và ít nhất một ca hợp lệ".into())}
+ let selected:std::collections::BTreeSet<_>=dates.iter().map(|d|NaiveDate::parse_from_str(d,"%Y-%m-%d").map_err(err)).collect::<R<_>>()?;
+ if selected.len()!=dates.len(){return Err("Ngày chọn bị trùng".into())}
+ let mut available=std::collections::BTreeSet::new();let mut out=vec![];
+ for v in rows{let d=entry_date(v)?;available.insert(d);let sh=val(v,"shift");let sh=sh.trim();if selected.contains(&d)&&(shift=="Tất cả"&&(sh.eq_ignore_ascii_case("Ca 1")||sh.eq_ignore_ascii_case("Ca 2"))||shift!="Tất cả"&&sh.eq_ignore_ascii_case(shift)){out.push(v.clone());}}
+ if !selected.is_subset(&available){return Err("Ngày chọn không có trong dữ liệu đã tải".into())}
+ out.sort_by_key(|v|(val(v,"occurred_date"),v["hour"].as_u64().unwrap_or(0),v["minute"].as_u64().unwrap_or(0),val(v,"created_at")));
+ if out.is_empty()&&!word{return Err("Không có phiếu phù hợp ngày/ca đã chọn".into())}Ok(out)
+}
 pub fn selected(rows:Vec<Value>,from:&str,to:&str,shift:&str)->R<Vec<Value>>{
  let a=NaiveDate::parse_from_str(from,"%Y-%m-%d").map_err(err)?;let b=NaiveDate::parse_from_str(to,"%Y-%m-%d").map_err(err)?;
  if a>b{return Err("Khoảng ngày không hợp lệ".into())}
@@ -66,9 +81,9 @@ fn make_cell(xml:&str,c:Node<'_, '_>,value:&str,center:bool)->R<String>{
  let run=p.descendants().filter(|n|w(*n,"rPr")).last().map(|n|&xml[n.range()]).unwrap_or("");
  Ok(format!("<w:tc>{props}<w:p><w:pPr>{pr}<w:jc w:val=\"{}\"/></w:pPr><w:r>{run}<w:t xml:space=\"preserve\">{}</w:t></w:r></w:p></w:tc>",if center{"center"}else{"left"},esc(value)))
 }
-fn word_bytes(rows:&[Value])->R<Vec<u8>>{
- if rows.is_empty(){return Err("Không có dữ liệu".into());}
- let day=entry_date(&rows[0])?;for r in rows{if entry_date(r)?!=day{return Err("BBBG chỉ xuất đúng một ngày nhập thực tế".into());}}
+fn word_bytes(rows:&[Value])->R<Vec<u8>>{let day=entry_date(rows.first().ok_or("Không có dữ liệu")?)?;word_bytes_for_day(rows,day)}
+fn word_bytes_for_day(rows:&[Value],day:NaiveDate)->R<Vec<u8>>{
+ for r in rows{if entry_date(r)?!=day{return Err("BBBG chỉ xuất đúng một ngày nhập thực tế".into());}}
  let template=decode_source(include_str!("../../src/PickfaceDamage1291/BbbgInventoryTemplateV1424.cs"))?;
  let logo=decode_source(include_str!("../../src/PickfaceDamage1291/BbbgOfficialLogoV1425.cs"))?;
  if format!("{:x}",Sha256::digest(&logo))!="e7db98ba6e61285462d09f99ba8c44d437b7ad633f9c949cd17e9a3a2dc3e8e2"{return Err("Logo OWNER không đúng SHA-256".into());}
@@ -118,6 +133,7 @@ fn word_bytes(rows:&[Value])->R<Vec<u8>>{
  Ok(out.finish().map_err(err)?.into_inner())
 }
 pub fn word(path:&Path,rows:&[Value])->R<()>{let bytes=word_bytes(rows)?;std::fs::write(path,bytes).map_err(err)}
+pub fn word_for_day(path:&Path,rows:&[Value],day:&str)->R<()>{let bytes=word_bytes_for_day(rows,NaiveDate::parse_from_str(day,"%Y-%m-%d").map_err(err)?)?;let mut f=std::fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(err)?;std::io::Write::write_all(&mut f,&bytes).map_err(err)}
 fn image_slots(count:usize)->Vec<(u32,u32,u32,u32)>{let(w,h,g,p)=(333u32,178u32,6u32,6u32);let mut out=vec![];let mut row=|n:usize,y:u32,hh:u32|{if n==0{return}let n=n as u32;let sw=if n==1&&count>2{w.min(160)}else{(w-g*(n-1))/n};let x=p+(w-sw*n-g*(n-1))/2;for i in 0..n{out.push((x+i*(sw+g),y,sw,hh));}};if count<=2{row(count,p,h)}else{let top=if count==5{3}else{2};let hh=(h-g)/2;row(top,p,hh);row(count-top,p+hh+g,hh)}out}
 pub fn excel(path:&Path,rows:&[Value],from:&str,to:&str,shift:&str,mut load:impl FnMut(&Value)->R<Vec<u8>>)->R<()>{
  if rows.is_empty(){return Err("Không có dữ liệu".into())}
@@ -167,3 +183,9 @@ mod tests{
 }
 
 #[cfg(test)]mod filename_v214_tests{use super::*;#[test]fn csharp_names(){assert_eq!(default_filename(false,"2026-12-06","2026-12-06","Tất cả").unwrap(),"Thông tin hàng hư hỏng Pickface 1291 ngày 06122026.xlsx");assert_eq!(default_filename(false,"2026-12-05","2026-12-06","Ca 2").unwrap(),"Thông tin hàng hư hỏng Pickface 1291 từ 05122026 đến 06122026 - Ca 2.xlsx");assert_eq!(default_filename(true,"2026-12-06","2026-12-06","Ca 1").unwrap(),"BBBG Inventory Pickface 1291 ngày 06122026 - Ca 1.docx");}}
+
+#[cfg(test)]mod export_picker_tests{use super::*;use serde_json::json;
+fn row(t:&str,shift:&str)->Value{json!({"created_at":t,"shift":shift,"occurred_date":"2026-12-01","hour":1,"minute":2})}
+#[test]fn actual_entry_dates_and_noncontiguous_selection(){let rows=vec![row("2026-12-01T18:00:00Z","Ca 1"),row("2026-12-02T18:00:00Z","Ca 2"),row("2026-12-03T18:00:00Z"," Ca 2 ")];let c=choices(&rows).unwrap();assert_eq!(c[0]["date"],"2026-12-04");assert_eq!(c[0]["ca2"],1);let d=vec!["2026-12-02".into(),"2026-12-04".into()];let s=select_dates(&rows,&d,"Tất cả",false).unwrap();assert_eq!(s.len(),2);assert_eq!(select_dates(&rows,&d,"Ca 2",false).unwrap().len(),1);assert!(select_dates(&rows,&d,"Ca 1",true).is_err());assert!(select_dates(&rows,&["2026-12-05".into()],"Tất cả",false).is_err());}
+#[test]fn bbbg_empty_selected_shift_has_header_without_fake_rows(){let rows=vec![row("2026-12-01T18:00:00Z","Ca 1")];assert!(select_dates(&rows,&["2026-12-02".into()],"Ca 2",true).unwrap().is_empty());let bytes=word_bytes_for_day(&[],NaiveDate::from_ymd_opt(2026,12,2).unwrap()).unwrap();let mut z=ZipArchive::new(Cursor::new(bytes)).unwrap();let mut xml=String::new();z.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();assert!(xml.contains("02/12/2026"));}
+}

@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E088",
+  "last_checkpoint": "PFD-001-E089",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1682,6 +1682,24 @@
         "OWNER approval 06/12/2026",
         "https://github.com/tamnv2/pickfacedamage1291/blob/main/.github/workflows/publish-v215.yml"
       ]
+    },
+    {
+      "id": "PFD-001-E089",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-010 OWNER requests C# export workflow; v2.1.5 confirmed released",
+      "kind": "OWNER_COMMAND",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "v2.1.5 official tag and workflow 47648406121 verified successful. Owner requests load fresh data only on export click then date/shift selection like legacy C#.",
+        "C# V1419Runtime.cs and DamageReportExportV148.cs: pre-sync, Excel explicit multi-date checkboxes, BBBG single day with counts and shift choices, explicit local fallback.",
+        "New Rust plan stages report-only deltas atomically, freezes snapshot, selects exact dates, preserves file format, creates separate Word per selected shift (empty table if zero). WebView and fallback selection; no Gateway, D173 or C# changes. Local pending excluded; cache fallback explicitly confirmed."
+      ],
+      "next_action": "Verify v2.1.6 exact build/release and test on actual device.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.5",
+        "https://github.com/tamnv2/pickfacedamage1291/blob/main/src/PickfaceDamage1291/V1419Runtime.cs"
+      ]
     }
   ],
   "resume": {
@@ -1714,10 +1732,10 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "v2.1.5 exact build and publication pending; actual device field update not yet verified."
+      "Exact v2.1.6 CI and release pending; field export parity unverified."
     ],
     "next_actions": [
-      "Verify PFD009 workflow and official release receipt. Blocked older Rust updater requires manual EXE replacement once, keeping data and backup."
+      "Verify v2.1.6 exact build/release and test on actual device."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

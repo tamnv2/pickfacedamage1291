@@ -1,0 +1,161 @@
+name: PFD010 Xuất báo cáo v2.1.6 build and release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v216.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pickface-1291-rust-v216-release
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.repository == 'tamnv2/pickfacedamage1291'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: rust-preview
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify approved reference and runtime script
+        shell: pwsh
+        run: |
+          $expected = 'D3520C298E6E763F1877C2EBEFF1F2DFCD50C24ABD81EFEC28A3D0C7EDCC3E52'
+          $content = [IO.File]::ReadAllText((Resolve-Path ui/approved-reference.html)).Replace("`r`n","`n")
+          $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content)))
+          if ($actual -ne $expected) { throw "Approved source changed: $actual" }
+          node --check ui/runtime.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Resolve candidate lockfile
+        run: cargo generate-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust-preview/target
+          key: pfd007-windows-${{ hashFiles('rust-preview/Cargo.lock') }}
+      - name: Build and test Rust
+        run: |
+          cargo test --locked --features webview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --release --features webview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native WebView2 DOM handshake (no live data)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath target/release/pickface-damage-preview.exe -ArgumentList '--webview-self-test',"$env:RUNNER_TEMP/pfd-webview-result.json" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'WebView timeout' }
+          if ($p.ExitCode -ne 0) { throw "WebView test exit $($p.ExitCode)" }
+          $r = Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json" -Raw | ConvertFrom-Json
+          if (-not $r.ok -or $r.live_writes -or $r.dom.version -ne 'v2.1.6') { throw 'WebView DOM check failed' }
+          Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json"
+      - name: Verify exact Windows executable and package
+        shell: pwsh
+        run: |
+          $exe=(Resolve-Path target/release/pickface-damage-preview.exe).Path
+          $dir=Join-Path $env:RUNNER_TEMP ('pfd-selftest-'+[guid]::NewGuid().ToString('N'))
+          $p=Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"'+$dir+'"')) -Wait -PassThru
+          if($p.ExitCode -ne 0){throw 'EXE selftest failed'}
+          $r=Get-Content (Join-Path $dir 'result.json') -Raw | ConvertFrom-Json
+          if($r.ok -ne $true -or $r.version -ne '2.1.6' -or $r.live_writes -ne $false){throw 'Wrong selftest'}
+          $trayResult=Join-Path $dir 'tray-result.json'
+          $test=Start-Process -FilePath $exe -ArgumentList @('--tray-self-test', ('"'+$trayResult+'"')) -PassThru
+          if(!$test.WaitForExit(40000)){$test.Kill();throw 'Native tray lifecycle timeout'}
+          if($test.ExitCode -ne 0){throw 'Native tray failed'}
+          $tr=Get-Content $trayResult -Raw | ConvertFrom-Json
+          if($tr.ok -ne $true -or $tr.hidden_reopen_cycles -ne 2 -or $tr.exit_from_hidden -ne $true -or $tr.live_writes -ne $false){throw 'Native tray evidence invalid'}
+          $out=Join-Path $env:RUNNER_TEMP 'pfd-v216'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          Copy-Item $exe (Join-Path $out 'PickfaceDamage1291.exe')
+          Copy-Item (Join-Path $dir 'result.json') (Join-Path $out 'selftest.json')
+          Copy-Item $trayResult (Join-Path $out 'tray-result.json')
+          Copy-Item "$env:RUNNER_TEMP/pfd-webview-result.json" (Join-Path $out 'webview-result.json')
+          Copy-Item Cargo.lock (Join-Path $out 'Cargo.lock')
+          $hash=(Get-FileHash (Join-Path $out 'PickfaceDamage1291.exe') -Algorithm SHA256).Hash.ToLower()
+          "$hash  PickfaceDamage1291.exe" | Set-Content -Encoding ascii (Join-Path $out 'SHA256.txt')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfd-v216-verified-exe
+          path: ${{ runner.temp }}/pfd-v216/*
+          if-no-files-found: error
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs
+
+  publish-v216:
+    needs: [windows, gateway]
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd-v216-verified-exe
+          path: verified
+      - name: Verify and package exact tested EXE
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd verified && sha256sum -c SHA256.txt)
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          v=pathlib.Path('verified')
+          r=json.loads((v/'selftest.json').read_text())
+          assert r['ok'] and r['version']=='2.1.6' and not r['live_writes']
+          exe=(v/'PickfaceDamage1291.exe').read_bytes()
+          assert exe[:2]==b'MZ'
+          out=pathlib.Path('publish');out.mkdir()
+          n='PickfaceDamage1291-win-x64-v2.1.6.zip'
+          with zipfile.ZipFile(out/n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              z.writestr('PickfaceDamage1291.exe',exe)
+              z.write('docs/releases/v2.1.6.md','README.md')
+              z.write(v/'SHA256.txt','SHA256.txt')
+              z.write(v/'selftest.json','selftest.json')
+              z.write(v/'tray-result.json','tray-result.json')
+              z.write(v/'webview-result.json','webview-result.json')
+          (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.1.6','source_sha':__import__('os').environ['GITHUB_SHA'],'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'UNCHANGED_V33_PREVIOUS_PASS','d173_consumer_complete_snapshot_receipt':'UNCHANGED_PREVIOUS_PASS','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
+          PY
+          cp verified/webview-result.json publish/webview-result.json
+          (cd publish && sha256sum -c SHA256SUMS.txt)
+      - name: Publish official opt-in release and verify byte readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          TAG=v2.1.6
+          ZIP=PickfaceDamage1291-win-x64-v2.1.6.zip
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
+          gh api "repos/$REPO/releases?per_page=100" > existing.json
+          python3 -c 'import json; assert not any(r["tag_name"]=="v2.1.6" for r in json.load(open("existing.json"))), "Refuse overwrite of existing release"'
+          gh api --method POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Pickface Damage 1291 v2.1.6 — Xuất báo cáo theo dữ liệu mới nhất" -F body=@docs/releases/v2.1.6.md -F draft=true -F prerelease=false -f make_latest=false > draft.json
+          RID="$(python3 -c 'import json; r=json.load(open("draft.json")); assert r["draft"] and r["tag_name"]=="v2.1.6"; print(r["id"])')"
+          mkdir readback
+          for NAME in "$ZIP" SHA256SUMS.txt build-evidence.json webview-result.json; do
+            curl --fail --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@publish/$NAME" "https://uploads.github.com/repos/$REPO/releases/$RID/assets?name=$NAME" > uploaded.json
+            AID="$(python3 -c 'import json; a=json.load(open("uploaded.json")); assert a["state"]=="uploaded"; print(a["id"])')"
+            gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$AID" > "readback/$NAME"
+            cmp "publish/$NAME" "readback/$NAME"
+          done
+          (cd readback && sha256sum -c SHA256SUMS.txt)
+          gh api --method PATCH "repos/$REPO/releases/$RID" -F draft=false -F prerelease=false -f make_latest=false >/dev/null
+          gh api "repos/$REPO/releases/tags/$TAG" > receipt.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.1.6' and not r['draft'] and not r['prerelease']
+          n='PickfaceDamage1291-win-x64-v2.1.6.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
+          assert a['size']==len(b)
+          assert not a.get('digest') or a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+          print(r['html_url'],len(b),hashlib.sha256(b).hexdigest())
+          PY
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
