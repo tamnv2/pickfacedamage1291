@@ -16,7 +16,7 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V31_LIVE_VERIFIED",
+    "deploy": "GAS_V32_LIVE_VERIFIED",
     "ci": "PFD007_WINDOWS_39_GATEWAY_41_WEBVIEW_DOM_TRAY_PASS",
     "runtime": "V2_1_3_EXE_SYNTHETIC_WEBVIEW_DOM_NATIVE_TRAY_SELFTEST_PASS",
     "field": "NOT_ASSESSED_V213",
@@ -34,7 +34,7 @@
       "zip_digest": "sha256:ba2e8aa180f6554d581b65485dd17c607dbf8d00bcc0f2ff7ba09876566f32cd",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.3"
     },
-    "next_change": "PFD-008_SCOPE_APPROVED_RELEASE_CANDIDATE",
+    "next_change": "PFD-008_ROW_CONTRACT_FIX",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -48,12 +48,16 @@
     "pfd007_source_sha": "6e5ae4b33aa039119f0853eb0d043e5e63a04290",
     "pfd007_ci_run": 47605685956,
     "pfd007_deploy_run": 47605776112,
-    "pfd008_candidate_sha": "a1c19e5a096e099da9bb9d09d120224a26b45b9e",
-    "pfd008_ci_run": 47615190237,
+    "pfd008_candidate_sha": "caead7147a0e5b2ba9f9b5ed4ef7edcd5be5d15c",
+    "pfd008_ci_run": 47644067321,
     "pfd008_ci": {
       "gateway": "success",
       "windows": "success"
-    }
+    },
+    "pfd008_deploy_run": 47644156823,
+    "pfd008_deploy_commit": "47768aaaacff0ac043684c8f2f0a3b94b5250a1d",
+    "pfd008_source_readback": "PENDING_NO_SOURCE_COLUMNS",
+    "pfd008_owner_timer_interval_minutes": 60
   },
   "change_control": {
     "serial_order": [
@@ -62,12 +66,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E080"
+    "last_checkpoint": "PFD-001-E083"
   },
   "blockers": [
-    "New exact candidate CI, production deploy and authenticated first sync not yet verified. Independent clock trigger not installed."
+    "Exact offending source field unknown; patched parser and field-specific diagnostics not yet live. No release."
   ],
   "next_actions": [
-    "Verify exact candidate CI, prepare pinned deployment and verify live source readiness; release v2.1.4."
+    "Run CI, deploy scoped patch, run source retry and verify full receipt, release."
   ]
 }

@@ -119,3 +119,7 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 
 ## 06/12/2026 — D173 SKU exception
 OWNER confirms the Project instructions now explicitly permit backend-only GET `/info` and `/catalog` at the D173 Pickface namespace; key configured on Pickface backend and source production verified in supplied E309. Proceed with v2.1.4 development/deployment/release within scope. No other D173 routes, data, credentials or writes authorized.
+
+- 06/12/2026: OWNER reports choosing 60-minute independent Apps Script trigger. Preserve this schedule; existing deployed approved-device due check is 30 minutes (separate mechanism). First source commit still unverified.
+
+- PFD-008 E083: honor hourly SKU shared due interval and independent trigger. Keep eight-digit report entry validation, preserve opaque source IDs in catalog and count incompatible rows; no change to existing manual import validation.
