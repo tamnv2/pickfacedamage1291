@@ -46,4 +46,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node --test tools/device-v210.test.mjs
+      - run: node --test tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs

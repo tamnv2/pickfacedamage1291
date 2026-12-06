@@ -105,15 +105,7 @@ function doPostLegacy_(e) {
       const lock = LockService.getScriptLock();
       if (!lock.tryLock(10000)) throw new Error('Hệ thống đang đồng bộ một phiếu khác. Hãy thử lại sau vài giây.');
       try {
-        const incoming=payload.report||{};
-        if(incoming.deleted===true||String(incoming.sku||'')==='__DELETED__')throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
-        const sheet=getDataSheet_(),row=findReportRow_(sheet,String(incoming.report_id||''));
-        if(row){
-          const old=sheet.getRange(row,1,1,REPORT_HEADERS_V140.length).getValues()[0];
-          if(old[21]===true||String(old[4]||'')==='__DELETED__'||/^pc-[a-f0-9]{32}$/.test(String(old[16]||''))||/^pc-[a-f0-9]{32}$/.test(String(old[19]||'')))throw new Error('Phiếu được quản lý bằng ID máy hoặc đã xóa mềm; sử dụng v2.1.0.');
-        }
-        if(/^pc-[a-f0-9]{32}$/.test(String(incoming.created_by||''))||/^pc-[a-f0-9]{32}$/.test(String(incoming.updated_by||'')))throw new Error('Không được giả danh ID máy.');
-        const result = syncReportV140_(incoming, payload.images || []);
+        const result = pfdLegacySyncV213_(auth,payload);
         return json_({ ok: true, ...result });
       } finally {
         lock.releaseLock();
@@ -1067,3 +1059,38 @@ function asIsoV140_(value) {
   return String(value||'');
 }
 function safeTextV140_(value,max) { const s=String(value||''); return s.length>(max||1000)?s.substring(0,max||1000):s; }
+
+
+// Existing C# v1.4.33 contract. Called inside the same ScriptLock as legacy
+// sync_report. Existing legacy rows retain their historical revision semantics;
+// device-authored rows may only be changed by the old client's actual ADMIN,
+// with exact next revision or idempotent same-version retry. No revival.
+function pfdLegacySyncV213_(auth,payload){
+ verifyFixedResources_();ensureReportHeadersV140_();
+ const incoming={...(payload.report||{})},username=String(auth.profile.username||''),admin=String(auth.profile.role||'').toLowerCase()==='admin';
+ if(!username||/^pc-[a-f0-9]{32}$/.test(username)||/^[=+@-]/.test(username))throw Error('Tài khoản không hợp lệ.');
+ const id=String(incoming.report_id||'');
+ if(!id||incoming.deleted===true||String(incoming.sku||'')==='__DELETED__')throw Error('Chỉ hỗ trợ xóa mềm qua thao tác xác nhận.');
+ const sheet=getDataSheet_(),row=findReportRow_(sheet,id);
+ const isDevice=x=>/^pc-[a-f0-9]{32}$/.test(String(x||''));
+ if(row){
+  const old=sheet.getRange(row,1,1,REPORT_HEADERS_V140.length).getValues()[0],current=rowToChangeV140_(old),r=current.report;
+  const version=Number(incoming.version||1),deviceManaged=isDevice(r.created_by)||isDevice(r.updated_by);
+  const conflict=()=>({report_id:id,row,conflict:true,remote_version:r.version,change_seq:current.change_seq,fingerprint:current.fingerprint,images:[]});
+  if(current.deleted)return conflict();
+  if(!admin&&String(r.created_by).toLowerCase()!==username.toLowerCase())throw Error('Không có quyền sửa phiếu này.');
+  if(!Number.isSafeInteger(version)||version<r.version||deviceManaged&&version>r.version+1)return conflict();
+  // A C# client receives these two values from the shared data and may echo
+  // the creator's machine ID. Never treat that value as authentication.
+  incoming.created_by=r.created_by;incoming.created_at=r.created_at;
+  incoming.updated_by=version===r.version?r.updated_by:username;
+  if(deviceManaged&&version===r.version+1)incoming.updated_at=new Date().toISOString();
+ }else{
+  if(findHardDeleteAuditV1410_(id))return {report_id:id,conflict:true,reason:'DELETED',images:[]};
+  if(isDevice(incoming.created_by)||isDevice(incoming.updated_by))throw Error('Không được giả danh ID máy.');
+  if(!admin&&incoming.created_by&&String(incoming.created_by).toLowerCase()!==username.toLowerCase())throw Error('Không được giả danh người tạo.');
+  incoming.created_by=incoming.created_by||username;incoming.updated_by=incoming.updated_by?username:'';
+ }
+ const images=Array.isArray(payload.images)?payload.images:[];
+ return syncReportV140_(incoming,images);
+}
