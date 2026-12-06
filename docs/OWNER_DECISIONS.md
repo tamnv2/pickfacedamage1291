@@ -129,3 +129,7 @@ OWNER confirms the Project instructions now explicitly permit backend-only GET `
 - PFD-010: OWNER requests fresh report data loaded upon Excel/BBBG click, then actual-day/shift selection like C#; keep list filters separate, exact selected dates, no source/backend change.
 
 - PFD-011: OWNER approves v2.1.7: prevent duplicate busy clicks, skip zero-record shift exports, cache-first incremental data and reduced background usage, mandatory fields and at least one image, operation-specific status, persistent device verification until explicit cancellation or revocation; retain 15-minute OWNER elevation, C# stable and scope.
+
+## 2026-12-07 — PFD-013 (approved)
+
+OWNER approves v2.1.9 source-backed light/dark/automatic UI (06:00–18:00 default Vietnam time, editable) and requests a direct icon selector on the same header row as Google Online. Settings are local per machine; preserve v2.1.8 business and sync. Candidate must pass Windows verification before publication.

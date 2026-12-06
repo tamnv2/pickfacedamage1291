@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "work/pfd-012-v218",
+  "working_branch": "work/pfd-013-v219-theme",
   "pr": null,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E094",
+  "last_checkpoint": "PFD-001-E096",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1797,6 +1797,44 @@
         "docs/ui-review/PFD1291-v2.1.9-theme-review.html",
         "HTML blob aeebcc899d8b8cfae615679ee7f47d494fbf98e2; JS blob d80dfc9937bb8a3902fd2cd2d593863cb9a6d204"
       ]
+    },
+    {
+      "id": "PFD-001-E095",
+      "date_vn": "2026-12-07",
+      "topic": "OWNER approves v2.1.9 theme UI and quick header selection",
+      "kind": "DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER approves source-backed v2.1.9 UI and adds quick Light/Dark/Auto selection in Google Online header row.",
+        "Source candidate implements three SVG icon buttons and pressed state, shared settings, editable Vietnam-time interval, local atomic Rust persistence and timer at transition boundaries; no backend changes.",
+        "Windows native title bar best-effort DWM; OS file dialogs and tray menus remain OS controlled. Candidate CI required; no published v2.1.9 claim."
+      ],
+      "next_action": "Verify exact Windows candidate CI, native theme and visual regression; publish only through release gates.",
+      "evidence": [
+        "Approved review 1493f4be3e7955b20dfa775c39a7d8e401e2fb6e",
+        "UI 5eb00b165fa94331dd54eb35c37ce49a8a43b782",
+        "Rust cf7342a171c4bbaf4bde779849a257ec93c6a92c",
+        "work/pfd-013-v219-theme"
+      ]
+    },
+    {
+      "id": "PFD-001-E096",
+      "date_vn": "2026-12-07",
+      "topic": "v2.1.9 candidate CI passed; release exact verified artifact",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Candidate exact SHA b6ffb57ceda8c95ae64600c04eb4062d1b8a1fc0; Windows Rust build/test, native WebView2 DOM including theme controls, tray and Gateway regression passed in run 47691260192.",
+        "Owner requests completion. Publish only verified candidate artifact, with fresh read-only production capability/negative auth and SKU receipt checks. No backend or cloud deployment; historical v218 auto-deployment trigger isolated to historical branch to prevent unintended redeploy."
+      ],
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47691260192",
+        "Artifact 16005740979",
+        "PR #24"
+      ],
+      "next_action": "Merge PR and run official publish workflow; verify public release receipt and checksum."
     }
   ],
   "resume": {
@@ -1810,7 +1848,8 @@
       "2026-12-04 OWNER clarification: original v1.4.33 UI and business workflows are mandatory; no arbitrary redesign, Rust and normal Internet/usage optimizations only; multi-user retained.",
       "2026-12-05 OWNER: keep original UI and business, Rust, optional Wi-Fi preference when both adapters are connected, normal approved Internet, official release only.",
       "2026-12-05: OWNER requests v1.4.33 exact GUI except approved account removal/additions, relevant icon, hide to tray on X, device-based automatic access, concurrent creation and cross-device report edits with audit.",
-      "PFD-004 owner approved 8 choices plus automatic device ID and per-session OWNER elevation."
+      "PFD-004 owner approved 8 choices plus automatic device ID and per-session OWNER elevation.",
+      "2026-12-07 OWNER approved v2.1.9 dark/light/auto UI and quick header selection"
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -1825,17 +1864,19 @@
       "PFD-007 v2.1.3 WebView2 official release, exact Windows/Node CI, production Gateway @31 and release byte readback verified.",
       "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-013 exact candidate artifact official publication"
+    ],
     "pending_approval": [
-      "Any permission change, destructive action or later cloud migration; stable rollout after acceptance",
-      "v2.1.9 dark/light/time schedule UI preview: OWNER approval before source implementation/release"
+      "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
       "OWNER installs v2.1.8 and tests first full local bootstrap, tab switch/search, offline view, concurrent reports and resource usage; investigate only if observations require.",
-      "Review v2.1.9 source-backed UI approval HTML; implement only after OWNER acceptance."
+      "Review v2.1.9 source-backed UI approval HTML; implement only after OWNER acceptance.",
+      "Verify PFD-013 Windows candidate and release gates."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
