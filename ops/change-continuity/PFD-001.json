@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E085",
+  "last_checkpoint": "PFD-001-E086",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1628,6 +1628,23 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47645757213"
       ]
+    },
+    {
+      "id": "PFD-001-E086",
+      "date_vn": "2026-12-06",
+      "topic": "Official v2.1.4 release and production D173 source receipt",
+      "kind": "STATUS",
+      "status": "DEPLOYED",
+      "owner_approval": true,
+      "facts": [
+        "Owner reports retry completed OK. Workflow 47645757213 all four jobs success, including source-readback and publish-v214.",
+        "GitHub official tag v2.1.4 verified non-draft/non-prerelease, ZIP 6968569 bytes, sha256:518b7a14856d78ad4d82e2ed5db94a2fafb925c9cb598e06352c4630910dc901. Gateway v33. No client field acceptance or recurring trigger execution independently verified."
+      ],
+      "next_action": "Owner updates Rust client to v2.1.4 and checks SKU tab, trash, image preview and export on actual device. Field acceptance not yet verified. Hourly trigger reported by owner, recurring execution not independently verified.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.4",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47645757213"
+      ]
     }
   ],
   "resume": {
@@ -1659,12 +1676,9 @@
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
-    "blocked": [
-      "Gateway v33 deployed and verified; full source snapshot receipt pending. Exact initial offending field was not independently observed; new field-specific diagnostics and hourly schedule deployed.",
-      "Official v2.1.4 release not yet confirmed."
-    ],
+    "blocked": [],
     "next_actions": [
-      "OWNER can refresh scoped Apps Script editor and run pfdV214SkuRetryNow once, capturing only sanitized status/count. Existing hourly trigger unchanged. Verify source receipt and release readback."
+      "Owner updates Rust client to v2.1.4 and checks SKU tab, trash, image preview and export on actual device. Field acceptance not yet verified. Hourly trigger reported by owner, recurring execution not independently verified."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
