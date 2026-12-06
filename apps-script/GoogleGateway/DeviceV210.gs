@@ -317,7 +317,8 @@ function deviceV210Dispatch_(request){
   case 'rust_create_report_v2':return rustV2Create_(auth,p);
   case 'rust_edit_report_v2':return rustEditReportV2_(auth,p);
   case 'rust_commit_catalog_v2':return rustCommitCatalogV2_(auth,p);
-  case 'rust_sync_pages_v2':return withGatewayLockV2_(()=>rustSyncPagesV2_(auth,p));
+  case 'rust_sync_pages_v2':return p.products_after!=null?pfd214ApprovedProductMaintenance_(auth,p,false):withGatewayLockV2_(()=>rustSyncPagesV2_(auth,p));
+  case 'sku_source_refresh':return pfd214ApprovedProductMaintenance_(auth,{products_after:p.products_after},true);
   case 'pull_changes':return withGatewayLockV2_(()=>pullReportChangesV1410_(p));
   case 'pull_products':return withGatewayLockV2_(()=>pullProductsV140_(p));
   case 'sku_source_status':return {sku_source:pfd214SkuMeta_()};

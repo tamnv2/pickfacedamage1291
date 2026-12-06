@@ -8,7 +8,7 @@ Authority: latest explicit OWNER instruction; project scope lock; canonical repo
 
 **Discussion write-through:** for substantive proposals, OWNER choices, technical discoveries, progress or blockers, append a sanitized non-sensitive entry to `ops/change-continuity/PFD-001.json`, update canonical state/decisions appropriately, commit and verify readback. A readonly lookup without new material findings needn't commit. If write unavailable say CHECKPOINT_NOT_SAVED. GitHub cannot automatically capture chat by itself; each checkpoint requires an actual successful write.
 
-**Hard scope:** `PROJECT_SCOPE_LOCK.md` permits only GitHub `tamnv2/pickfacedamage1291`, Drive fixed subtree, Google Cloud project `pickface-damage-1291`; single exception: read-only `tamnv2/supra-inventory` for learning project-memory mechanics. Never inspect other projects/accounts just to estimate shared billing.
+**Hard scope:** `PROJECT_SCOPE_LOCK.md` permits only GitHub `tamnv2/pickfacedamage1291`, Drive fixed subtree, Google Cloud project `pickface-damage-1291`; exceptions: read-only `tamnv2/supra-inventory` for learning project-memory mechanics; scoped backend-only GET `/info` and `/catalog` on the D173 SKU integration namespace using `PICKFACE_SKU_KEY` as authorized in PROJECT_SCOPE_LOCK.md. Never inspect other projects/accounts just to estimate shared billing.
 
 **Change evidence:** label SOURCE_CHANGED, TEST_PASS, CI_PASS, DEPLOYED, RUNTIME_VERIFIED, FIELD_PASS, OWNER_PASS separately; do not treat one as another. Hard deletion and changing permissions require explicit OWNER action, and never commit secrets to this public repository. Legacy Apps Script must not be deleted automatically.
 

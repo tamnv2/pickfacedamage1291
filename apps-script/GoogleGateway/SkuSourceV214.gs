@@ -1,9 +1,12 @@
 // E309 contract. The receiver lives in the scoped Pickface Gateway.
-// Production external transport is disabled unless the project scope is explicitly extended.
+// OWNER-approved E309 scope: backend-only GET /info and /catalog; no other external access.
 const PFD214_SKU_NAMESPACE='https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master';
 const PFD214_SKU_META='PFD214_SKU_SOURCE_META';
 const PFD214_SKU_LEASE='PFD214_SKU_SOURCE_LEASE';
 const PFD214_SKU_DIRTY='PFD214_SKU_SOURCE_DIRTY';
+const PFD214_SKU_DUE='PFD214_SKU_NEXT_CHECK_MS';
+const PFD214_TRASH_DUE='PFD214_TRASH_NEXT_CHECK_MS';
+const PFD214_INTERVAL_MS=30*60*1000;
 const PFD214_SKU_SOURCE='D173 – Báo hàng / Confirm Picklist';
 const PFD214_SKU_HEADERS=['D173 Name','D173 Base Units','D173 Updated At','D173 Active'];
 function pfd214SkuSafe_(v,max){return typeof v==='string'&&v.length>0&&v.length<=max&&v.trim()===v&&!/^[=+@-]/.test(v)&&!/[\x00-\x1f]/.test(v);}
@@ -63,15 +66,13 @@ function pfd214PlanSkuMerge_(localRows,snapshot,seq,now){
  return {rows,changed,metadataChanged,seq};
 }
 function pfd214SkuMeta_(){
- const props=PropertiesService.getScriptProperties();const raw=props.getProperty(PFD214_SKU_META);if(!raw)return {status:props.getProperty('PFD214_D173_SCOPE_APPROVED')==='true'?'NOT_CONNECTED':'SCOPE_NOT_APPROVED'};
+ const props=PropertiesService.getScriptProperties();const raw=props.getProperty(PFD214_SKU_META);if(!raw)return {status:'NOT_CONNECTED'};
  try{const m=JSON.parse(raw);return m&&typeof m==='object'?m:{status:'INVALID_METADATA'};}catch(_){return {status:'INVALID_METADATA'};}
 }
 // No secret or response body is emitted; immutable host, no redirect, GET only.
-// This function is deliberately not activated by merely setting PICKFACE_SKU_KEY.
+// The exact namespace and two GET paths are the approved scope.
 function pfd214SkuTransport_(path){
  const props=PropertiesService.getScriptProperties();
- // Scope fail-closed until explicit scope amendment is applied in project authority.
- if(props.getProperty('PFD214_D173_SCOPE_APPROVED')!=='true')throw Error('SKU_SOURCE_SCOPE_NOT_APPROVED');
  if(path!=='/info'&&!/^\/catalog\?version=[^&]+&limit=1000(?:&after=\d{8})?$/.test(path))throw Error('SKU_SOURCE_PATH_INVALID');
  const key=props.getProperty('PICKFACE_SKU_KEY')||'';
  if(!/^pfd1291_[a-f0-9]{64}$/.test(key))throw Error('SKU_SOURCE_KEY_MISSING');
@@ -108,23 +109,30 @@ function pfd214SkuCommit_(snapshot,cached,now){
 }
 // Timer/single-flight job. Fetch outside the shared report lock, then re-read and
 // merge current catalog under lock; manual updates and report writes remain serialized.
-function pfdV214SkuMaintenance(){
+function pfdV214SkuMaintenance(force){
  const props=PropertiesService.getScriptProperties();
- if(props.getProperty('PFD214_D173_SCOPE_APPROVED')!=='true')return {status:'SCOPE_NOT_APPROVED'};
  const started=Date.now(),token=Utilities.getUuid();
+ const due=Number(props.getProperty(PFD214_SKU_DUE)||0);
+ if(force!==true&&due>started)return pfd214SkuMeta_();
  const lease=withGatewayLockV2_(()=>{verifyFixedResources_();let old={};try{old=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');}catch(_){}
   if(Number(old.until||0)>started)return false;
-  props.setProperty(PFD214_SKU_LEASE,JSON.stringify({token,until:started+360000}));return true;});
- if(!lease)return {status:'BUSY'};
+  const next=Number(props.getProperty(PFD214_SKU_DUE)||0);
+  if(force!==true&&next>started)return false;
+  if(force===true&&Number(props.getProperty('PFD214_SKU_LAST_ATTEMPT_MS')||0)+60000>started)return false;
+  props.setProperty('PFD214_SKU_LAST_ATTEMPT_MS',String(started));props.setProperty(PFD214_SKU_LEASE,JSON.stringify({token,until:started+360000}));props.setProperty(PFD214_SKU_DUE,String(started+PFD214_INTERVAL_MS));return true;});
+ if(!lease)return pfd214SkuMeta_();
  try{
   const cached=pfd214SkuMeta_();if(props.getProperty(PFD214_SKU_DIRTY)==='1')cached.valid=false;
   const snapshot=pfd214StageSkuFull_(pfd214SkuTransport_,cached,Date.now);
   return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token!==token||Date.now()>=cur.until)throw Error('SKU_SOURCE_LEASE_EXPIRED');return pfd214SkuCommit_(snapshot,cached,new Date().toISOString());});
  }catch(e){
   const msg=String(e&&e.message||''),status=/^SKU_SOURCE_[A-Z0-9_]+$/.test(msg)?msg:'SKU_SOURCE_FAILED';
-  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
+  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));if(status!=='SKU_SOURCE_HTTP_401'&&status!=='SKU_SOURCE_HTTP_403'&&status!=='SKU_SOURCE_KEY_MISSING')props.setProperty(PFD214_SKU_DUE,String(Date.now()+5*60*1000));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
  }finally{withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token)props.deleteProperty(PFD214_SKU_LEASE);});}
 }
-// Manually installed time-driven trigger on the scoped Apps Script project.
-// No ScriptApp OAuth scope expansion or trigger installation from this source.
-function pfdV214Maintenance(){const sku=pfdV214SkuMaintenance();const trash=pfdV214TrashMaintenance();return {sku_status:sku.status,trash_processed:trash.processed,trash_failed:trash.failed||0};}
+// Optional independent time trigger and approved-client fallback share due checks.
+function pfd214TrashIfDue_(){const props=PropertiesService.getScriptProperties(),now=Date.now();if(Number(props.getProperty(PFD214_TRASH_DUE)||0)>now)return {processed:0,skipped:true};const claimed=withGatewayLockV2_(()=>{if(Number(props.getProperty(PFD214_TRASH_DUE)||0)>now)return false;props.setProperty(PFD214_TRASH_DUE,String(now+PFD214_INTERVAL_MS));return true;});return claimed?pfdV214TrashMaintenance():{processed:0,skipped:true};}
+function pfdV214Maintenance(){let sku={status:'SKU_SOURCE_FAILED'},trash={processed:0,failed:0};try{sku=pfdV214SkuMaintenance(false);}catch(_){}try{trash=pfd214TrashIfDue_();}catch(_){trash.failed=1;}return {sku_status:sku.status,trash_processed:trash.processed||0,trash_failed:trash.failed||0};}
+function pfd214ApprovedProductMaintenance_(auth,p,force){deviceV210AssertApproved_(auth);if(!Number.isSafeInteger(p.products_after)||p.products_after<0)throw Error('SKU_CURSOR_INVALID');try{pfdV214SkuMaintenance(force===true);}catch(_){}try{pfd214TrashIfDue_();}catch(_){}return withGatewayLockV2_(()=>rustSyncPagesV2_(auth,p));}
+// Anonymous health exposes a boolean only, never source or business data.
+function pfd214SkuReady_(){const meta=pfd214SkuMeta_();return meta.valid===true&&meta.status==='OK'&&typeof meta.last_successful_fetch_at==='string';}

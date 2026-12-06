@@ -52,3 +52,7 @@ Repository là **PUBLIC**. Tuyệt đối không commit secret hoặc thông tin
 Ngoại lệ cho mục A: Cho phép AI truy cập repository tamnv2/supra-inventory với quyền chỉ đọc, duy nhất để tham khảo cơ chế lưu trữ lịch sử trao đổi, quyết định, backlog và trạng thái triển khai.
 Nghiêm cấm ghi, sửa, xoá, deploy hoặc thao tác tài nguyên liên quan đến repository báo hàng.
 Mọi thay đổi chỉ được thực hiện trong tamnv2/pickfacedamage1291 và các tài nguyên đã được cấp phép của PICKFACE DAMAGE 1291.
+
+## Ngoại lệ SKU D173 — OWNER xác nhận 06/12/2026
+
+Chỉ backend PICKFACE DAMAGE 1291 được dùng Script Property `PICKFACE_SKU_KEY` để gọi HTTPS GET `/info` và `/catalog` thuộc `https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master`. Cho phép đồng bộ SKU, tên sản phẩm, Base Units và metadata nguồn về các tài nguyên Pickface đã duyệt. Không ghi ngược, không gọi API khác, không đọc repository D173 ngoài ngoại lệ quản trị lịch sử đã có, không nhúng khóa vào EXE/log/repo public. Các điều kiện fail-closed khác giữ nguyên.

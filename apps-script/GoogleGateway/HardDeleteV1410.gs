@@ -14,7 +14,7 @@ function doPost(e) {
     const payload = request.payload || {};
 
     if (action === 'gateway_info') {
-      return json_({ ok:true, version:GATEWAY_VERSION_V1410, capabilities:GATEWAY_CAPABILITIES_V1410 });
+      return json_({ ok:true, version:GATEWAY_VERSION_V1410, capabilities:GATEWAY_CAPABILITIES_V1410, pfd214_sku_ready:pfd214SkuReady_() });
     }
 
     if (action === 'device_v210') {

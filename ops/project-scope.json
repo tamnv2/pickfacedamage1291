@@ -18,5 +18,22 @@
     "region_proposed": "asia-southeast1",
     "cloud_run_status": "NOT_DEPLOYED_OR_VERIFIED"
   },
-  "security": "Only OWNER-approved resource mutation; public repo cannot hold credentials; no other project accounts or datasets."
+  "security": "Only OWNER-approved resource mutation; public repo cannot hold credentials; no other project accounts or datasets.",
+  "d173_sku_read_only": {
+    "base_url": "https://inventory.supra.cc.cd/api/integrations/pickface1291/v1/sku-master",
+    "method": "GET",
+    "paths": [
+      "/info",
+      "/catalog"
+    ],
+    "runtime_secret_name": "PICKFACE_SKU_KEY",
+    "allowed_fields": [
+      "sku",
+      "product_name",
+      "base_units",
+      "source_metadata"
+    ],
+    "consumer": "Pickface backend only",
+    "source_write": false
+  }
 }
