@@ -37,7 +37,7 @@ function pfd218LocalSync_(d,p){
   const result=p.products_after!=null||p.reports_after!=null?rustSyncPagesV2_(auth,p):{};
   result.ever_owner=current.ever_owner===true;
   if(p.trash!=null)result.trash=pfd218TrashAll_(p.trash);
-  if(p.audit!=null&&result.ever_owner)result.audit=pfd218AuditPage_(p.audit);
+  if(p.audit!=null&&result.ever_owner){result.audit=pfd218AuditPage_(p.audit);result.usage=pfd218UsageView_(p.usage||{});}
   return result;
  });
 }
@@ -75,4 +75,38 @@ function pfd218LogPage_(d,p){
  const more=iterator.hasNext();
  if(more)cache.put(prefix+token,JSON.stringify({cursor:token,token:iterator.getContinuationToken(),since,started}),21600);
  return {entries,cursor:more?token:null,watermark:started,has_more:more};
+}
+
+// Technical usage is a current cumulative per-device snapshot, not a business
+// history event. Legacy audit rows remain untouched. Same-hour manual retries
+// update the same row instead of growing AuditHistory.
+function pfd218UsageUpsert_(d,p){
+ const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);verifyFixedResources_();
+ const src=p.snapshot;
+ if(!src||src.schema!==1||typeof src.app_version!=='string'||!/^2\.\d+\.\d+$/.test(src.app_version))throw Error('USAGE_INVALID');
+ const now=new Date(),hour=Utilities.formatDate(now,'Asia/Ho_Chi_Minh','yyyy-MM-dd-HH'),day=hour.slice(0,10),month=day.slice(0,7);
+ const details={schema:1,app_version:src.app_version,hour,day,month};
+ for(const [period,key,expected] of [['hour','hour_metrics',hour],['day','day_metrics',day],['month','month_metrics',month]]){
+  const v=src[key],out={};if(src[period]===expected&&v&&typeof v==='object'&&!Array.isArray(v)){
+   for(const k of Object.keys(v).slice(0,100)){const n=v[k];if(/^[a-z0-9_]{1,128}$/.test(k)&&Number.isSafeInteger(n)&&n>=0)out[k]=n;}
+  }details[key]=out;
+ }
+ details.gauges={};for(const k of ['local_database_bytes','local_images_bytes','local_ram_bytes']){let n=(src.gauges||{})[k];if(Number.isSafeInteger(n)&&n>=0)details.gauges[k]=n;}
+ return withGatewayLockV2_(()=>{
+  deviceV210AssertApproved_(auth);
+  const sheet=getOrCreateSheetV140_('UsageSnapshots218',AUDIT_HEADERS_V140),last=sheet.getLastRow(),key='PFD218_USAGE_'+d.device_id;
+  const ids=last>1?sheet.getRange(2,1,last-1,1).getValues():[];
+  const index=ids.findIndex(r=>r[0]===key);
+  const row=[key,now.getTime(),now.toISOString(),auth.uid,d.device_id,d.device_id,'','USAGE_SNAPSHOT_V146',JSON.stringify(details)];
+  if(index<0)sheet.appendRow(row);else sheet.getRange(index+2,1,1,row.length).setValues([row]);
+  PropertiesService.getScriptProperties().setProperty('PFD218_USAGE_VERSION',Utilities.getUuid());SpreadsheetApp.flush();
+  return {stored:true};
+ });
+}
+function pfd218UsageView_(p){
+ const version=PropertiesService.getScriptProperties().getProperty('PFD218_USAGE_VERSION')||'0';
+ if(p.if_version===version)return {version,not_modified:true};
+ if(version==='0')return {version,entries:[]};
+ const sheet=getOrCreateSheetV140_('UsageSnapshots218',AUDIT_HEADERS_V140),last=sheet.getLastRow();
+ return {version,entries:last>1?sheet.getRange(2,1,last-1,AUDIT_HEADERS_V140.length).getValues().map(pfd217AuditRow_):[]};
 }

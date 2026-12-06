@@ -17,6 +17,7 @@ impl Archive{
    CREATE TABLE IF NOT EXISTS audit_meta(uid TEXT PRIMARY KEY,generation TEXT NOT NULL,seq INTEGER NOT NULL,tail TEXT NOT NULL,total INTEGER NOT NULL,complete INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS audit_chunk(uid TEXT NOT NULL,first_row INTEGER NOT NULL,last_row INTEGER NOT NULL,body BLOB NOT NULL,PRIMARY KEY(uid,first_row));
    CREATE TABLE IF NOT EXISTS trash_snapshot(uid TEXT PRIMARY KEY,body BLOB NOT NULL);
+   CREATE TABLE IF NOT EXISTS usage_snapshot(uid TEXT PRIMARY KEY,body BLOB NOT NULL);
    CREATE TABLE IF NOT EXISTS log_meta(uid TEXT PRIMARY KEY,since INTEGER NOT NULL,cursor TEXT,complete INTEGER NOT NULL);
    CREATE TABLE IF NOT EXISTS log_chunk(chunk INTEGER PRIMARY KEY,uid TEXT NOT NULL,body BLOB NOT NULL);
    CREATE TABLE IF NOT EXISTS log_index(uid TEXT NOT NULL,id TEXT NOT NULL,modified INTEGER NOT NULL,size INTEGER NOT NULL,chunk INTEGER NOT NULL,pos INTEGER NOT NULL,PRIMARY KEY(uid,id));
@@ -77,6 +78,24 @@ impl Archive{
   if self.trash(uid)?.as_ref()==Some(v){return Ok(false)}
   let raw=serde_json::to_vec(v).map_err(err)?;
   self.db.execute("INSERT INTO trash_snapshot VALUES(?1,?2) ON CONFLICT(uid) DO UPDATE SET body=excluded.body",params![uid,raw]).map_err(err)?;Ok(true)
+ }
+ pub fn usage(&self,uid:&str)->R<Option<Value>>{
+  let b:Option<Vec<u8>>=self.db.query_row("SELECT body FROM usage_snapshot WHERE uid=?1",[uid],|r|r.get(0)).optional().map_err(err)?;
+  b.map(|b|decode(&b)).transpose()
+ }
+ pub fn apply_usage(&self,uid:&str,v:&Value)->R<()>{
+  if v["not_modified"]==true{return Ok(())}
+  if v["version"].as_str().is_none()||v["entries"].as_array().is_none(){return Err("Snapshot usage không hợp lệ".into())}
+  let b=encode(v)?;self.db.execute("INSERT INTO usage_snapshot VALUES(?1,?2) ON CONFLICT(uid) DO UPDATE SET body=excluded.body",params![uid,b]).map_err(err)?;Ok(())
+ }
+ pub fn usage_aggregate(&self,uid:&str)->R<Value>{
+  let mut latest=std::collections::BTreeMap::<String,Value>::new();
+  let mut add=|v:&Value|{if v["action"]=="USAGE_SNAPSHOT_V146"&&v["details"]["schema"]==1{let id=strval(v,"device_id");if !id.is_empty()&&latest.get(id).is_none_or(|old|old["server_time"].as_i64()<v["server_time"].as_i64()){latest.insert(id.into(),v.clone());}}};
+  let mut st=self.db.prepare("SELECT body FROM audit_chunk WHERE uid=?1 ORDER BY first_row DESC").map_err(err)?;let mut rows=st.query([uid]).map_err(err)?;
+  while let Some(r)=rows.next().map_err(err)?{let b:Vec<u8>=r.get(0).map_err(err)?;let data=decode(&b)?;for e in data.as_array().ok_or("Lịch sử không hợp lệ")?{add(e);}}
+  let usage=self.usage(uid)?;if let Some(v)=&usage{for e in v["entries"].as_array().ok_or("Usage không hợp lệ")?{add(e);}}
+  let partial=self.audit_cursor(uid)?["complete"]!=true||usage.is_none();
+  Ok(crate::diagnostics::aggregate(&latest.into_values().collect::<Vec<_>>(),partial))
  }
  pub fn log_cursor(&self,uid:&str)->R<Value>{
   self.db.query_row("SELECT since,cursor,complete FROM log_meta WHERE uid=?1",[uid],|r|Ok(json!({"since":r.get::<_,u64>(0)?,"cursor":r.get::<_,Option<String>>(1)?,"complete":r.get::<_,bool>(2)?}))).optional().map_err(err).map(|v|v.unwrap_or(json!({"since":0,"cursor":null,"complete":false})))

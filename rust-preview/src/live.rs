@@ -6,6 +6,7 @@ use std::{collections::BTreeMap,sync::mpsc,time::{Duration,Instant}};
 
 const RTDB:&str="https://pickface-damage-1291-default-rtdb.asia-southeast1.firebasedatabase.app";
 type R<T>=Result<T,String>;
+static CACHE_WRITE_LOCK:std::sync::Mutex<()>=std::sync::Mutex::new(());
 fn string(v:&Value,k:&str)->String{v[k].as_str().unwrap_or("").to_owned()}
 fn enabled(v:&Value,k:&str)->bool{v[k].as_bool()==Some(true)}
 fn gateway()->R<reqwest::Url>{
@@ -196,8 +197,8 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    let pc=if *products{Some(cache.position(uid,0)?.0)}else{None};
    let rc=if *reports{Some(cache.position(uid,1)?.0)}else{None};
    let old_audit=if *audit&&request.owner{Some(archive.audit_cursor(uid)?)}else{None};
-   let old_trash=if *trash{archive.trash(uid)?}else{None};
-   let v=post(c,id.envelope("local_sync_v218",json!({"products_after":pc,"reports_after":rc,"trash":if *trash{Some(json!({"if_version":old_trash.as_ref().and_then(|x|x["version"].as_str())}))}else{None},"audit":old_audit})))?;
+   let old_trash=if *trash{archive.trash(uid)?}else{None};let usage=if old_audit.is_some(){archive.usage(uid)?}else{None};
+   let v=post(c,id.envelope("local_sync_v218",json!({"products_after":pc,"reports_after":rc,"trash":if *trash{Some(json!({"if_version":old_trash.as_ref().and_then(|x|x["version"].as_str())}))}else{None},"audit":old_audit,"usage":{"if_version":usage.as_ref().and_then(|x|x["version"].as_str())}})))?;
    let owner=v["ever_owner"].as_bool().ok_or("Gateway chưa hỗ trợ local-first")?;out.owner=Some(owner);
    if id.cached_age().map_or(true,|n|n>=300){id.remember_approved()?;}
    if let Some(after)=pc{let mut page=parse_page(&v["products"],after)?;page.sku_source=v["sku_source"].clone();out.products=Some((after,page));}
@@ -206,6 +207,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    if let Some((after,p))=&out.products{pages.push((true,*after,p.cursor,p.more,p.changes.as_slice()));}
    if let Some((after,p))=&out.reports{pages.push((false,*after,p.cursor,p.more,p.changes.as_slice()));}
    if !pages.is_empty(){
+    let _guard=CACHE_WRITE_LOCK.lock().map_err(|_|"Khóa cache lỗi")?;
     if let Err(e)=cache.apply_pages(uid,&pages){
      // A foreground export or explicit source refresh may have advanced the
      // durable cursor while this HTTP request was in flight. Never overwrite it.
@@ -215,7 +217,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
     }
    }
    if *trash&&!v["trash"].is_null()&&archive.apply_trash(uid,&v["trash"])?{out.trash=Some(v["trash"].clone());}
-   if let Some(prior)=old_audit.as_ref(){if owner&&!v["audit"].is_null(){out.audit_changed=archive.apply_audit(uid,prior,&v["audit"])?;out.audit_more=v["audit"]["has_more"]==true;}}
+   if let Some(prior)=old_audit.as_ref(){if owner&&!v["audit"].is_null(){out.audit_changed=archive.apply_audit(uid,prior,&v["audit"])?;out.audit_more=v["audit"]["has_more"]==true;if !v["usage"].is_null(){archive.apply_usage(uid,&v["usage"])?;}}}
   }
   ReadKind::Logs=>{
    if !request.owner{return Err("OWNER_HISTORY_REQUIRED".into())}
@@ -482,10 +484,13 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     Ok(Event::AuditDeleted(format!("Đã xác nhận xóa {n} nhật ký trong phạm vi đã chọn; audit xóa phiếu được giữ theo quy tắc Gateway.")))
    }
    Job::Usage(aggregate)=>{
-    let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần online để đồng bộ usage".into())}
+    let s=session.as_mut().ok_or("Chưa đăng nhập")?;
+    if aggregate&&crate::device::is_token(&s.token){if !crate::device::ever_owner(){return Err("Không có quyền usage".into())}return Ok(Event::UsageReady(crate::local_store::Archive::open()?.usage_aggregate(&s.uid)?,"Đã tổng hợp usage từ kho local".into()))}
+    if s.offline{return Err("Cần online để đồng bộ usage".into())}
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     if aggregate&&!business(&s.profile){return Err("Chỉ ADMIN được tổng hợp usage".into())}
     let c=gas.as_ref().map_err(Clone::clone)?;let (id,snapshot)=crate::diagnostics::snapshot()?;
+    if crate::device::is_token(&s.token){let r=post(c,json!({"action":"usage_snapshot_v218","id_token":s.token,"payload":{"snapshot":snapshot}}))?;if r["stored"]!=true{return Err("Usage chưa được xác nhận".into())}return Ok(Event::UsageReady(Value::Null,"Đã cập nhật usage kỹ thuật".into()))}
     Queue::open()?.audit_add_device(&s.uid,&id,"USAGE_SNAPSHOT_V146",snapshot)?;flush_audit(c,s)?;
     if !aggregate{return Ok(Event::UsageReady(Value::Null,"Đã đồng bộ snapshot usage".into()))}
     let mut entries=vec![];let mut before=None;let mut truncated=false;
@@ -506,14 +511,15 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      use base64::Engine;use sha2::{Digest,Sha256};
      let mut sent=0;
      for path in crate::diagnostics::files(&s.uid,true)?{
+      if path.with_extension("uploaded-v218").is_file(){continue}
       let bytes=std::fs::read(&path).map_err(|_|"Không đọc được log")?;
       if bytes.is_empty()||bytes.len()>8*1024*1024{continue}
       let hash=format!("{:x}",Sha256::digest(&bytes));let marker=path.with_extension(format!("{hash}.sent"));
-      if marker.exists(){continue}
+      if marker.exists(){let _=std::fs::write(path.with_extension("uploaded-v218"),b"sent");continue}
       let name=path.file_name().and_then(|p|p.to_str()).ok_or("Tên log không hợp lệ")?;
       let r=post(c,json!({"action":"upload_log","id_token":s.token,"payload":{"file_name":format!("rust_{}_{name}",&hash[..16]),"data_base64":base64::engine::general_purpose::STANDARD.encode(&bytes)}}))?;
       if string(&r,"file_id").is_empty(){return Err("Chưa xác nhận log trên Drive".into())}
-      std::fs::write(marker,b"sent").map_err(|_|"Không lưu được trạng thái gửi log")?;sent+=1;
+      std::fs::write(marker,b"sent").map_err(|_|"Không lưu được trạng thái gửi log")?;let _=std::fs::write(path.with_extension("uploaded-v218"),b"sent");sent+=1;
      }
      let (n,b)=crate::diagnostics::log_stats(&s.uid)?;
      Ok(Event::LogStatus(format!("Đã gửi {sent} file logs hoàn tất. Local: {n} file / {}",crate::diagnostics::human(b))))
@@ -666,6 +672,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     Ok(Event::ImportPreview(crate::import::analyze(&path,&current)?))
    }
    Job::PrepareExport(word)=>{
+    let _guard=CACHE_WRITE_LOCK.lock().map_err(|_|"Khóa cache lỗi")?;
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.profile.read{return Err("Không có quyền xuất lịch sử".into())}
     let mut cache=crate::cache::Cache::open()?;
     let fresh_data=(||->R<(u64,Vec<Value>)>{if s.offline{return Err("NETWORK_UNAVAILABLE: Ứng dụng đang offline".into())}let c=gas.as_ref().map_err(|_|"NETWORK_UNAVAILABLE: Không kết nối Google".to_owned())?;fresh(direct.as_ref().map_err(|_|"NETWORK_UNAVAILABLE: Không kết nối Google".to_owned())?,s,true)?;if !s.profile.read{return Err("Không có quyền xuất lịch sử".into())}pull_export_reports(&mut cache,&s.uid,|after|{let data=post(c,json!({"action":"rust_sync_pages_v2","id_token":s.token,"payload":{"reports_after":after}}))?;parse_page(&data["reports"],after)})})();
@@ -688,6 +695,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     Ok(Event::Exported(format!("Đã xuất {} phiếu",rows.len())))
    }
    Job::PullBoth(product_cursor,report_cursor)=>{
+    let _guard=CACHE_WRITE_LOCK.lock().map_err(|_|"Khóa cache lỗi")?;
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần online".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     if !s.profile.read{return Err("Không có quyền xem phiếu".into())}
     let c=gas.as_ref().map_err(Clone::clone)?;
@@ -696,8 +704,9 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     crate::cache::Cache::open()?.apply_pages(&s.uid,&[(true,product_cursor,products.cursor,products.more,&products.changes),(false,report_cursor,reports.cursor,reports.more,&reports.changes)])?;
     Ok(Event::Pages(products,reports))
    }
-   Job::RefreshSource(after)=>{let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần kết nối Internet".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;let v=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"sku_source_refresh","id_token":s.token,"payload":{"products_after":after}}))?;let mut page=parse_page(&v["products"],after)?;page.sku_source=v["sku_source"].clone();crate::cache::Cache::open()?.apply(&s.uid,true,after,page.cursor,page.more,&page.changes)?;Ok(Event::Page(true,page))}
+   Job::RefreshSource(after)=>{let _guard=CACHE_WRITE_LOCK.lock().map_err(|_|"Khóa cache lỗi")?;let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần kết nối Internet".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;let v=post(gas.as_ref().map_err(Clone::clone)?,json!({"action":"sku_source_refresh","id_token":s.token,"payload":{"products_after":after}}))?;let mut page=parse_page(&v["products"],after)?;page.sku_source=v["sku_source"].clone();crate::cache::Cache::open()?.apply(&s.uid,true,after,page.cursor,page.more,&page.changes)?;Ok(Event::Page(true,page))}
    Job::Pull(products,after)=>{
+    let _guard=CACHE_WRITE_LOCK.lock().map_err(|_|"Khóa cache lỗi")?;
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Kết nối lại trước khi tải Google".into())}
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     if !products&&!s.profile.read{return Err("Không có quyền xem phiếu".into());}
@@ -846,7 +855,7 @@ impl LiveUi{
     Event::Error(e)=>{if !background{self.audit_due=false;}self.status=e;},
     Event::LogStatus(msg)=>self.logs_status=msg,
     Event::UsageReady(v,msg)=>{if !v.is_null(){self.usage_aggregate=v;}self.usage_status=msg;},
-    Event::ExportPrepared(plan,cursor)=>{if let Some(c)=cursor{self.reports=plan.rows.iter().map(|r|(string(r,"report_id"),r.clone())).collect();self.report_cursor=c;self.report_loaded=true;self.report_more=false;self.report_refresh=false;self.next_report_check=Instant::now()+Duration::from_secs(60);}self.export_dates.clear();let today=chrono::Local::now().format("%Y-%m-%d").to_string();let default=plan.choices.iter().find(|x|x["date"]==today).or_else(||plan.choices.first());if let Some(d)=default{self.export_dates.insert(string(d,"date"));}self.export_picker_shift="Tất cả".into();self.export_local_confirm=false;self.status=if plan.local{plan.warning.clone()}else{"Đã nhận dữ liệu mới nhất; chọn ngày và ca xuất".into()};self.export_plan=Some(plan);},
+    Event::ExportPrepared(plan,cursor)=>{if let Some(c)=cursor.filter(|c|*c>=self.report_cursor){self.reports=plan.rows.iter().map(|r|(string(r,"report_id"),r.clone())).collect();self.report_cursor=c;self.report_loaded=true;self.report_more=false;self.report_refresh=false;self.next_report_check=Instant::now()+Duration::from_secs(60);}self.export_dates.clear();let today=chrono::Local::now().format("%Y-%m-%d").to_string();let default=plan.choices.iter().find(|x|x["date"]==today).or_else(||plan.choices.first());if let Some(d)=default{self.export_dates.insert(string(d,"date"));}self.export_picker_shift="Tất cả".into();self.export_local_confirm=false;self.status=if plan.local{plan.warning.clone()}else{"Đã nhận dữ liệu mới nhất; chọn ngày và ca xuất".into()};self.export_plan=Some(plan);},
     Event::Exported(e)=>self.status=e,
     Event::AccountChanged(msg)=>{self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.status=msg;},
     Event::UserSaved(msg)=>{self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.admin_rows.clear();self.status=msg;},
@@ -871,6 +880,7 @@ impl LiveUi{
   }
  }
  fn apply_page(&mut self,products:bool,page:Page){
+     if page.cursor<if products{self.product_cursor}else{self.report_cursor}{return;}
      if products{
       if !page.sku_source.is_null(){self.sku_source=page.sku_source.clone();}
       for r in page.changes{let id=string(&r,"sku");if !id.is_empty(){self.products.insert(id,r);}}
