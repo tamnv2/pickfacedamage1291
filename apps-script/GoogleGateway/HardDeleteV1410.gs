@@ -2,7 +2,7 @@ const GATEWAY_VERSION_V1410 = '1.4.12';
 const GATEWAY_CAPABILITIES_V1410 = Object.freeze([
   'pull_changes','push_products','pull_products','append_audit','list_audit','delete_audit_range',
   'upload_log','sync_report','hard_delete_reports','get_image','rtdb_proxy',
-  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210'
+  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210','device_webview_v213','legacy_soft_delete_v213'
 ]);
 
 // v1.4.10 wrapper. Legacy doPost in Code.gs is renamed to doPostLegacy_ during verified promotion.
@@ -58,7 +58,7 @@ function doPost(e) {
       const idToken = String(request.id_token || '');
       const auth = authenticateFirebase_(idToken);
       requireAdmin_(auth.profile);
-      throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
+      return json_({ok:true,...pfdLegacySoftBatchV213_(auth,payload)});
     }
 
     if (action === 'pull_changes') {

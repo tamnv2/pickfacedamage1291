@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E070",
+  "last_checkpoint": "PFD-001-E071",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1380,6 +1380,23 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47602678478",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47603156050"
       ]
+    },
+    {
+      "id": "PFD-001-E071",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-007 v2.1.3 official release pipeline exact Windows package",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_READY",
+      "owner_approval": true,
+      "facts": [
+        "Previous candidate e7c607218d8c281d23c240f218f57406751181f5 passed Windows 39 Rust tests and actual WebView2 handshake, Gateway 18 tests. v2.1.3 source enables WebView2 by default, pins Wry/Tao, expands synthetic DOM checks, versioned Gateway capability and verified EXE artifact. Exact final CI run 47605685956 required successful before deploy.",
+        "OWNER explicitly repeats request to finish and publish. Main release pipeline gates on exact source + binary artifact, verifies project pinned deployment @30 and remote source, promotes only project Gateway then live negative authentication and legacy metadata; publishes official Rust opt-in release only after gates. No forced C# update, no business data test writes. Field verification not claimed."
+      ],
+      "next_action": "Verify exact CI, deployment and non-draft v2.1.3 assets; resolve any failures before claiming publication.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47603156050",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47605685956"
+      ]
     }
   ],
   "resume": {
@@ -1416,7 +1433,7 @@
       "Exact Windows WebView2 compile/runtime and full business integration verification outstanding; no v2.1.3 publication."
     ],
     "next_actions": [
-      "Review exact run 47603156050 and prior native compilation, resolve failures, strengthen actual DOM/IPC and legacy C# integration verification, set v2.1.3 and normal WebView2 startup only after tests; pin dependency lockfile, build/package/deploy scoped Gateway/release after exact CI gates. Do not publish v2.1.2 candidate as v2.1.3."
+      "Verify exact CI, deployment and non-draft v2.1.3 assets; resolve any failures before claiming publication."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

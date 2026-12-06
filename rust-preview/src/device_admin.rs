@@ -17,7 +17,7 @@ impl Panel{
   if let Some(result)=result{let(action,_)=self.pending.take().unwrap();match result{
    Ok(v)=>match action{
     Action::Prepare=>{if self.lease.is_some()&&v["verified"]==true{self.lease_expires=Some(Instant::now()+Duration::from_secs(60*60));self.verify_dialog=false;self.status="Thiết bị đã xác minh.".into();}else{self.forget();}},
-    Action::Start=>{if self.nonce.is_some()&&v["expires_at"].as_i64().is_some(){let ttl=v["ttl_ms"].as_u64().unwrap_or(0).min(15*60*1000);self.expires=Some(Instant::now()+Duration::from_millis(ttl));self.status="OWNER đã kích hoạt trong 15 phút".into();self.list(ctx);}else{self.forget();}},
+    Action::Start=>{if self.nonce.is_some()&&v["expires_at"].as_i64().is_some(){let ttl=v["ttl_ms"].as_u64().unwrap_or(0).min(15*60*1000);self.expires=Some(Instant::now()+Duration::from_millis(ttl));self.status="OWNER đã kích hoạt trong 15 phút".into();if v["ever_owner"]==true{crate::device::set_ever_owner(true);}self.list(ctx);}else{self.forget();}},
     Action::Load=>{if self.active(){self.rows=v["devices"].as_array().cloned().unwrap_or_default();self.status="Đã tải danh sách thiết bị".into();}},
     Action::Set=>{self.status="Đã cập nhật trạng thái thiết bị".into();self.list(ctx);},
     Action::End=>{self.nonce=None;self.expires=None;self.rows.clear();self.confirm=None;self.status="Đã kết thúc phiên OWNER".into();}
@@ -88,4 +88,18 @@ impl Panel{
   if self.verify_dialog{let mut open=true;egui::Window::new("Xác minh thiết bị OWNER").open(&mut open).anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO).collapsible(false).resizable(false).default_width(380.).show(ctx,|ui|{ui.label("Xác minh một lần cho phiên làm việc. Không lưu mật khẩu.");ui.label("Tài khoản: admin");ui.label("Mật khẩu");ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(340.));if ui.add_enabled(self.pending.is_none()&&!self.password.is_empty(),design::primary("Xác minh")).clicked(){let lease=crate::device::nonce();self.lease=Some(lease.clone());let password=std::mem::take(&mut self.password);self.send(ctx,Action::Prepare,"owner_prepare",json!({"password":password,"lease_nonce":lease}));}});if !open{self.verify_dialog=false;self.password.clear();}}
  }
  #[cfg(test)]pub fn synthetic(active:bool)->Self{let mut p=Self::new();p.open=true;if active{p.lease=Some("synthetic".into());p.lease_expires=Some(Instant::now()+Duration::from_secs(3500));p.nonce=Some("synthetic".into());p.expires=Some(Instant::now()+Duration::from_secs(897));p.rows=(1..=5).map(|i|json!({"device_id":format!("pc-minh-hoa-{i:02}"),"status":if i==4{"revoked"}else if i%2==0{"pending"}else{"approved"},"registered_at":"2026-12-04T07:01:00Z","approved_at":if i%2==1{"2026-12-04T07:05:00Z"}else{""}})).collect();}p}
+}
+
+impl Panel{
+ pub fn web_state(&self)->Value{json!({"verified":self.verified(),"active":self.active(),"busy":self.pending.is_some(),"remaining":self.expires.map(|x|x.saturating_duration_since(Instant::now()).as_secs()).unwrap_or(0),"status":self.status,"devices":if self.active(){self.rows.clone()}else{vec![]}})}
+ pub fn web_action(&mut self,ctx:&egui::Context,op:&str,p:&Value)->R<()>{
+  if self.pending.is_some(){return Err("Đang xử lý xác thực".into())}
+  match op{
+   "owner_prepare"=>{let password=p["password"].as_str().filter(|x|!x.is_empty()&&x.len()<=512).ok_or("Thiếu thông tin xác thực")?;let lease=crate::device::nonce();self.lease=Some(lease.clone());self.send(ctx,Action::Prepare,"owner_prepare",json!({"password":password,"lease_nonce":lease}));}
+   "owner_activate"=>{if !self.verified(){return Err("Cần xác minh thiết bị OWNER".into())}let clock=p["code"].as_str().filter(|x|x.len()>=8&&x.len()<=128&&x.bytes().all(|b|b.is_ascii_digit())).ok_or("Mã kích hoạt không hợp lệ")?;let nonce=crate::device::nonce();self.nonce=Some(nonce.clone());self.send(ctx,Action::Start,"owner_start_code",json!({"clock_code":clock,"session_nonce":nonce,"lease_nonce":self.lease.clone().unwrap_or_default()}));}
+   "owner_end"|"owner_list"|"owner_set"=>{if !self.active(){return Err("Phiên OWNER không hoạt động".into())}let n=self.nonce.clone().unwrap_or_default();match op{"owner_end"=>self.send(ctx,Action::End,"owner_end",json!({"owner_nonce":n})),"owner_list"=>self.list(ctx),_=>{let id=p["id"].as_str().ok_or("Thiếu ID")?;let status=p["status"].as_str().filter(|x|matches!(*x,"approved"|"revoked")).ok_or("Trạng thái không hợp lệ")?;if p["confirmed"]!=true||!self.rows.iter().any(|v|v["device_id"]==id){return Err("Cần xác nhận đúng thiết bị".into())}self.send(ctx,Action::Set,"device_set_status",json!({"owner_nonce":n,"target_id":id,"status":status,"confirmed":true}));}}}
+   "owner_forget"=>{if let Some(l)=self.lease.clone(){self.send(ctx,Action::Forget,"owner_forget",json!({"lease_nonce":l}));}else{self.forget();}}
+   _=>return Err("Nghiệp vụ OWNER không hỗ trợ".into())
+  }Ok(())
+ }
 }

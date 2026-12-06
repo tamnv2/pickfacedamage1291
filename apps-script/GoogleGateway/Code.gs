@@ -102,18 +102,19 @@ function doPostLegacy_(e) {
 
     if (action === 'sync_report') {
       requireSyncPermission_(auth.profile);
+      const incoming=payload.report||{};
+      if(incoming.deleted===true||String(incoming.sku||'')==='__DELETED__'){
+        requireAdmin_(auth.profile);
+        const result=pfdLegacySoftDeleteV213_(auth,String(incoming.report_id||''),Number(incoming.version)-1);
+        if(result.conflict)return json_({ok:true,...result});
+        const row=findReportRow_(getDataSheet_(),String(incoming.report_id||''));
+        if(row<2)throw Error('Không tìm thấy phiếu đã xóa mềm.');
+        return json_({ok:true,...result,row,images:[]});
+      }
       const lock = LockService.getScriptLock();
       if (!lock.tryLock(10000)) throw new Error('Hệ thống đang đồng bộ một phiếu khác. Hãy thử lại sau vài giây.');
       try {
-        const incoming=payload.report||{};
-        if(incoming.deleted===true||String(incoming.sku||'')==='__DELETED__')throw new Error('Từ v2.1.0 chỉ hỗ trợ xóa mềm; cập nhật phần mềm.');
-        const sheet=getDataSheet_(),row=findReportRow_(sheet,String(incoming.report_id||''));
-        if(row){
-          const old=sheet.getRange(row,1,1,REPORT_HEADERS_V140.length).getValues()[0];
-          if(old[21]===true||String(old[4]||'')==='__DELETED__'||/^pc-[a-f0-9]{32}$/.test(String(old[16]||''))||/^pc-[a-f0-9]{32}$/.test(String(old[19]||'')))throw new Error('Phiếu được quản lý bằng ID máy hoặc đã xóa mềm; sử dụng v2.1.0.');
-        }
-        if(/^pc-[a-f0-9]{32}$/.test(String(incoming.created_by||''))||/^pc-[a-f0-9]{32}$/.test(String(incoming.updated_by||'')))throw new Error('Không được giả danh ID máy.');
-        const result = syncReportV140_(incoming, payload.images || []);
+        const result = pfdLegacySyncV213_(auth,payload);
         return json_({ ok: true, ...result });
       } finally {
         lock.releaseLock();
@@ -696,12 +697,13 @@ function syncReportV140_(report, images) {
     if (sequence < 1 || sequence > 5) throw new Error('Thứ tự ảnh không hợp lệ: ' + sequence + '.');
     let fileId = String(image.drive_file_id || '');
     let url = String(image.drive_link || '');
-    if (!fileId && oldLinks[sequence - 1]) {
+    const data = String(image.data_base64 || '');
+    if (!fileId && !data && oldLinks[sequence - 1]) {
       url = oldLinks[sequence - 1];
       fileId = extractDriveFileId_(url);
     }
-    let hash = String(image.sha256 || oldHashes[sequence - 1] || '').toLowerCase();
-    const data = String(image.data_base64 || '');
+    const sameFile=oldLinks.findIndex(link=>link&&extractDriveFileId_(link)===fileId);
+    let hash = String(image.sha256 || (fileId&&sameFile>=0?oldHashes[sameFile]:'') || '').toLowerCase();
     if (!hash && data) hash = sha256BytesV140_(Utilities.base64Decode(data));
     if (!hash && fileId) {
       try {
@@ -717,20 +719,6 @@ function syncReportV140_(report, images) {
   prepared.forEach(x => imageHashes[x.sequence - 1] = x.hash);
   const fingerprint = deleted ? '' : buildFingerprintV140_(report, imageHashes.filter(Boolean));
 
-  if (!deleted && fingerprint) {
-    const duplicate = findFingerprintRowV140_(sheet, fingerprint, reportId);
-    if (duplicate) {
-      return {
-        report_id: reportId,
-        row: duplicate.row,
-        duplicate: true,
-        duplicate_report_id: duplicate.reportId,
-        fingerprint: fingerprint,
-        change_seq: Number(duplicate.values[20] || 0),
-        images: []
-      };
-    }
-  }
 
   if (!isNew) {
     if (existingVersion > incomingVersion) {
@@ -750,6 +738,21 @@ function syncReportV140_(report, images) {
           images:existingImagesResultV140_(existing)
         };
       }
+    }
+  }
+
+  if (!deleted && fingerprint) {
+    const duplicate = findFingerprintRowV140_(sheet, fingerprint, reportId);
+    if (duplicate) {
+      return {
+        report_id: reportId,
+        row: duplicate.row,
+        duplicate: true,
+        duplicate_report_id: duplicate.reportId,
+        fingerprint: fingerprint,
+        change_seq: Number(duplicate.values[20] || 0),
+        images: []
+      };
     }
   }
 
@@ -1067,3 +1070,65 @@ function asIsoV140_(value) {
   return String(value||'');
 }
 function safeTextV140_(value,max) { const s=String(value||''); return s.length>(max||1000)?s.substring(0,max||1000):s; }
+
+
+// Existing C# v1.4.33 contract. Called inside the same ScriptLock as legacy
+// sync_report. Existing legacy rows retain their historical revision semantics;
+// device-authored rows may only be changed by the old client's actual ADMIN,
+// with exact next revision or idempotent same-version retry. No revival.
+function pfdLegacySyncV213_(auth,payload){
+ verifyFixedResources_();ensureReportHeadersV140_();
+ const incoming={...(payload.report||{})},username=String(auth.profile.username||''),admin=String(auth.profile.role||'').toLowerCase()==='admin';
+ if(!username||/^pc-[a-f0-9]{32}$/.test(username)||/^[=+@-]/.test(username))throw Error('Tài khoản không hợp lệ.');
+ const id=String(incoming.report_id||'');
+ if(!id||incoming.deleted===true||String(incoming.sku||'')==='__DELETED__')throw Error('Chỉ hỗ trợ xóa mềm qua thao tác xác nhận.');
+ const sheet=getDataSheet_(),row=findReportRow_(sheet,id);
+ const isDevice=x=>/^pc-[a-f0-9]{32}$/.test(String(x||''));
+ if(row){
+  const old=sheet.getRange(row,1,1,REPORT_HEADERS_V140.length).getValues()[0],current=rowToChangeV140_(old),r=current.report;
+  const version=Number(incoming.version||1),deviceManaged=isDevice(r.created_by)||isDevice(r.updated_by);
+  const conflict=()=>({report_id:id,row,conflict:true,remote_version:r.version,change_seq:current.change_seq,fingerprint:current.fingerprint,images:[]});
+  if(current.deleted)return conflict();
+  if(!admin&&String(r.created_by).toLowerCase()!==username.toLowerCase())throw Error('Không có quyền sửa phiếu này.');
+  if(!Number.isSafeInteger(version)||version<r.version||deviceManaged&&version>r.version+1)return conflict();
+  // A C# client receives these two values from the shared data and may echo
+  // the creator's machine ID. Never treat that value as authentication.
+  incoming.created_by=r.created_by;incoming.created_at=r.created_at;
+  incoming.updated_by=version===r.version?r.updated_by:username;
+  if(deviceManaged&&version===r.version+1)incoming.updated_at=new Date().toISOString();
+ }else{
+  if(findHardDeleteAuditV1410_(id))return {report_id:id,conflict:true,reason:'DELETED',images:[]};
+  if(isDevice(incoming.created_by)||isDevice(incoming.updated_by))throw Error('Không được giả danh ID máy.');
+  if(!admin&&incoming.created_by&&String(incoming.created_by).toLowerCase()!==username.toLowerCase())throw Error('Không được giả danh người tạo.');
+  incoming.created_by=incoming.created_by||username;incoming.updated_by=incoming.updated_by?username:'';
+ }
+ const images=Array.isArray(payload.images)?payload.images:[];
+ return syncReportV140_(incoming,images);
+}
+
+
+// Keep C# request/receipt compatibility without physically deleting a report or an image.
+function pfdLegacySoftDeleteV213_(auth,id,version){
+ requireAdmin_(auth.profile);
+ if(!auth.uid)throw Error('REPORT_ACTOR_REQUIRED');
+ const operation=sha256TextV140_(JSON.stringify(['legacy-soft-delete',auth.uid,id,version])).slice(0,32);
+ return deviceV210Soft_(auth,{report_id:id,operation_id:operation,expected_version:version,confirmed:true},false);
+}
+function pfdLegacySoftBatchV213_(auth,payload){
+ requireAdmin_(auth.profile);
+ const requested=Array.isArray(payload.reports)?payload.reports.slice(0,100):[];
+ if(!requested.length)throw Error('Chưa có phiếu cần xoá.');
+ const results=[];let deleted=0;
+ for(const item of requested){
+   const id=String(item.report_id||''),version=Number(item.version);
+   try{
+     const result=pfdLegacySoftDeleteV213_(auth,id,version);
+     if(result.conflict){
+       results.push({report_id:id,deleted:false,already_deleted:false,deleted_images:0,error:'Phiếu đã thay đổi hoặc không tồn tại; đồng bộ lại.'});
+     }else if(result.deleted===true){
+       deleted++;results.push({report_id:id,deleted:true,already_deleted:false,deleted_images:0,error:''});
+     }else throw Error('Không nhận được xác nhận xóa mềm.');
+   }catch(e){results.push({report_id:id,deleted:false,already_deleted:false,deleted_images:0,error:'Không thể xóa mềm phiếu; kiểm tra lại quyền hoặc dữ liệu.'});}
+ }
+ return {deleted_reports:deleted,deleted_images:0,results,soft_delete:true};
+}

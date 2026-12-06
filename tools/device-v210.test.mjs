@@ -147,3 +147,20 @@ test('expired temporary lease cannot elevate or extend active OWNER',()=>{
  assert.throws(()=>f.run(f.a,'owner_start_code',{lease_nonce,clock_code,session_nonce:f.nonce}),/OWNER_EXPIRED/);
  assert.throws(()=>f.run(f.a,'devices_list',{owner_nonce:f.nonce}),/OWNER_EXPIRED/);
 });
+
+test('machine display name does not replace ID or grant OWNER history',()=>{
+ const f=fake();const a={...f.a,machine_name:'PICKPACK-TEST'},b={...f.b,machine_name:'PICKPACK-TEST'};
+ assert.equal(f.run(a,'enroll').machine_name,'PICKPACK-TEST');
+ assert.notEqual(f.run(a,'status').device_id,f.run(b,'enroll').device_id);
+ assert.equal(f.run(a,'status').ever_owner,false);
+ assert.throws(()=>f.run({...a,secret:'0'.repeat(64)},'enroll'),/DEVICE_INVALID/);
+ assert.equal(f.run({...a,machine_name:'PC-RENAMED'},'enroll').machine_name,'PC-RENAMED');
+ assert.equal(f.run({...a,machine_name:'<script>'},'enroll').machine_name,'PC-RENAMED');
+ f.elevate();f.set(a,'approved');f.set(b,'approved');
+ assert.equal(f.run(a,'status').ever_owner,true);
+ assert.equal(f.run(b,'status').ever_owner,false);
+ assert.throws(()=>f.run(b,'list_audit'),/OWNER_HISTORY_REQUIRED/);
+ f.c.listAuditV140_=()=>({entries:[]});
+ f.run(a,'owner_end',{owner_nonce:f.nonce});assert.equal(f.run(a,'list_audit').entries.length,0);
+ f.elevate();f.set(b,'revoked');f.set(b,'approved');assert.equal(f.run(b,'status').ever_owner,false);
+});

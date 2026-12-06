@@ -7,6 +7,9 @@ const PREFIX:&str="pfd210:";
 const MAX_OFFLINE:i64=8*3600;
 #[derive(Clone)]pub struct Identity{pub id:String,secret:String}
 static ID:OnceLock<R<Identity>>=OnceLock::new();
+static EVER_OWNER:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+pub fn ever_owner()->bool{EVER_OWNER.load(std::sync::atomic::Ordering::Acquire)}
+pub fn set_ever_owner(value:bool){EVER_OWNER.store(value,std::sync::atomic::Ordering::Release);}
 pub fn nonce()->String{uuid::Uuid::new_v4().simple().to_string()+&uuid::Uuid::new_v4().simple().to_string()}
 fn hex(s:&str,n:usize)->bool{s.len()==n&&s.bytes().all(|x|x.is_ascii_digit()||(b'a'..=b'f').contains(&x))}
 fn valid_id(s:&str)->bool{s.strip_prefix("pc-").is_some_and(|v|hex(v,32))}
@@ -47,10 +50,11 @@ fn load()->R<Identity>{
  }
  let id=format!("pc-{}",uuid::Uuid::new_v4().simple());let secret=nonce();save_protected(&p,&json!({"id":id,"binding":binding,"secret":secret}))?;Ok(Identity{id,secret})
 }
+pub fn machine_name()->String{std::env::var("COMPUTERNAME").ok().filter(|s|!s.is_empty()&&s.len()<=63&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'||b==b'.')).unwrap_or_else(||"Windows PC".into())}
 pub fn identity()->R<Identity>{ID.get_or_init(load).clone()}
 impl Identity{
  pub fn token(&self)->String{format!("{PREFIX}{}:{}",self.id,self.secret)}
- pub fn envelope(&self,op:&str,payload:Value)->Value{json!({"action":"device_v210","operation":op,"device":{"device_id":self.id,"secret":self.secret},"payload":payload})}
+ pub fn envelope(&self,op:&str,payload:Value)->Value{json!({"action":"device_v210","operation":op,"device":{"device_id":self.id,"secret":self.secret,"machine_name":machine_name()},"payload":payload})}
  pub fn remember_approved(&self)->R<()>{save_protected(&path("approved.dpapi")?,&json!({"id":self.id,"verified":chrono::Utc::now().timestamp()}))}
  pub fn forget_approval(&self){if let Ok(p)=path("approved.dpapi"){let _=std::fs::remove_file(p);}}
  pub fn cached_age(&self)->R<u64>{
@@ -70,7 +74,7 @@ pub fn wrap(mut body:Value)->R<Value>{
  Ok(json!({"action":"device_v210","operation":op,"device":device,"payload":payload}))
 }
 pub fn is_token(s:&str)->bool{s.starts_with(PREFIX)}
-pub fn status(c:&reqwest::blocking::Client,id:&Identity,op:&str)->R<Value>{crate::live::post(c,id.envelope(op,json!({})))}
+pub fn status(c:&reqwest::blocking::Client,id:&Identity,op:&str)->R<Value>{let r=crate::live::post(c,id.envelope(op,json!({})));match &r{Ok(v)=>set_ever_owner(v["ever_owner"]==true),Err(e) if e.starts_with("AUTH_REVOKED:")=>set_ever_owner(false),_=>{}}r}
 pub fn request(op:&str,payload:Value)->R<Value>{let id=identity()?;let route=crate::network::route_now()?;let c=crate::live::client(true,&route)?;crate::live::post(&c,id.envelope(op,payload))}
 pub fn report_operation_id(uid:&str,action:&str,report:&Value,version:&Value)->String{
  let hash=format!("{:x}",Sha256::digest(serde_json::to_vec(&json!([uid,action,report,version])).unwrap_or_default()));
