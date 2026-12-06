@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E083",
+  "last_checkpoint": "PFD-001-E084",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1594,6 +1594,24 @@
         "OWNER status SKU_SOURCE_ROW_INVALID",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47644156823"
       ]
+    },
+    {
+      "id": "PFD-001-E084",
+      "date_vn": "2026-12-06",
+      "topic": "Row parser fix, exact candidate and production gate",
+      "kind": "STATUS",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate 6df114c4e7ddbdf7b8296424fb421233d6025b1d Gateway 54/54 PASS, Windows success. Previous parser candidate 12e8567 also Windows PASS; not the exact deployment candidate.",
+        "Verified aggregate local catalog 3063 rows, zero duplicate, five non-eight-digit; no raw SKU values logged. Prior SKU_SOURCE_ROW_INVALID not a transport/auth failure. Exact offending source field remains unknown.",
+        "Main promotion f5c33501685856b5f30d29bc41e38af8c99bb0fd pins v32 baseline and exact CI; production job state {\"candidate\":\"success\",\"deploy\":\"queued\"}. Source schema 2 required before release. No live positive source receipt or official release confirmed."
+      ],
+      "next_action": "Verify run 47645757213 deploy job passes on v32 baseline. When deploy PASS, OWNER can use new editor function pfdV214SkuRetryNow (no code edits) to bypass due check and obtain safe status/count, or approved device polling/clock trigger performs first pull. Verify live schema-2 source receipt and official v2.1.4 release tag/asset. If source-readback timed out and source receipt later succeeds, rerun failed jobs only.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47645704592",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47645757213"
+      ]
     }
   ],
   "resume": {
@@ -1626,10 +1644,12 @@
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Exact offending source field unknown; patched parser and field-specific diagnostics not yet live. No release."
+      "Previous D173 source row validation failed; exact offending field unknown. New source parser synthetic Gateway tests 54/54 PASS. Local SKU_Catalog aggregate: 3063 rows, zero duplicate, five non-eight-digit, no D173 provenance columns at readback.",
+      "Latest exact CI and production deployment status recorded in working.pfd008_ci and pfd008_deploy_steps. No live successful source receipt or official v2.1.4 confirmed at checkpoint."
     ],
     "next_actions": [
-      "Run CI, deploy scoped patch, run source retry and verify full receipt, release."
+      "Verify run 47645757213 deploy job passes on v32 baseline. When deploy PASS, OWNER can use new editor function pfdV214SkuRetryNow (no code edits) to bypass due check and obtain safe status/count, or approved device polling/clock trigger performs first pull.",
+      "Verify live schema-2 source receipt and official v2.1.4 release tag/asset. If source-readback timed out and source receipt later succeeds, rerun failed jobs only."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
