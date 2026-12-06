@@ -6,7 +6,7 @@
   "pr": null,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E092",
+  "last_checkpoint": "PFD-001-E093",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1755,6 +1755,27 @@
         "Gateway deployment @34, release v2.1.7 readback",
         "candidate 3ac7774de4e0825ca0c2de4f74216b7264c607cd"
       ]
+    },
+    {
+      "id": "PFD-001-E093",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-012 v2.1.8 official publication and production verification",
+      "kind": "RELEASE",
+      "status": "RELEASED",
+      "owner_approval": true,
+      "facts": [
+        "All five jobs in production workflow passed: Windows, Gateway, deploy, source-readback and publish-v218. Candidate Windows 46 tests and Gateway 62 tests passed; DOM fixtures confirm local history, logs, trash and owner visibility.",
+        "Pinned production Gateway deployed @35; live capabilities, unauthenticated denial and complete D173 source snapshot readback passed.",
+        "Official non-draft non-prerelease v2.1.8 ZIP 7119937 bytes; SHA256 verified before publication and byte readback. C# v1.4.33 remains latest/default.",
+        "Existing data and permissions preserved. Actual Windows field CPU/RAM, end-to-end authenticated local archive bootstrap at DC, physical network and C# interoperability not field-verified. Log search is file-name based, not full-text across archive; reports/SKU use existing SQLite plus in-memory views."
+      ],
+      "next_action": "OWNER installs v2.1.8 and tests first full local bootstrap, tab switch/search, offline view, concurrent reports and resource usage; investigate only if observations require.",
+      "evidence": [
+        "Release https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.8",
+        "Production run https://github.com/tamnv2/pickfacedamage1291/actions/runs/47660999711",
+        "Source commit 0e93c4c5f04b056b32c114c6f2890139ae8176ec",
+        "ZIP sha256:4f14fdc7ef9587b7f492a5a776e07ab4dc88c81a47095708d0d7d91f29025c6b"
+      ]
     }
   ],
   "resume": {
@@ -1780,19 +1801,18 @@
       "PFD-004 v2.1.0 official opt-in release, exact CI and production Gateway v26 verified.",
       "PFD-005 v2.1.1 official publication, verified executable and synthetic UI render evidence, Gateway v28.",
       "PFD-006 official v2.1.2 release and Gateway v30 verified; native tray harness PASS.",
-      "PFD-007 v2.1.3 WebView2 official release, exact Windows/Node CI, production Gateway @31 and release byte readback verified."
+      "PFD-007 v2.1.3 WebView2 official release, exact Windows/Node CI, production Gateway @31 and release byte readback verified.",
+      "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified."
     ],
-    "in_progress": [
-      "PFD-012 v2.1.8 candidate CI, production Gateway and release pending"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Candidate build and Gateway tests pending; physical performance not measured."
+      "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Run exact CI; deploy and publish only on verified gates."
+      "OWNER installs v2.1.8 and tests first full local bootstrap, tab switch/search, offline view, concurrent reports and resource usage; investigate only if observations require."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
