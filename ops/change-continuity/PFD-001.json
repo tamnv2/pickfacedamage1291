@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E073",
+  "last_checkpoint": "PFD-001-E074",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1434,6 +1434,22 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.3"
       ]
+    },
+    {
+      "id": "PFD-001-E074",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-008 partial backend and export candidate fixes",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Added explicit self-only OWNER cancellation server+client; removes OWNER history eligibility without revoking business approval. Added mocked tests. Fixed trash scanning of early active rows and deferred load. Added legacy C# filename helper and unique per-shift Word output path; not full Excel/Word parity.",
+        "CI candidate workflow requested on work/pfd-008-v214; no deployment, release, or test result verified yet. No production deletion. Retention/purge, full export layout, SKU integration, complete text review and sync optimization remain."
+      ],
+      "next_action": "Check candidate CI and complete remaining requirements before publishing.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-008-v214"
+      ]
     }
   ],
   "resume": {
@@ -1469,7 +1485,7 @@
       "Field acceptance remains unverified: real C#/Rust interop, physical Wi-Fi, DPI parity and WebView2 resource usage."
     ],
     "next_actions": [
-      "Complete remaining v2.1.4 requirements; test full scope before release."
+      "Check candidate CI; complete retention/purge, SKU source, full export parity and usage work."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

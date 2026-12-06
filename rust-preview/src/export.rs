@@ -25,6 +25,15 @@ pub(crate) fn entry_date(v:&Value)->R<NaiveDate>{
  }
  Err("Phiếu có thời gian nhập không hợp lệ; không xuất thiếu dữ liệu.".into())
 }
+pub fn default_filename(word:bool,from:&str,to:&str,shift:&str)->R<String>{
+ let a=NaiveDate::parse_from_str(from,"%Y-%m-%d").map_err(err)?;let b=NaiveDate::parse_from_str(to,"%Y-%m-%d").map_err(err)?;
+ if a>b||word&&a!=b||!matches!(shift,"Tất cả"|"Ca 1"|"Ca 2"){return Err("Khoảng ngày hoặc ca không hợp lệ".into())}
+ let suffix=if shift=="Tất cả"{String::new()}else{format!(" - {shift}")};
+ if word{return Ok(format!("BBBG Inventory Pickface 1291 ngày {}{suffix}.docx",a.format("%d%m%Y")))}
+ let day=if a==b{format!("ngày {}",a.format("%d%m%Y"))}else{format!("từ {} đến {}",a.format("%d%m%Y"),b.format("%d%m%Y"))};
+ Ok(format!("Thông tin hàng hư hỏng Pickface 1291 {day}{suffix}.xlsx"))
+}
+pub fn unique_path(path:&Path)->R<std::path::PathBuf>{if !path.exists(){return Ok(path.to_path_buf())}let stem=path.file_stem().and_then(|x|x.to_str()).ok_or("Tên file không hợp lệ")?;let ext=path.extension().and_then(|x|x.to_str()).ok_or("Thiếu phần mở rộng")?;for i in 2..10000{let p=path.with_file_name(format!("{stem} ({i}).{ext}"));if !p.exists(){return Ok(p)}}Err("Không thể tạo tên file không trùng".into())}
 pub fn selected(rows:Vec<Value>,from:&str,to:&str,shift:&str)->R<Vec<Value>>{
  let a=NaiveDate::parse_from_str(from,"%Y-%m-%d").map_err(err)?;let b=NaiveDate::parse_from_str(to,"%Y-%m-%d").map_err(err)?;
  if a>b{return Err("Khoảng ngày không hợp lệ".into())}
@@ -121,7 +130,7 @@ pub fn excel(path:&Path,rows:&[Value],from:&str,to:&str,shift:&str,mut load:impl
  ws.set_screen_gridlines(false);ws.set_row_height(0,42).map_err(err)?;ws.merge_range(0,0,0,8,&title,&title_fmt).map_err(err)?;
  for (i,width) in [7.,16.,42.,22.,24.,12.,15.,50.,16.].into_iter().enumerate(){ws.set_column_width(i as u16,width).map_err(err)?;}
  ws.set_row_height(1,28).map_err(err)?;
- for (i,h) in ["STT","SKU","Tên sản phẩm","Vị trí phát hiện","Thời gian phát hiện","Số lượng","Base Units","Hình ảnh","Ca ghi nhận"].into_iter().enumerate(){ws.write_string_with_format(1,i as u16,h,&header).map_err(err)?;}
+ for (i,h) in ["STT","SKU","Tên sản phẩm","Vị trí phát hiện","Thời gian phát hiện","Số lượng","Base Units","Hình ảnh","Ca nhập thông tin thực tế"].into_iter().enumerate(){ws.write_string_with_format(1,i as u16,h,&header).map_err(err)?;}
  for (i,r) in rows.iter().enumerate(){
   let n=i as u32+2;ws.set_row_height(n,150).map_err(err)?;ws.write_number_with_format(n,0,(i+1) as f64,&center).map_err(err)?;
   for (col,key) in [(1,"sku"),(2,"product_name"),(3,"location"),(6,"base_unit")]{ws.write_string_with_format(n,col,val(r,key),&normal).map_err(err)?;}
@@ -154,3 +163,5 @@ mod tests{
  #[test]fn xlsx_embeds_synthetic_photo(){let d=tempfile::tempdir().unwrap();let p=d.path().join("photo.xlsx");let mut png=Cursor::new(Vec::new());image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(12,12,image::Rgb([20,40,60]))).write_to(&mut png,image::ImageFormat::Png).unwrap();let bytes=png.into_inner();let mut r=sample();r["_images"]=json!([{"file_id":"test","sha256":format!("{:x}",Sha256::digest(&bytes))}]);excel(&p,&[r],"2026-12-04","2026-12-04","Ca 1",|_|Ok(bytes.clone())).unwrap();let z=ZipArchive::new(std::fs::File::open(p).unwrap()).unwrap();assert!(z.file_names().any(|x|x.starts_with("xl/media/")));}
  #[test]fn xlsx_has_nine_columns(){let d=tempfile::tempdir().unwrap();let p=d.path().join("x.xlsx");excel(&p,&[sample()],"2026-12-04","2026-12-04","Ca 1",|_|Err("unexpected image".into())).unwrap();assert!(p.metadata().unwrap().len()>1000);}
 }
+
+#[cfg(test)]mod filename_v214_tests{use super::*;#[test]fn csharp_names(){assert_eq!(default_filename(false,"2026-12-06","2026-12-06","Tất cả").unwrap(),"Thông tin hàng hư hỏng Pickface 1291 ngày 06122026.xlsx");assert_eq!(default_filename(false,"2026-12-05","2026-12-06","Ca 2").unwrap(),"Thông tin hàng hư hỏng Pickface 1291 từ 05122026 đến 06122026 - Ca 2.xlsx");assert_eq!(default_filename(true,"2026-12-06","2026-12-06","Ca 1").unwrap(),"BBBG Inventory Pickface 1291 ngày 06122026 - Ca 1.docx");}}

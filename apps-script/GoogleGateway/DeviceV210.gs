@@ -116,6 +116,19 @@ function deviceV212OwnerForget_(d,p){
   return {ended:true};
  });
 }
+// Self-downgrade only; no other device or business permission can be changed.
+function deviceV214CancelVerification_(d,p){
+ if(p.confirmed!==true)throw Error('OWNER_CANCEL_CONFIRM_REQUIRED');
+ return withGatewayLockV2_(()=>{
+  const current=deviceV210Read_(d.device_id),props=deviceV210Props_();
+  if(!current||current.status==='revoked'||!deviceV210Equal_(current.digest,d.digest))throw Error('DEVICE_REVOKED');
+  props.deleteProperty(DEVICE_OWNER_PREFIX_V210+d.device_id);
+  props.deleteProperty(DEVICE_OWNER_LEASE_PREFIX_V212+d.device_id);
+  current.ever_owner=false;
+  props.setProperty(DEVICE_PREFIX_V210+d.device_id,JSON.stringify(current));
+  return {ended:true,ever_owner:false};
+ });
+}
 function deviceV210OwnerStart_(d,p){
  if(!deviceV210Secret_(p?.session_nonce)||typeof p.username!=='string'||typeof p.password!=='string'||!p.password||p.password.length>512)throw Error('OWNER_INVALID');
  const expected=DEVICE_OWNER_USERNAME_V210;
@@ -218,20 +231,30 @@ function deviceV210Trash_(p){
  verifyFixedResources_();
  const sheet=getDataSheet_(),last=sheet.getLastRow(),after=Number(p.after_row||1);
  if(!Number.isSafeInteger(after)||after<1)throw Error('CURSOR_INVALID');
- const count=Math.max(0,Math.min(200,last-after));
- const rows=count?sheet.getRange(after+1,1,count,REPORT_HEADERS_V140.length).getValues():[];
- return {rows:rows.map(rowToChangeV140_).filter(x=>x.deleted&&x.report.sku!=='__DELETED__'),next_after_row:after+count,has_more:after+count<last};
+ // Advance the physical cursor for each inspected row; do not return an empty first page
+ // merely because earlier active reports occupy the first 200 sheet rows.
+ const rows=[];let cursor=after;
+ while(cursor<last&&rows.length<200){
+  const count=Math.min(500,last-cursor);
+  const batch=sheet.getRange(cursor+1,1,count,REPORT_HEADERS_V140.length).getValues();
+  for(const raw of batch){cursor++;const x=rowToChangeV140_(raw);
+   if(x.deleted&&x.report.sku!=='__DELETED__')rows.push(x);
+   if(rows.length===200)break;
+  }
+ }
+ return {rows,next_after_row:cursor,has_more:cursor<last};
 }
 function deviceV210Dispatch_(request){
  const op=String(request.operation||''),p=request.payload||{},credential=request.device;
  if(op==='enroll')return deviceV210Enroll_(credential);
- const d=deviceV210Get_(credential,['status','owner_start','owner_start_clock','owner_prepare','owner_start_code','owner_forget','owner_end','devices_list','device_set_status'].includes(op));
+ const d=deviceV210Get_(credential,['status','owner_start','owner_start_clock','owner_prepare','owner_start_code','owner_forget','owner_cancel_verification','owner_end','devices_list','device_set_status'].includes(op));
  if(op==='status')return deviceV210Public_(d);
  if(op==='owner_start')return deviceV210OwnerStart_(d,p);
  if(op==='owner_start_clock')return deviceV211OwnerStartClock_(d,p);
  if(op==='owner_prepare')return deviceV212OwnerPrepare_(d,p);
  if(op==='owner_start_code')return deviceV212OwnerStartCode_(d,p);
  if(op==='owner_forget')return deviceV212OwnerForget_(d,p);
+ if(op==='owner_cancel_verification')return deviceV214CancelVerification_(d,p);
  if(['owner_end','devices_list','device_set_status'].includes(op))return deviceV210Manage_(d,p,op);
  verifyFixedResources_();
  const auth=deviceV210Auth_(d);

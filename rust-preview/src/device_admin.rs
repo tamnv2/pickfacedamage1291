@@ -2,7 +2,7 @@ use eframe::egui;
 use serde_json::{json,Value};
 use std::{sync::mpsc,time::{Duration,Instant}};
 type R<T>=Result<T,String>;
-enum Action{Prepare,Start,Load,Set,End,Forget}
+enum Action{Prepare,Start,Load,Set,End,Forget,CancelVerification}
 pub struct Panel{pub open:bool,password:String,clock_code:String,verify_dialog:bool,lease:Option<String>,lease_expires:Option<Instant>,search:String,filter:String,nonce:Option<String>,expires:Option<Instant>,rows:Vec<Value>,status:String,confirm:Option<(String,String)>,pending:Option<(Action,mpsc::Receiver<R<Value>>)>}
 impl Panel{
  pub fn new()->Self{Self{open:false,password:String::new(),clock_code:String::new(),verify_dialog:false,lease:None,lease_expires:None,search:String::new(),filter:"Tất cả trạng thái".into(),nonce:None,expires:None,rows:vec![],status:String::new(),confirm:None,pending:None}}
@@ -21,7 +21,8 @@ impl Panel{
     Action::Load=>{if self.active(){self.rows=v["devices"].as_array().cloned().unwrap_or_default();self.status="Đã tải danh sách thiết bị".into();}},
     Action::Set=>{self.status="Đã cập nhật trạng thái thiết bị".into();self.list(ctx);},
     Action::End=>{self.nonce=None;self.expires=None;self.rows.clear();self.confirm=None;self.status="Đã kết thúc phiên OWNER".into();}
-    Action::Forget=>{self.forget();self.status="Đã hủy xác minh thiết bị".into();}
+    Action::Forget=>{self.forget();self.status="Đã hủy xác minh thiết bị".into();},
+    Action::CancelVerification=>{if v["ended"]==true&&v["ever_owner"]==false{self.forget();crate::device::set_ever_owner(false);self.status="Đã hủy xác minh phiên".into();}else{self.status="Chưa xác nhận hủy xác minh".into();}}
    },Err(e)=>{if matches!(action,Action::Prepare|Action::Forget)||matches!(e.as_str(),"OWNER_REQUIRED"|"OWNER_EXPIRED"|"OWNER_DENIED"){self.forget();}else if matches!(action,Action::Start|Action::End){self.nonce=None;self.expires=None;self.rows.clear();}self.status=if e.starts_with("OWNER_"){"Xác thực OWNER không thành công.".into()}else{e};}
   }}
   if let Some(t)=self.expires{ctx.request_repaint_after(t.saturating_duration_since(Instant::now()).min(if self.open{Duration::from_secs(1)}else{Duration::from_secs(900)}));}
@@ -98,6 +99,7 @@ impl Panel{
    "owner_prepare"=>{let password=p["password"].as_str().filter(|x|!x.is_empty()&&x.len()<=512).ok_or("Thiếu thông tin xác thực")?;let lease=crate::device::nonce();self.lease=Some(lease.clone());self.send(ctx,Action::Prepare,"owner_prepare",json!({"password":password,"lease_nonce":lease}));}
    "owner_activate"=>{if !self.verified(){return Err("Cần xác minh thiết bị OWNER".into())}let clock=p["code"].as_str().filter(|x|x.len()>=8&&x.len()<=128&&x.bytes().all(|b|b.is_ascii_digit())).ok_or("Mã kích hoạt không hợp lệ")?;let nonce=crate::device::nonce();self.nonce=Some(nonce.clone());self.send(ctx,Action::Start,"owner_start_code",json!({"clock_code":clock,"session_nonce":nonce,"lease_nonce":self.lease.clone().unwrap_or_default()}));}
    "owner_end"|"owner_list"|"owner_set"=>{if !self.active(){return Err("Phiên OWNER không hoạt động".into())}let n=self.nonce.clone().unwrap_or_default();match op{"owner_end"=>self.send(ctx,Action::End,"owner_end",json!({"owner_nonce":n})),"owner_list"=>self.list(ctx),_=>{let id=p["id"].as_str().ok_or("Thiếu ID")?;let status=p["status"].as_str().filter(|x|matches!(*x,"approved"|"revoked")).ok_or("Trạng thái không hợp lệ")?;if p["confirmed"]!=true||!self.rows.iter().any(|v|v["device_id"]==id){return Err("Cần xác nhận đúng thiết bị".into())}self.send(ctx,Action::Set,"device_set_status",json!({"owner_nonce":n,"target_id":id,"status":status,"confirmed":true}));}}}
+   "owner_cancel_verification"=>{if p["confirmed"]!=true{return Err("Cần xác nhận hủy xác minh".into())}self.send(ctx,Action::CancelVerification,"owner_cancel_verification",json!({"confirmed":true}));}
    "owner_forget"=>{if let Some(l)=self.lease.clone(){self.send(ctx,Action::Forget,"owner_forget",json!({"lease_nonce":l}));}else{self.forget();}}
    _=>return Err("Nghiệp vụ OWNER không hỗ trợ".into())
   }Ok(())

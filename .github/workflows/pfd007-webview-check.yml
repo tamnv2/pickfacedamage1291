@@ -1,7 +1,7 @@
 name: PFD007 WebView candidate verification
 on:
   push:
-    branches: [work/pfd-007-webview]
+    branches: [work/pfd-007-webview, work/pfd-008-v214]
 permissions:
   contents: read
 jobs:

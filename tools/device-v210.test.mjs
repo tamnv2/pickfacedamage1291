@@ -164,3 +164,17 @@ test('machine display name does not replace ID or grant OWNER history',()=>{
  f.run(a,'owner_end',{owner_nonce:f.nonce});assert.equal(f.run(a,'list_audit').entries.length,0);
  f.elevate();f.set(b,'revoked');f.set(b,'approved');assert.equal(f.run(b,'status').ever_owner,false);
 });
+
+ test('explicit OWNER self-cancel clears history access without revoking business approval',()=>{
+ const f=fake();f.run(f.a,'enroll');f.run(f.b,'enroll');f.elevate();f.set(f.a,'approved');f.set(f.b,'approved');
+ assert.throws(()=>f.run(f.a,'owner_cancel_verification',{confirmed:false}),/OWNER_CANCEL_CONFIRM_REQUIRED/);
+ assert.equal(f.run(f.a,'owner_cancel_verification',{confirmed:true,target_id:f.b.device_id}).ever_owner,false);
+ assert.equal(f.run(f.a,'status').status,'approved');assert.equal(f.run(f.b,'status').status,'approved');
+ assert.throws(()=>f.run(f.a,'list_audit'),/OWNER_HISTORY_REQUIRED/);assert.throws(()=>f.set(f.b,'revoked'),/OWNER_REQUIRED/);
+ assert.equal(f.run(f.a,'rust_create_report_v2').created_by,f.a.device_id);f.elevate();assert.equal(f.run(f.a,'status').ever_owner,true);
+ });
+ test('trash cursor skips first 200 active rows and returns all deleted rows',()=>{
+ const f=fake();const data=Array.from({length:700},(_,i)=>({deleted:i===250||i===699,report:{sku:'synthetic',report_id:String(i)}}));
+ f.c.REPORT_HEADERS_V140=['synthetic'];f.c.getDataSheet_=()=>({getLastRow:()=>data.length+1,getRange:(row,col,n)=>({getValues:()=>data.slice(row-2,row-2+n)})});f.c.rowToChangeV140_=r=>r;
+ const r=f.c.deviceV210Trash_({after_row:1});assert.equal(r.rows.length,2);assert.equal(r.rows[0].report.report_id,'250');assert.equal(r.rows[1].report.report_id,'699');assert.equal(r.has_more,false);
+ });
