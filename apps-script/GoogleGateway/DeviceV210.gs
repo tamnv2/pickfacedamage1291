@@ -198,6 +198,7 @@ function deviceV210Soft_(auth,p,restore){
   }
   if(!row)return {report_id:id,conflict:true,reason:'MISSING'};
   const range=sheet.getRange(row,1,1,REPORT_HEADERS_V140.length),raw=range.getValues()[0],old=rowToChangeV140_(raw);
+  if(restore&&raw[31])return {report_id:id,conflict:true,reason:'PURGE_STARTED'};
   let intent=deviceV210FindAudit_(key+'_INTENT'),next;
   if(intent){
    if(intent.uid!==auth.uid||intent.details.action!==action||intent.details.report_id!==id||intent.details.expected_version!==version)throw Error('OPERATION_ID_CONFLICT');
@@ -213,14 +214,14 @@ function deviceV210Soft_(auth,p,restore){
    if(restore&&(old.report.sku==='__DELETED__'||!old.fingerprint))return {report_id:id,conflict:true,reason:'LEGACY_TOMBSTONE'};
    if(restore&&findFingerprintRowV140_(sheet,old.fingerprint,id))return {report_id:id,conflict:true,reason:'DUPLICATE'};
    const now=new Date().toISOString(),seq=nextCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21);
-   next={...old,change_seq:seq,deleted:!restore,deleted_at:restore?'':now,deleted_by:restore?'':actor,report:{...old.report,version:version+1,updated_at:now,updated_by:actor}};
+   next={...old,change_seq:seq,deleted:!restore,deleted_at:restore?'':now,deleted_by:restore?'':actor,purge_after:restore?'':new Date(Date.parse(now)+pfd214RetentionDays_()*86400000).toISOString(),purge_started:'',report:{...old.report,version:version+1,updated_at:now,updated_by:actor}};
    deviceV210Audit_(auth,key+'_INTENT','DEVICE_REPORT_INTENT',{action,report_id:id,expected_version:version,before:old,after:next});
   }
   // A retry after an unrelated higher sequence was allocated must get a fresh
   // sequence, otherwise clients could miss it. Keep the original intent/time.
   if(next.change_seq!==getCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21))next={...next,change_seq:nextCounterV140_('REPORT_CHANGE_SEQ_V140',sheet,21)};
   if(restore&&findFingerprintRowV140_(sheet,old.fingerprint,id))return {report_id:id,conflict:true,reason:'DUPLICATE'};
-  raw[17]=next.report.version;raw[18]=next.report.updated_at;raw[19]=actor;raw[20]=next.change_seq;raw[21]=next.deleted;raw[28]=next.deleted_at;raw[29]=next.deleted_by;
+  raw[17]=next.report.version;raw[18]=next.report.updated_at;raw[19]=actor;raw[20]=next.change_seq;raw[21]=next.deleted;raw[28]=next.deleted_at;raw[29]=next.deleted_by;if(raw.length>=32){raw[30]=next.purge_after||'';raw[31]=next.purge_started||'';}
   range.setValues([raw]);SpreadsheetApp.flush();
   const receipt={report_id:id,version:next.report.version,change_seq:next.change_seq,deleted:next.deleted,restored:restore};
   deviceV210Audit_(auth,key,action,{report_id:id,expected_version:version,before:old,after:next,receipt});
@@ -242,7 +243,59 @@ function deviceV210Trash_(p){
    if(rows.length===200)break;
   }
  }
- return {rows,next_after_row:cursor,has_more:cursor<last};
+ return {rows,next_after_row:cursor,has_more:cursor<last,retention_days:pfd214RetentionDays_()};
+}
+// Expiry is persisted per deletion, never recalculated when the policy changes.
+const PFD214_RETENTION_KEY='PFD214_TRASH_RETENTION_DAYS';
+function pfd214RetentionDays_(){
+ const n=Number(deviceV210Props_().getProperty(PFD214_RETENTION_KEY)||30);
+ if(![7,14,21,30].includes(n))throw Error('TRASH_POLICY_INVALID');return n;
+}
+function pfd214TrashPolicySet_(d,p){
+ if(p.confirmed!==true||![7,14,21,30].includes(p.days))throw Error('TRASH_POLICY_INVALID');
+ return withGatewayLockV2_(()=>{deviceV210Owner_(d,p.owner_nonce);verifyFixedResources_();
+  deviceV210Props_().setProperty(PFD214_RETENTION_KEY,String(p.days));
+  return {retention_days:p.days};
+ });
+}
+// The caller must hold the shared script lock and authorize OWNER or the server-only timer.
+function pfd214PurgeOne_(auth,id,version,now,automatic){
+ if(!/^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i.test(id)||!Number.isSafeInteger(version)||version<1)throw Error('REPORT_CONFIRM_REQUIRED');
+ verifyFixedResources_();ensureReportHeadersV140_();
+ const sheet=getDataSheet_(),row=findReportRow_(sheet,id);
+ if(!row)return {report_id:id,conflict:true,reason:'MISSING'};
+ const range=sheet.getRange(row,1,1,REPORT_HEADERS_V140.length),raw=range.getValues()[0],r=rowToChangeV140_(raw);
+ if(!r.deleted||r.report.sku==='__DELETED__'||r.report.version!==version)return {report_id:id,conflict:true,reason:'NOT_CURRENT_TRASH'};
+ // Pre-v2.1.4 rows had no expiry. Do not retroactively make them eligible for automatic removal.
+ const expiry=Date.parse(String(raw[30]||''));
+ if(automatic&&(!Number.isFinite(expiry)||expiry>now))return {report_id:id,conflict:true,reason:'NOT_DUE'};
+ const ids=new Set();
+ for(const link of raw.slice(9,14)){if(!link)continue;const file=extractDriveFileId_(String(link));if(!file)throw Error('TRASH_IMAGE_LINK_INVALID');ids.add(file);}
+ if(ids.size){
+  const other=sheet.getRange(2,1,sheet.getLastRow()-1,REPORT_HEADERS_V140.length).getValues();
+  for(const v of other){if(String(v[0])===id)continue;for(const link of v.slice(9,14)){if(ids.has(extractDriveFileId_(String(link||''))))throw Error('TRASH_IMAGE_SHARED');}}
+  for(const file of ids){const state=inspectImageFileV1410_(file);if(state.exists&&!state.in_scope)throw Error('TRASH_IMAGE_SCOPE_DENIED');}
+ }
+ // Prevent restoration of an incomplete purge. Retries can finish the same version.
+ if(!raw[31]){raw[31]=new Date(now).toISOString();range.setValues([raw]);SpreadsheetApp.flush();}
+ const result=hardDeleteReportsV1410_(auth,{reports:[{report_id:id,version}],device_id:auth.device_id||'server',client_time:new Date(now).toISOString()});
+ return result.results[0]||{report_id:id,deleted:false,error:'TRASH_PURGE_NO_RECEIPT'};
+}
+function pfd214OwnerPurge_(d,p){
+ if(p.confirmed!==true)throw Error('REPORT_CONFIRM_REQUIRED');
+ return withGatewayLockV2_(()=>{deviceV210Owner_(d,p.owner_nonce);const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);return pfd214PurgeOne_(auth,String(p.report_id||''),p.expected_version,Date.now(),false);});
+}
+// Server-only scheduled handler. No device dispatch. Install a time trigger only
+// after the new Gateway has passed deployment validation; never run against fixtures/live rows in CI.
+function pfdV214TrashMaintenance(){
+ return withGatewayLockV2_(()=>{verifyFixedResources_();ensureReportHeadersV140_();
+  const sheet=getDataSheet_(),last=sheet.getLastRow(),now=Date.now();
+  if(last<2)return {processed:0};
+  const due=sheet.getRange(2,1,last-1,REPORT_HEADERS_V140.length).getValues().filter(v=>v[21]===true&&String(v[4])!=='__DELETED__'&&Number.isFinite(Date.parse(String(v[30]||'')))&&Date.parse(String(v[30]))<=now).sort((a,b)=>Date.parse(String(a[30]))-Date.parse(String(b[30]))).slice(0,5);
+  const auth={uid:'server',device_id:'server',profile:{username:'server',role:'admin'}};
+  let processed=0,failed=0;for(const v of due){try{const r=pfd214PurgeOne_(auth,String(v[0]),Math.max(1,Number(v[17]||1)),now,true);if(r.deleted===true||r.already_deleted===true)processed++;else failed++;}catch(_){failed++;}}
+  return {processed,failed};
+ });
 }
 function deviceV210Dispatch_(request){
  const op=String(request.operation||''),p=request.payload||{},credential=request.device;
@@ -255,6 +308,8 @@ function deviceV210Dispatch_(request){
  if(op==='owner_start_code')return deviceV212OwnerStartCode_(d,p);
  if(op==='owner_forget')return deviceV212OwnerForget_(d,p);
  if(op==='owner_cancel_verification')return deviceV214CancelVerification_(d,p);
+ if(op==='owner_trash_policy_set')return pfd214TrashPolicySet_(d,p);
+ if(op==='owner_trash_purge')return pfd214OwnerPurge_(d,p);
  if(['owner_end','devices_list','device_set_status'].includes(op))return deviceV210Manage_(d,p,op);
  verifyFixedResources_();
  const auth=deviceV210Auth_(d);

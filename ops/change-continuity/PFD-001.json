@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E074",
+  "last_checkpoint": "PFD-001-E075",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1450,6 +1450,24 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/tree/work/pfd-008-v214"
       ]
+    },
+    {
+      "id": "PFD-001-E075",
+      "date_vn": "2026-12-06",
+      "topic": "PFD-008 trash retention, export parity and D173 source boundary",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Prior exact commit 962ed4deb565b69b131c92e0e8c622b2d415b7da: Gateway and Windows CI success, run 47613423179.",
+        "Candidate implements 7/14/21/30-day retention on new deletions, explicit active-OWNER policy/purge, per-row expiry, restore protection for partial purge, server-only maintenance handler. Existing deletions without expiry are not retroactively auto-purged. Time trigger not installed; no production deletion.",
+        "Export candidate uses C# slot layout, numeric Excel date, integer quantity, page setup, manual SKU metadata. D173 handover: SKU/name only; no dedicated read-only service identity verified; no Base Units on source. No external API called. Automatic source integration blocked until valid authorized credential and unit contract.",
+        "Candidate tests not yet run; v2.1.3 remains released."
+      ],
+      "next_action": "Run CI; complete source integration only when authorized SKU-only source and Base Units rules are available; install/verify timer before enabling production.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47613423179"
+      ]
     }
   ],
   "resume": {
@@ -1485,7 +1503,7 @@
       "Field acceptance remains unverified: real C#/Rust interop, physical Wi-Fi, DPI parity and WebView2 resource usage."
     ],
     "next_actions": [
-      "Check candidate CI; complete retention/purge, SKU source, full export parity and usage work."
+      "Verify new candidate CI; review safe purge scheduling and D173 identity/Base Units; no release before complete."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
