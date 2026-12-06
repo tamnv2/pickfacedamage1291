@@ -103,3 +103,9 @@ Chi tiết checklist: `docs/plans/PFD-001_CLOUD_RUN_BOOTSTRAP.md`. Đây là đ�
 
 - OWNER báo mở/thoát/nhấp đúp icon khay hệ thống treo, nội dung các tab chưa giống ảnh đã duyệt. Phải đối chiếu trực tiếp 3 ảnh gốc và giữ nghiệp vụ.
 - OWNER yêu cầu chỉ nhập mã giờ, không hiện hướng dẫn thuật toán. Không hiển thị thuật toán trên UI; không cấp OWNER chỉ bằng mã dễ đoán. Giữ bảo vệ admin thực sự, ghi rõ khác biệt.
+
+## 2026-12-06 — PFD-007 duyệt giao diện thực thi
+
+- OWNER duyệt bản HTML/CSS tương tác gồm 8 tab và popup. Dùng trực tiếp asset HTML đã duyệt trong WebView2; Rust giữ nghiệp vụ. Không tạo lại mockup bằng AI hoặc dựng GUI khác.
+- Tên máy + ID, căn giữa theo chiều dọc, ngày/giờ đủ kích thước, Cài đặt dạng lưới, Danh sách đã nhập giữ chức năng v1.4.33. Đổi Logs thành Nhật ký hệ thống. Lịch sử và Nhật ký hệ thống chỉ hiển thị trên máy từng xác thực OWNER; không đồng nghĩa quyền quản lý vĩnh viễn.
+- C# v1.4.33 tiếp tục hoạt động song song, dữ liệu chung, không yêu cầu update C# và không khai tử khi chưa được OWNER chốt. Không xóa cứng dữ liệu/ảnh.

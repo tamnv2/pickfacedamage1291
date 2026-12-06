@@ -11,16 +11,16 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
+    "branch": "work/pfd-007-webview",
     "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V30_LIVE_VERIFIED",
-    "ci": "PFD006_WINDOWS_39_GATEWAY_35_NATIVE_TRAY_PASS",
+    "ci": "PFD007_PREVIOUS_GATEWAY_17_PASS_EXACT_WINDOWS_PENDING",
     "runtime": "V2_1_2_EXE_NATIVE_TRAY_PASS_EFRAME_NOT_ASSESSED_GRAPHICS",
-    "field": "OWNER_REJECTED_V211_UI_AND_TRAY",
-    "coexistence": "APPROVED_LEGACY_STAYS_ACTIVE_WHILE_NEW_CLOUD_RUN_TESTS",
+    "field": "OWNER_REJECTED_V212_UI_APPROVED_HTML_REFERENCE",
+    "coexistence": "LEGACY_CSHARP_ADAPTER_STAGED_NOT_LIVE_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
     "rewrite": "V2_1_2_OFFICIAL_OPT_IN_PUBLISHED",
@@ -34,7 +34,7 @@
       "zip_digest": "sha256:f56d2d66418eedb68077ef3baa9d889eca42164c4e8f9e186648bfcc5b5e7790",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.1.2"
     },
-    "next_change": "PFD006_RELEASED_FIELD_PENDING",
+    "next_change": "PFD007_WEBVIEW_CANDIDATE_NOT_RELEASED",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -44,7 +44,9 @@
     "pfd005_publish_run": 47528042536,
     "pfd006_source_sha": "ec2b1f99007d5766f71cbff395fdd6cfcb3ea348",
     "pfd006_ci_run": 47531672387,
-    "pfd006_deploy_run": 47593835925
+    "pfd006_deploy_run": 47593835925,
+    "pfd007_source_sha": "e7c607218d8c281d23c240f218f57406751181f5",
+    "pfd007_ci_run": 47603156050
   },
   "change_control": {
     "serial_order": [
@@ -53,12 +55,13 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E067"
+    "last_checkpoint": "PFD-001-E070"
   },
   "blockers": [
-    "Actual eframe GUI lifecycle, physical tray interaction and exact mockup parity not field verified. Code-only activation requires independent temporary OWNER verification."
+    "Exact Windows WebView2 candidate not yet passed; version/default entrypoint and release gates outstanding.",
+    "C#–Rust coexistence and recoverable legacy deletion not verified on real installations; Gateway v30 unchanged."
   ],
   "next_actions": [
-    "OWNER voluntarily updates to v2.1.2; verify actual Windows tray interaction and interface. No pending deploy or publish."
+    "Review exact run 47603156050 and prior native compilation, resolve failures, strengthen actual DOM/IPC and legacy C# integration verification, set v2.1.3 and normal WebView2 startup only after tests; pin dependency lockfile, build/package/deploy scoped Gateway/release after exact CI gates. Do not publish v2.1.2 candidate as v2.1.3."
   ]
 }
