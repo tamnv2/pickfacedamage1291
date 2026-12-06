@@ -6,7 +6,7 @@
   "pr": 23,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E065",
+  "last_checkpoint": "PFD-001-E066",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1284,6 +1284,24 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47531672387",
         ".github/workflows/deploy-apps-script.yml"
       ]
+    },
+    {
+      "id": "PFD-001-E066",
+      "date_vn": "2026-12-06",
+      "topic": "Recover failed Gateway deployment verification without rebuilding verified EXE",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate run 47531672387 and candidate gate PASS, Rust 39/39, native Win32 tray two reopen cycles and hidden exit PASS, eframe startup explicitly unsupported OpenGL 2.0; artifacts 15937178828 and 15938056922.",
+        "Production run 47531800308 pushed exact candidate and deployed immutable v29; immediate deployment listing check failed before live capability checks, rollback to v28 succeeded. No release created. Cause inferred as deployment listing propagation; retry with bounded listing verification, no bypass.",
+        "Allow only exact previous v28 source or previously pushed candidate source at remote HEAD while requiring deployed version 28. Reuse exact verified EXE and UI artifact; no change to app/auth logic. Re-push exact source, create immutable version and verify provider listing and live checks before publication."
+      ],
+      "next_action": "Verify recovery workflow success, release receipt and exact SHA256.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47531800308",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47531672387"
+      ]
     }
   ],
   "resume": {
@@ -1319,7 +1337,7 @@
       "Real Windows dual-interface testing, exact legacy appearance/export comparison and warehouse resource benchmarks not yet verified"
     ],
     "next_actions": [
-      "Verify exact candidate, deployed Gateway and public release receipt; record actual checksum and caveats."
+      "Verify recovery workflow success, release receipt and exact SHA256."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

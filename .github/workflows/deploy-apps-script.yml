@@ -208,7 +208,7 @@ jobs:
           REMOTE="$REMOTE" python3 - <<'PY'
           import os, pathlib, subprocess, json
           root=pathlib.Path(os.environ['REMOTE'])/'source'
-          approved=['76355c05b266c3191283841c260fabc1d3264cc7']
+          approved=['76355c05b266c3191283841c260fabc1d3264cc7','fdc6751bf043d4acb561db7445af2693ab5fac3c']
           if os.environ.get('PREVIOUS_VERSION')!='28': raise SystemExit('Expected deployed Apps Script version 28')
           files={p.name:p for p in root.iterdir() if p.is_file()}
           def matches(old):
@@ -226,7 +226,7 @@ jobs:
                   if not equal: return False
               return set(files)==allowed
           if not any(matches(old) for old in approved): raise SystemExit('Remote source drift: not an approved exact baseline')
-          print('Remote source matches fixed project baseline.')
+          print('Remote HEAD matches exact approved baseline or exact previously pushed candidate; deployed version separately verified as 28.')
           PY
 
       - name: Push GAS source
@@ -260,9 +260,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEPLOYMENTS="$(npx --yes @google/clasp@3 deployments)"
-          MATCH="$(grep -F "$DEPLOYMENT_ID" <<<"$DEPLOYMENTS")"
-          test "$(sed -nE 's/.*@([0-9]+).*/\1/p' <<<"$MATCH")" = "$GAS_VERSION"
+          VERIFIED=0
+          for attempt in $(seq 1 20); do
+            DEPLOYMENTS="$(npx --yes @google/clasp@3 deployments || true)"
+            MATCH="$(grep -F "$DEPLOYMENT_ID" <<<"$DEPLOYMENTS" || true)"
+            OBSERVED="$(sed -nE 's/.*@([0-9]+).*/\1/p' <<<"$MATCH")"
+            if [[ "$(printf '%s\n' "$MATCH" | wc -l)" == 1 && "$OBSERVED" == "$GAS_VERSION" ]]; then
+              VERIFIED=1
+              echo "Pinned deployment verified @${GAS_VERSION}"
+              break
+            fi
+            echo "Deployment listing propagation attempt $attempt; expected $GAS_VERSION; observed ${OBSERVED:-unavailable}"
+            sleep 5
+          done
+          test "$VERIFIED" = 1
 
           for attempt in $(seq 1 12); do
             RESPONSE="$(curl -sSL \
