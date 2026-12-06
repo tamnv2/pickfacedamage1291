@@ -31,7 +31,7 @@ fn load()->R<Layout>{
 fn layout()->R<Layout>{LAYOUT.get_or_init(load).clone()}
 impl Layout{fn dir(&self,g:&str)->&Path{self.groups.get(g).map(PathBuf::as_path).unwrap_or(&self.root)}}
 pub fn root()->R<PathBuf>{Ok(layout()?.root)}
-pub fn path(name:&str)->R<PathBuf>{if Path::new(name).components().count()!=1||name=="."||name==".."{return Err("Tên dữ liệu không hợp lệ".into())}let l=layout()?;let dir=checked_dir(l.dir(group_name(name)))?;Ok(dir.join(name))}
+pub fn path(name:&str)->R<PathBuf>{if !matches!(Path::new(name).components().next(),Some(std::path::Component::Normal(_)))||Path::new(name).components().count()!=1{return Err("Tên dữ liệu không hợp lệ".into())}let l=layout()?;let dir=checked_dir(l.dir(group_name(name)))?;let p=dir.join(name);match std::fs::symlink_metadata(&p){Ok(m) if !safe(&m)=>return Err("Đường dẫn dữ liệu là liên kết/reparse".into()),Ok(_)=>{},Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},Err(e)=>return Err(err(e))}Ok(p)}
 pub fn instance_lock()->R<File>{use fs2::FileExt;let p=base()?.join("PickfaceDamage1291-RustPreview.lock");let f=OpenOptions::new().read(true).write(true).create(true).truncate(false).open(p).map_err(err)?;FileExt::try_lock_exclusive(&f).map_err(|_|"Ứng dụng Rust đang chạy trong tài khoản Windows này. Vui lòng đóng phiên trước.")?;Ok(f)}
 fn hash(p:&Path)->R<Vec<u8>>{let mut f=File::open(p).map_err(err)?;let mut h=Sha256::new();let mut buf=[0u8;65536];loop{let n=f.read(&mut buf).map_err(err)?;if n==0{break}h.update(&buf[..n]);}Ok(h.finalize().to_vec())}
 fn members(l:&Layout,g:&str)->R<Vec<PathBuf>>{
@@ -49,7 +49,7 @@ fn inventory_for(l:&Layout)->R<Value>{let mut rows=vec![];let mut total=0u64;let
  for (g,label) in groups(){let mut bytes=0u64;let mut files=0u64;for p in members(l,g)?{let (b,f)=measure(&p)?;bytes=bytes.checked_add(b).ok_or("Dung lượng quá lớn")?;files=files.checked_add(f).ok_or("Số file quá lớn")?;}total=total.checked_add(bytes).ok_or("Dung lượng quá lớn")?;count=count.checked_add(files).ok_or("Số file quá lớn")?;rows.push(json!({"id":g,"label":label,"path":l.dir(g),"bytes":bytes,"files":files}));}
  Ok(json!({"groups":rows,"total":total,"files":count,"root":l.root}))
 }
-pub fn inventory()->R<Value>{inventory_for(&layout()?)}
+pub fn inventory()->R<Value>{let mut v=inventory_for(&layout()?)?;let p=base()?.join("PickfaceDamage1291-Device");let (bytes,files)=match std::fs::symlink_metadata(&p){Ok(_)=>measure(&p)?,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>(0,0),Err(e)=>return Err(err(e))};v["fixed_device"]=json!({"path":p,"bytes":bytes,"files":files});Ok(v)}
 pub fn group_dir(g:&str)->R<PathBuf>{if !group_ok(g){return Err("Nhóm không hợp lệ".into())}Ok(layout()?.dir(g).to_path_buf())}
 fn copy_item(src:&Path,dst:&Path)->R<()>{
  let m=std::fs::symlink_metadata(src).map_err(err)?;if !safe(&m){return Err("Dữ liệu chứa liên kết/reparse; giữ nguyên nguồn".into())}

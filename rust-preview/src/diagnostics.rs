@@ -63,6 +63,7 @@ pub fn meter(key:&str,n:u64){
  if n==0||key.len()>128||!key.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'_'){return}
  let lock=COUNTERS.get_or_init(||Mutex::new(load_meter()));if let Ok(mut m)=lock.lock(){add(&mut m.v,key,n);if m.last.elapsed()>=std::time::Duration::from_secs(15){let _=persist_meter(&mut m);}}
 }
+pub fn flush()->R<()>{if let Some(lock)=COUNTERS.get(){let mut m=lock.lock().map_err(|_|"Usage lock lỗi")?;persist_meter(&mut m)?;}Ok(())}
 pub fn usage()->Value{COUNTERS.get().and_then(|v|v.lock().ok().map(|mut m|{rotate(&mut m.v);m.v.clone()})).unwrap_or_else(||json!({}))}
 pub fn snapshot()->R<(String,Value)>{
  let lock=COUNTERS.get_or_init(||Mutex::new(load_meter()));let mut m=lock.lock().map_err(|_|"Usage lock lỗi")?;rotate(&mut m.v);persist_meter(&mut m)?;
