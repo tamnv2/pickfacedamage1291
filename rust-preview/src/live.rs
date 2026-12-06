@@ -764,7 +764,7 @@ impl LiveUi{
        ui.label("Ngày phát hiện *");if let Ok(mut date)=chrono::NaiveDate::parse_from_str(&self.input.date,"%Y-%m-%d"){if ui.add(egui_extras::DatePickerButton::new(&mut date).format("%d/%m/%Y")).changed(){self.input.date=date.format("%Y-%m-%d").to_string();}}else{ui.text_edit_singleline(&mut self.input.date);}ui.end_row();
        ui.label("Giờ phát hiện *");ui.horizontal(|ui|{crate::design::time(ui,"entry_hour",&mut self.input.hour,24);ui.label(":");crate::design::time(ui,"entry_min",&mut self.input.minute,60);});ui.end_row();
        ui.label("Số lượng hư hỏng *");crate::design::field(ui,&mut self.input.qty,field,true);ui.end_row();
-       ui.label("Ca ghi nhận *");ui.horizontal(|ui|{ui.radio_value(&mut self.input.shift,"Ca 1".into(),"Ca 1");ui.radio_value(&mut self.input.shift,"Ca 2".into(),"Ca 2");});ui.end_row();
+       ui.label("Ca nhập thông tin thực tế *");ui.horizontal(|ui|{ui.radio_value(&mut self.input.shift,"Ca 1".into(),"Ca 1");ui.radio_value(&mut self.input.shift,"Ca 2".into(),"Ca 2");});ui.end_row();
       });
      });
      ui.add_space(4.);
@@ -831,7 +831,7 @@ impl LiveUi{
      ui.label("Số lượng hư hỏng *");crate::design::field(ui,&mut d.input.qty,260.,true);ui.end_row();
      ui.label("Vị trí phát hiện *");crate::design::field(ui,&mut d.input.location,260.,true);ui.end_row();
     });
-    ui.collapsing("Thông tin bổ sung / hình ảnh",|ui|{ui.horizontal(|ui|{ui.label("Ca ghi nhận");for sh in ["Ca 1","Ca 2"]{ui.radio_value(&mut d.input.shift,sh.into(),sh);}});ui.label("Ảnh bỏ khỏi phiếu không bị xóa vật lý trên Drive.");let mut remove=None;for (idx,seq) in d.retained.iter().enumerate(){ui.horizontal(|ui|{ui.label(format!("Ảnh hiện tại {seq}"));if ui.button("Bỏ khỏi phiếu").clicked(){remove=Some(idx);}});}if let Some(i)=remove{d.retained.remove(i);}
+    ui.collapsing("Thông tin bổ sung / hình ảnh",|ui|{ui.horizontal(|ui|{ui.label("Ca nhập thông tin thực tế");for sh in ["Ca 1","Ca 2"]{ui.radio_value(&mut d.input.shift,sh.into(),sh);}});ui.label("Ảnh bỏ khỏi phiếu không bị xóa vật lý trên Drive.");let mut remove=None;for (idx,seq) in d.retained.iter().enumerate(){ui.horizontal(|ui|{ui.label(format!("Ảnh hiện tại {seq}"));if ui.button("Bỏ khỏi phiếu").clicked(){remove=Some(idx);}});}if let Some(i)=remove{d.retained.remove(i);}
     let mut remove_new=None;for (idx,path) in d.input.paths.iter().enumerate(){ui.horizontal(|ui|{ui.label(path.file_name().unwrap_or_default().to_string_lossy());if ui.button("Bỏ").clicked(){remove_new=Some(idx);}});}if let Some(i)=remove_new{d.input.paths.remove(i);}
     if ui.button("Thêm ảnh").clicked(){if let Some(files)=rfd::FileDialog::new().add_filter("Ảnh",&["jpg","jpeg","png","webp","heic","heif"]).pick_files(){if d.retained.len()+d.input.paths.len()+files.len()<=5{d.input.paths.extend(files);}else{self.status="Tối đa 5 ảnh; giữ nguyên lựa chọn trước".into();}}}
     if ui.add_enabled(d.retained.len()+d.input.paths.len()<5&&self.edit_paste_rx.is_none(),egui::Button::new("Dán ảnh (Ctrl+V)")).clicked()||(!ctx.wants_keyboard_input()&&ctx.input(|i|i.modifiers.ctrl&&i.key_pressed(egui::Key::V))&&d.retained.len()+d.input.paths.len()<5&&self.edit_paste_rx.is_none()){paste=true;}
@@ -1066,7 +1066,7 @@ impl LiveUi{
     let mut edit_choice=None;let mut delete_choice=None;let mut image_choice=None;
     let title=format!("{} ({} {})",if products{"Danh mục SKU"}else{"Danh sách phiếu hư hỏng"},selected.len(),if products{"SKU"}else{"phiếu"});
     crate::design::section(ui,if products{"box"}else{"list"},&title,|ui|{
-    let columns:Vec<(&str,&str,f32)>=if products{vec![("sku","SKU",100.),("product_name","Tên sản phẩm",340.),("base_unit","Base Units",100.),("last_seen_at","Lần gần nhất thấy",165.),("source_file","File nguồn",200.)]}else{vec![("occurred_date","Ngày phát hiện",126.),("_time","Giờ phát hiện",114.),("shift","Ca ghi nhận",100.),("sku","SKU",94.),("product_name","Tên sản phẩm",216.),("location","Vị trí",94.),("quantity","SL",44.),("base_unit","Base Units",95.),("created_at","Thời gian nhập",157.),("created_by","Gửi thông tin bởi",135.),("version","Ver",60.),("_status","Trạng thái",105.),("updated_at","Cập nhật cuối",165.),("updated_by","User cập nhật cuối",145.),("_local_error","Lỗi",250.)]};
+    let columns:Vec<(&str,&str,f32)>=if products{vec![("sku","SKU",100.),("product_name","Tên sản phẩm",340.),("base_unit","Base Units",100.),("last_seen_at","Lần gần nhất thấy",165.),("source_file","File nguồn",200.)]}else{vec![("occurred_date","Ngày phát hiện",126.),("_time","Giờ phát hiện",114.),("shift","Ca nhập thông tin thực tế",100.),("sku","SKU",94.),("product_name","Tên sản phẩm",216.),("location","Vị trí",94.),("quantity","SL",44.),("base_unit","Base Units",95.),("created_at","Thời gian nhập",157.),("created_by","Gửi thông tin bởi",135.),("version","Ver",60.),("_status","Trạng thái",105.),("updated_at","Cập nhật cuối",165.),("updated_by","User cập nhật cuối",145.),("_local_error","Lỗi",250.)]};
     let table_height=(ctx.screen_rect().height()-330.).max(220.);
     egui::ScrollArea::horizontal().id_salt(if products{"sku_table_scroll"}else{"report_table_scroll"}).show(ui,|ui|{
     let table=egui_extras::TableBuilder::new(ui).min_scrolled_height(table_height).max_scroll_height(table_height).striped(true).resizable(true).cell_layout(egui::Layout::left_to_right(egui::Align::Center));
