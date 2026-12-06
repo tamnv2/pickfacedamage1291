@@ -22,10 +22,17 @@ jobs:
           if ($actual -ne $expected) { throw "Approved source changed: $actual" }
           node --check ui/runtime.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Resolve candidate lockfile
+        run: cargo generate-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust-preview/target
+          key: pfd007-windows-${{ hashFiles('rust-preview/Cargo.lock') }}
       - name: Build and test Rust
         run: |
-          cargo generate-lockfile
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked --features webview
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --locked --release --features webview

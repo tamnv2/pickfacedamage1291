@@ -688,12 +688,13 @@ function syncReportV140_(report, images) {
     if (sequence < 1 || sequence > 5) throw new Error('Thứ tự ảnh không hợp lệ: ' + sequence + '.');
     let fileId = String(image.drive_file_id || '');
     let url = String(image.drive_link || '');
-    if (!fileId && oldLinks[sequence - 1]) {
+    const data = String(image.data_base64 || '');
+    if (!fileId && !data && oldLinks[sequence - 1]) {
       url = oldLinks[sequence - 1];
       fileId = extractDriveFileId_(url);
     }
-    let hash = String(image.sha256 || oldHashes[sequence - 1] || '').toLowerCase();
-    const data = String(image.data_base64 || '');
+    const sameFile=oldLinks.findIndex(link=>link&&extractDriveFileId_(link)===fileId);
+    let hash = String(image.sha256 || (fileId&&sameFile>=0?oldHashes[sameFile]:'') || '').toLowerCase();
     if (!hash && data) hash = sha256BytesV140_(Utilities.base64Decode(data));
     if (!hash && fileId) {
       try {
@@ -709,20 +710,6 @@ function syncReportV140_(report, images) {
   prepared.forEach(x => imageHashes[x.sequence - 1] = x.hash);
   const fingerprint = deleted ? '' : buildFingerprintV140_(report, imageHashes.filter(Boolean));
 
-  if (!deleted && fingerprint) {
-    const duplicate = findFingerprintRowV140_(sheet, fingerprint, reportId);
-    if (duplicate) {
-      return {
-        report_id: reportId,
-        row: duplicate.row,
-        duplicate: true,
-        duplicate_report_id: duplicate.reportId,
-        fingerprint: fingerprint,
-        change_seq: Number(duplicate.values[20] || 0),
-        images: []
-      };
-    }
-  }
 
   if (!isNew) {
     if (existingVersion > incomingVersion) {
@@ -742,6 +729,21 @@ function syncReportV140_(report, images) {
           images:existingImagesResultV140_(existing)
         };
       }
+    }
+  }
+
+  if (!deleted && fingerprint) {
+    const duplicate = findFingerprintRowV140_(sheet, fingerprint, reportId);
+    if (duplicate) {
+      return {
+        report_id: reportId,
+        row: duplicate.row,
+        duplicate: true,
+        duplicate_report_id: duplicate.reportId,
+        fingerprint: fingerprint,
+        change_seq: Number(duplicate.values[20] || 0),
+        images: []
+      };
     }
   }
 
