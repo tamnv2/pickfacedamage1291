@@ -1,0 +1,107 @@
+//! Full local image archive. Existing SHA-addressed image cache is reused.
+use serde_json::{json,Value};
+use sha2::{Digest,Sha256};
+use std::{collections::{BTreeMap,BTreeSet},fs,path::{Path,PathBuf},io::{Read,Write}};
+use reqwest::blocking::Client;
+type R<T>=Result<T,String>;
+fn err(e:impl std::fmt::Display)->String{e.to_string()}
+fn valid_id(v:&str)->bool{!v.is_empty()&&v.len()<=200&&v.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_')}
+fn valid_hash(v:&str)->bool{v.len()==64&&v.bytes().all(|b|b.is_ascii_hexdigit())}
+fn val<'a>(v:&'a Value,k:&str)->&'a str{v[k].as_str().unwrap_or("")}
+fn checked_meta(p:&Path)->R<fs::Metadata>{
+ let m=fs::symlink_metadata(p).map_err(err)?;
+ #[cfg(windows)]{use std::os::windows::fs::MetadataExt;if m.file_attributes()&0x400!=0{return Err("Không dùng liên kết trong kho ảnh".into())}}
+ if m.file_type().is_symlink(){return Err("Không dùng liên kết trong kho ảnh".into())}Ok(m)
+}
+fn mkdir(p:&Path)->R<()>{if !p.exists(){fs::create_dir_all(p).map_err(err)?;}if !checked_meta(p)?.is_dir(){return Err("Kho ảnh không hợp lệ".into())}Ok(())}
+fn root(uid:&str)->R<PathBuf>{if !valid_id(uid){return Err("Định danh kho ảnh không hợp lệ".into())}let base=crate::storage::path("image-cache")?;mkdir(&base)?;let p=base.join(uid);mkdir(&p)?;Ok(p)}
+fn map_path(dir:&Path,id:&str)->R<PathBuf>{if !valid_id(id){return Err("ID ảnh không hợp lệ".into())}Ok(dir.join(format!("file-{id}.json")))}
+fn hash_path(dir:&Path,sha:&str)->R<PathBuf>{if !valid_hash(sha){return Err("SHA-256 ảnh không hợp lệ".into())}Ok(dir.join(format!("{}.img",sha.to_lowercase())))}
+fn read_map(dir:&Path,id:&str)->Option<Value>{let p=map_path(dir,id).ok()?;let m=checked_meta(&p).ok()?;if !m.is_file()||m.len()>4096{return None}serde_json::from_slice(&fs::read(p).ok()?).ok()}
+fn valid_file(p:&Path,sha:&str,size:Option<u64>)->bool{
+ let Ok(m)=checked_meta(p)else{return false};if !m.is_file()||m.len()>40*1024*1024||size.is_some_and(|n|n!=m.len()){return false}
+ let Ok(mut f)=fs::File::open(p)else{return false};let mut h=Sha256::new();let mut buf=[0u8;65536];
+ loop{match f.read(&mut buf){Ok(0)=>break,Ok(n)=>h.update(&buf[..n]),Err(_)=>return false}}
+ format!("{:x}",h.finalize())==sha.to_lowercase()
+}
+fn atomic(p:&Path,bytes:&[u8])->R<()>{if p.exists(){checked_meta(p)?;}let tmp=p.with_extension(format!("tmp-{}",uuid::Uuid::new_v4().simple()));let result=(||{let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(err)?;f.write_all(bytes).map_err(err)?;f.sync_all().map_err(err)?;drop(f);fs::rename(&tmp,p).map_err(err)})();if result.is_err(){let _=fs::remove_file(&tmp);}result}
+pub fn enabled(uid:&str)->bool{root(uid).ok().and_then(|p|checked_meta(&p.join("full-sync.enabled")).ok()).is_some_and(|m|m.is_file())}
+pub fn pin(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.pinned"),b"full-sync-v222")}
+pub fn enable(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.enabled"),b"full-sync-v222")}
+pub fn pinned_dir(dir:&Path)->bool{dir.join("full-sync.pinned").is_file()||dir.join("full-sync.enabled").is_file()}
+fn local_sha(dir:&Path,im:&Value,strict:bool)->Option<String>{
+ let hash=val(im,"sha256").to_lowercase();let size=im["size"].as_u64();
+ let sha=if valid_hash(&hash){hash}else{
+  let m=read_map(dir,val(im,"file_id"))?;
+  if size.is_some_and(|n|m["size"].as_u64()!=Some(n))||im["modified"].as_u64().is_some_and(|n|m["modified"].as_u64()!=Some(n)){return None}
+  let s=val(&m,"sha256").to_owned();if !valid_hash(&s){return None}s
+ };
+ let p=hash_path(dir,&sha).ok()?;
+ if strict{if !valid_file(&p,&sha,size){return None}}else{let m=checked_meta(&p).ok()?;if !m.is_file()||m.len()==0||size.is_some_and(|n|n!=m.len()){return None}}
+ Some(sha)
+}
+pub fn cached(uid:&str,im:&Value)->R<Option<Vec<u8>>>{let dir=root(uid)?;let Some(sha)=local_sha(&dir,im,false)else{return Ok(None)};let p=hash_path(&dir,&sha)?;let b=fs::read(p).map_err(err)?;if format!("{:x}",Sha256::digest(&b))!=sha{return Ok(None)}Ok(Some(b))}
+pub fn save(uid:&str,im:&Value,bytes:&[u8],modified:Option<u64>)->R<()>{
+ let dir=root(uid)?;let sha=format!("{:x}",Sha256::digest(bytes));let expected=val(im,"sha256").to_lowercase();
+ if valid_hash(&expected)&&sha!=expected{return Err("SHA-256 ảnh không khớp".into())}
+ if bytes.len()>40*1024*1024||im["size"].as_u64().is_some_and(|n|n!=bytes.len() as u64){return Err("Dung lượng ảnh thay đổi hoặc vượt giới hạn".into())}
+ let p=hash_path(&dir,&sha)?;if !valid_file(&p,&sha,Some(bytes.len() as u64)){if fs2::available_space(&dir).map_err(err)?<(bytes.len() as u64).saturating_add(64*1024*1024){return Err("Không đủ dung lượng ổ đĩa để lưu ảnh".into())}atomic(&p,bytes)?;}
+ if !valid_hash(&expected){let body=json!({"sha256":sha,"size":bytes.len(),"modified":modified});atomic(&map_path(&dir,val(im,"file_id"))?,&serde_json::to_vec(&body).map_err(err)?)?;}
+ Ok(())
+}
+#[derive(Clone,Debug)]
+pub struct Plan{pub id:String,pub missing:Vec<Value>,pub meta:Value,pub total:u64}
+impl Plan{
+ pub fn build(dir:&Path,manifest:&Value,known_logs:&BTreeMap<String,u64>)->R<Self>{
+  if manifest["schema"]!=1{return Err("Gateway chưa hỗ trợ kiểm tra dung lượng đầy đủ".into())}
+  let images=manifest["images"].as_array().ok_or("Thiếu danh sách ảnh")?;
+  let logs=manifest["logs"].as_array().ok_or("Thiếu danh sách nhật ký")?;
+  let data=manifest["data"].as_object().ok_or("Thiếu dung lượng dữ liệu")?;
+  let mut data_bytes=0u64;let mut data_count=0u64;for v in data.values(){data_bytes=data_bytes.checked_add(v["bytes"].as_u64().ok_or("Dung lượng dữ liệu không hợp lệ")?).ok_or("Dung lượng quá lớn")?;data_count=data_count.checked_add(v["count"].as_u64().ok_or("Số lượng dữ liệu không hợp lệ")?).ok_or("Số lượng quá lớn")?;}
+  let mut missing=Vec::new();let mut image_bytes=0u64;let mut skipped=0u64;let mut seen=BTreeSet::new();
+  for im in images{let id=val(im,"file_id");let sha=val(im,"sha256");let size=im["size"].as_u64().filter(|x|*x<=40*1024*1024).ok_or("Dung lượng ảnh không hợp lệ")?;
+   if !valid_id(id)||im["modified"].as_u64().is_none()||(!sha.is_empty()&&!valid_hash(sha)){return Err("Metadata ảnh không hợp lệ".into())}
+   if local_sha(dir,im,true).is_some(){skipped+=1;continue}
+   let key=if valid_hash(sha){format!("sha:{}",sha.to_lowercase())}else{format!("id:{id}")};
+   if !seen.insert(key){skipped+=1;continue}image_bytes=image_bytes.checked_add(size).ok_or("Dung lượng ảnh quá lớn")?;missing.push(im.clone());
+  }
+  let mut log_bytes=0u64;let mut log_count=0u64;for l in logs{let id=val(l,"id");let m=l["modified"].as_u64().ok_or("Metadata log không hợp lệ")?;let n=l["size"].as_u64().ok_or("Dung lượng log không hợp lệ")?;if !valid_id(id)||n>8*1024*1024{return Err("Metadata log không hợp lệ".into())}if known_logs.get(id).is_some_and(|v|*v>=m){continue}log_count+=1;log_bytes=log_bytes.checked_add(n).ok_or("Dung lượng log quá lớn")?;}
+  let total=image_bytes.checked_add(data_bytes).and_then(|n|n.checked_add(log_bytes)).ok_or("Dung lượng quá lớn")?;
+  let id=uuid::Uuid::new_v4().simple().to_string();
+  let remote_missing=manifest["missing_images"].as_u64().ok_or("Thiếu trạng thái ảnh nguồn")?;
+  let meta=json!({"id":id,"data":data,"data_count":data_count,"data_bytes":data_bytes,"images_total":images.len(),"images_missing":missing.len(),"images_skipped":skipped,"image_bytes":image_bytes,"missing_remote":remote_missing,"log_count":log_count,"log_bytes":log_bytes,"total":total,"network_estimate":data_bytes.saturating_add(log_bytes.saturating_mul(2)).saturating_add(image_bytes.saturating_mul(4).saturating_add(2)/3),"owner":manifest["ever_owner"]==true});
+  Ok(Self{id,missing,meta,total})
+ }
+ pub fn check_disk(&self)->R<()>{let reserve=64*1024*1024u64;let needed=self.total.saturating_mul(2).saturating_add(reserve);for g in ["cache","archive","image-cache"]{let p=crate::storage::group_dir(g)?;if fs2::available_space(&p).map_err(err)?<needed{return Err(format!("Không đủ dung lượng trống: {}",p.display()))}}Ok(())}
+}
+pub fn preflight(c:&Client,id:&crate::device::Identity,uid:&str)->R<Plan>{
+ let cache=crate::cache::Cache::open()?;let a=crate::local_store::Archive::open()?;
+ let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"include_owner":crate::device::ever_owner(),"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
+ let known=if v["ever_owner"]==true{a.log_versions(uid)?}else{BTreeMap::new()};Plan::build(&root(uid)?,&v,&known)
+}
+pub fn download(c:&Client,id:&crate::device::Identity,uid:&str,im:&Value)->R<bool>{
+ let dir=root(uid)?;if local_sha(&dir,im,true).is_some(){return Ok(false)}
+ let fid=val(im,"file_id");if !valid_id(fid){return Err("ID ảnh không hợp lệ".into())}
+ if let Some(size)=im["size"].as_u64(){if fs2::available_space(&dir).map_err(err)?<size.saturating_add(64*1024*1024){return Err("Không đủ dung lượng trống".into())}}
+ let r=crate::live::post(c,id.envelope("get_image",json!({"file_id":fid,"include_modified":true})))?;
+ if r["file_id"]!=fid{return Err("ID ảnh phản hồi sai".into())}
+ let modified=r["modified"].as_u64();
+ if im["modified"].as_u64().is_some_and(|v|modified!=Some(v)){return Err("Ảnh nguồn đã đổi; kiểm tra lại dung lượng trước khi tải".into())}
+ let text=r["data_base64"].as_str().filter(|s|s.len()<=55*1024*1024).ok_or("Dữ liệu ảnh không hợp lệ")?;
+ use base64::Engine;let b=base64::engine::general_purpose::STANDARD.decode(text).map_err(err)?;
+ save(uid,im,&b,modified)?;Ok(true)
+}
+pub fn auto_batch(c:&Client,id:&crate::device::Identity,uid:&str)->R<bool>{
+ if !enabled(uid){return Ok(false)}let dir=root(uid)?;let (_,_,reports)=crate::cache::Cache::open()?.report_snapshot(uid)?;
+ let trash=crate::local_store::Archive::open()?.trash(uid)?;let mut pending=Vec::new();let mut seen=BTreeSet::new();
+ for im in reports.values().flat_map(|r|r["_images"].as_array().into_iter().flatten()).chain(trash.as_ref().into_iter().flat_map(|t|t["rows"].as_array().into_iter().flatten()).flat_map(|r|r["images"].as_array().into_iter().flatten())){
+  let fid=val(im,"file_id");if !valid_id(fid)||!seen.insert(fid.to_owned())||local_sha(&dir,im,false).is_some(){continue}pending.push(im.clone());if pending.len()>3{break}
+ }
+ let more=pending.len()>3;for im in pending.iter().take(3){download(c,id,uid,im)?;}Ok(more)
+}
+#[cfg(test)]mod tests{use super::*;
+ #[test]fn excludes_verified_and_duplicate_images(){let d=tempfile::tempdir().unwrap();let bytes=b"abc";let sha=format!("{:x}",Sha256::digest(bytes));fs::write(hash_path(d.path(),&sha).unwrap(),bytes).unwrap();
+ let manifest=json!({"schema":1,"ever_owner":false,"data":{"reports":{"count":2,"bytes":40}},"logs":[],"missing_images":0,"images":[{"file_id":"a","sha256":sha,"size":3,"modified":1},{"file_id":"b","sha256":"","size":5,"modified":1},{"file_id":"b","sha256":"","size":5,"modified":1}]});
+ let p=Plan::build(d.path(),&manifest,&BTreeMap::new()).unwrap();assert_eq!(p.meta["images_missing"],1);assert_eq!(p.total,45);fs::write(hash_path(d.path(),&sha).unwrap(),b"bad").unwrap();let p=Plan::build(d.path(),&manifest,&BTreeMap::new()).unwrap();assert_eq!(p.meta["images_missing"],2);assert_eq!(p.total,48);}
+ #[test]fn legacy_mapping_checks_version_and_bytes(){let d=tempfile::tempdir().unwrap();let sha=format!("{:x}",Sha256::digest(b"abc"));fs::write(hash_path(d.path(),&sha).unwrap(),b"abc").unwrap();fs::write(map_path(d.path(),"a").unwrap(),json!({"sha256":sha,"size":3,"modified":12}).to_string()).unwrap();assert!(local_sha(d.path(),&json!({"file_id":"a","size":3,"modified":12}),true).is_some());assert!(local_sha(d.path(),&json!({"file_id":"a","size":3,"modified":13}),true).is_none());}
+}

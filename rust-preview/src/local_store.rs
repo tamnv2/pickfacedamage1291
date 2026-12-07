@@ -97,6 +97,11 @@ impl Archive{
   let partial=self.audit_cursor(uid)?["complete"]!=true||usage.is_none();
   Ok(crate::diagnostics::aggregate(&latest.into_values().collect::<Vec<_>>(),partial))
  }
+ pub fn log_versions(&self,uid:&str)->R<std::collections::BTreeMap<String,u64>>{
+  let mut st=self.db.prepare("SELECT id,modified FROM log_index WHERE uid=?1").map_err(err)?;
+  let mut rows=st.query([uid]).map_err(err)?;let mut out=std::collections::BTreeMap::new();
+  while let Some(r)=rows.next().map_err(err)?{out.insert(r.get(0).map_err(err)?,r.get(1).map_err(err)?);}Ok(out)
+ }
  pub fn log_cursor(&self,uid:&str)->R<Value>{
   self.db.query_row("SELECT since,cursor,complete FROM log_meta WHERE uid=?1",[uid],|r|Ok(json!({"since":r.get::<_,u64>(0)?,"cursor":r.get::<_,Option<String>>(1)?,"complete":r.get::<_,bool>(2)?}))).optional().map_err(err).map(|v|v.unwrap_or(json!({"since":0,"cursor":null,"complete":false})))
  }
