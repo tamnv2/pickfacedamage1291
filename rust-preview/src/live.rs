@@ -563,7 +563,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::ViewImage(im)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.offline{fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
     if !s.profile.read{return Err("Không có quyền xem ảnh".into())}
-    let bytes=cached_image(Some(gas.as_ref().map_err(Clone::clone)?),s,&im,false)?;
+    let bytes=cached_image(gas.as_ref().ok().map(|c|&**c),s,&im,false)?;
     let format=image::guess_format(&bytes).map_err(|_|"Định dạng ảnh chưa hỗ trợ xem; dùng tải ảnh gốc")?;
     let mut reader=image::ImageReader::with_format(std::io::Cursor::new(bytes),format);let mut lim=image::Limits::default();lim.max_alloc=Some(256*1024*1024);lim.max_image_width=Some(12000);lim.max_image_height=Some(12000);reader.limits(lim);
     let img=reader.decode().map_err(|_|"Không giải mã được ảnh; dùng tải ảnh gốc")?.resize(2560,2560,image::imageops::FilterType::Triangle).to_rgba8();
@@ -573,7 +573,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::SaveImage(im,path)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.offline{fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
     if !s.profile.read{return Err("Không có quyền tải ảnh".into())}
-    let bytes=cached_image(Some(gas.as_ref().map_err(Clone::clone)?),s,&im,false)?;
+    let bytes=cached_image(gas.as_ref().ok().map(|c|&**c),s,&im,false)?;
     std::fs::write(path,bytes).map_err(|e|e.to_string())?;Ok(Event::Exported("Đã lưu ảnh gốc từ Google/cache".into()))
    }
    Job::FlushAudit=>{
@@ -818,7 +818,7 @@ impl LiveUi{
        self.full_running=false;dirty=true;
        if self.full_cancel.load(std::sync::atomic::Ordering::Relaxed){self.full_plan=None;self.full_status="Đã dừng đồng bộ; giữ dữ liệu đã tải".into();}
        else if let Some(p)=u.full_plan.take(){self.full_status=if matches!(&req.kind,ReadKind::FullExecute(..)){"Dung lượng hoặc quyền đã thay đổi; xác nhận lại".into()}else{"Đã kiểm tra dung lượng".into()};self.full_plan=Some(p);}
-       if let Some(v)=u.full_finished.take(){self.full_plan=None;self.full_status=if v["missing_remote"].as_u64().unwrap_or(0)>0{format!("Đã tải dữ liệu còn khả dụng; {} ảnh nguồn thiếu, chưa hoàn tất",v["missing_remote"])}else{format!("Đã đồng bộ toàn bộ; tải mới {} ảnh. Tự đồng bộ thay đổi đã bật.",v["downloaded"])};self.full_auto_due=true;}
+       if let Some(v)=u.full_finished.take(){self.full_plan=None;self.full_status=if v["missing_remote"].as_u64().unwrap_or(0)>0{format!("Đã tải dữ liệu còn khả dụng; {} ảnh nguồn thiếu, chưa hoàn tất",v["missing_remote"])}else{format!("Đã đồng bộ theo kế hoạch; tải mới {} ảnh. Tự đồng bộ thay đổi đã bật.",v["downloaded"])};self.full_auto_due=true;}
       }
       if matches!(&req.kind,ReadKind::FullAuto){self.full_auto_due=u.image_more;self.next_image_read=Instant::now()+Duration::from_secs(if u.image_more{2}else{60});}
       if matches!(&req.kind,ReadKind::Local)||u.reports.as_ref().is_some_and(|(_,p)|!p.changes.is_empty())||u.trash.is_some(){self.full_auto_due=true;}
