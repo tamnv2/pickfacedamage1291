@@ -13,6 +13,7 @@ jobs:
   verify:
     if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     permissions:
       contents: read
       actions: read
@@ -28,8 +29,14 @@ jobs:
           python3 tools/project_memory_guard.py
           git diff --exit-code 8c25e1a2cc58350080d95e457cce3ae4c1237de7 HEAD -- rust-preview apps-script firebase runtime-config.json tools
           git diff --exit-code 8512227a0ca3f7e8ba9996bae6cef63e5917a91f HEAD -- apps-script/GoogleGateway/appsscript.json runtime-config.json src firebase
-          gh api "repos/tamnv2/pickfacedamage1291/actions/runs/47803182415" > candidate.json
-          python3 -c 'import json; r=json.load(open("candidate.json")); assert r["head_sha"]=="8c25e1a2cc58350080d95e457cce3ae4c1237de7" and r["conclusion"]=="success" and r["path"]==".github/workflows/pfd016-full-sync-check.yml"'
+          for attempt in $(seq 1 90); do
+            gh api "repos/tamnv2/pickfacedamage1291/actions/runs/47803182415" > candidate.json
+            python3 -c 'import json; r=json.load(open("candidate.json")); assert r["head_sha"]=="8c25e1a2cc58350080d95e457cce3ae4c1237de7" and r["path"]==".github/workflows/pfd016-full-sync-check.yml"'
+            STATUS="$(python3 -c 'import json; print(json.load(open("candidate.json"))["status"])')"
+            if [[ "$STATUS" == completed ]]; then break; fi
+            sleep 10
+          done
+          python3 -c 'import json; r=json.load(open("candidate.json")); assert r["status"]=="completed" and r["conclusion"]=="success", "Exact candidate CI must be green before deploy"'
   deploy:
     needs: verify
     if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
