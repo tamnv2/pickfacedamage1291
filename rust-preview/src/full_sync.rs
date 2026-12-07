@@ -26,7 +26,9 @@ fn valid_file(p:&Path,sha:&str,size:Option<u64>)->bool{
 }
 fn atomic(p:&Path,bytes:&[u8])->R<()>{if p.exists(){checked_meta(p)?;}let tmp=p.with_extension(format!("tmp-{}",uuid::Uuid::new_v4().simple()));let result=(||{let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(err)?;f.write_all(bytes).map_err(err)?;f.sync_all().map_err(err)?;drop(f);fs::rename(&tmp,p).map_err(err)})();if result.is_err(){let _=fs::remove_file(&tmp);}result}
 pub fn enabled(uid:&str)->bool{root(uid).ok().and_then(|p|checked_meta(&p.join("full-sync.enabled")).ok()).is_some_and(|m|m.is_file())}
-pub fn pin(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.enabled"),b"full-sync-v222")}
+pub fn pin(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.pinned"),b"full-sync-v222")}
+pub fn enable(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.enabled"),b"full-sync-v222")}
+pub fn pinned_dir(dir:&Path)->bool{dir.join("full-sync.pinned").is_file()||dir.join("full-sync.enabled").is_file()}
 fn local_sha(dir:&Path,im:&Value,strict:bool)->Option<String>{
  let hash=val(im,"sha256").to_lowercase();let size=im["size"].as_u64();
  let sha=if valid_hash(&hash){hash}else{
@@ -38,7 +40,7 @@ fn local_sha(dir:&Path,im:&Value,strict:bool)->Option<String>{
  if strict{if !valid_file(&p,&sha,size){return None}}else{let m=checked_meta(&p).ok()?;if !m.is_file()||m.len()==0||size.is_some_and(|n|n!=m.len()){return None}}
  Some(sha)
 }
-pub fn cached(uid:&str,im:&Value)->R<Option<Vec<u8>>>{let dir=root(uid)?;let Some(sha)=local_sha(&dir,im,true)else{return Ok(None)};let p=hash_path(&dir,&sha)?;let b=fs::read(p).map_err(err)?;if format!("{:x}",Sha256::digest(&b))!=sha{return Ok(None)}Ok(Some(b))}
+pub fn cached(uid:&str,im:&Value)->R<Option<Vec<u8>>>{let dir=root(uid)?;let Some(sha)=local_sha(&dir,im,false)else{return Ok(None)};let p=hash_path(&dir,&sha)?;let b=fs::read(p).map_err(err)?;if format!("{:x}",Sha256::digest(&b))!=sha{return Ok(None)}Ok(Some(b))}
 pub fn save(uid:&str,im:&Value,bytes:&[u8],modified:Option<u64>)->R<()>{
  let dir=root(uid)?;let sha=format!("{:x}",Sha256::digest(bytes));let expected=val(im,"sha256").to_lowercase();
  if valid_hash(&expected)&&sha!=expected{return Err("SHA-256 ảnh không khớp".into())}
