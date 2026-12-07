@@ -11,31 +11,31 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "work/pfd-016-v222-edit-local-sync",
+    "branch": "main",
     "pr": 27,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V35_LIVE_VERIFIED_V218",
-    "ci": "V221_CANDIDATE_AND_PUBLISH_PASS",
-    "runtime": "V221_WINDOWS_CUSTOM_PROFILE_ABOUT_DOM_TRAY_SELFTEST_PASS_GATEWAY_READONLY_PASS",
-    "field": "NOT_ASSESSED_V221",
+    "deploy": "GAS_V36_LIVE_VERIFIED_V222",
+    "ci": "V222_CANDIDATE_AND_PUBLISH_PASS",
+    "runtime": "V222_WINDOWS_EDIT_FULL_SYNC_DOM_TRAY_SELFTEST_PASS_GATEWAY_READONLY_PASS",
+    "field": "NOT_ASSESSED_V222",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_2_1_OFFICIAL_OPT_IN_PUBLISHED",
-    "source_sha": "2d394a05850da8fae15423ea25ae01d31988beeb",
+    "rewrite": "V2_2_2_OFFICIAL_OPT_IN_PUBLISHED",
+    "source_sha": "8c25e1a2cc58350080d95e457cce3ae4c1237de7",
     "release": {
-      "tag": "v2.2.1",
-      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.1",
-      "published_at": "2026-12-06T20:30:44Z",
-      "workflow_run": 47698042331,
-      "source_commit": "2d394a05850da8fae15423ea25ae01d31988beeb",
-      "release_commit": "85735f0e421bfcb4cee54478dd2ac69a60973bd5",
-      "zip_bytes": 7162558,
-      "zip_digest": "sha256:5ec369264b29462e04bbba631c55cf5a60798a6cf9e8766cf760a76169302f0b"
+      "tag": "v2.2.2",
+      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.2",
+      "verified_at": "2026-12-07T10:50:09Z",
+      "workflow_run": 47803624287,
+      "source_commit": "8c25e1a2cc58350080d95e457cce3ae4c1237de7",
+      "release_commit": "1a7570b742c0088bd45497fd230d4ceab3dcb9cb",
+      "zip_bytes": 7198260,
+      "zip_digest": "sha256:dff4b18cad48d9928304760b0e891f8ae98768eaff6ec7263253093f139495a3"
     },
-    "next_change": "PFD-016_V222_CANDIDATE",
+    "next_change": "NONE_PENDING_OWNER",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.2",
-    "candidate_ci": "IN_PROGRESS_NOT_VERIFIED",
-    "candidate_sha": "eb45f786cfe6b8d6f8d43d1046b38d2cf172d088",
-    "candidate_run": 47801247374
+    "candidate_ci": "PASS",
+    "candidate_sha": "8c25e1a2cc58350080d95e457cce3ae4c1237de7",
+    "candidate_run": 47803182415
   },
   "change_control": {
     "serial_order": [
@@ -77,13 +77,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E103"
+    "last_checkpoint": "PFD-001-E104"
   },
   "blockers": [
-    "Actual field acceptance and resource measurements not yet verified.",
-    "PFD-016 candidate Windows/Gateway CI and production read-only verification pending; new preflight requires Gateway update."
+    "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "Verify PR #27 candidate CI; fix failures; validate new preflight and old-client compatibility; publish only after release gates."
+    "OWNER field-check v2.2.2 combined editor, full local sync with real data and subsequent incremental sync."
   ]
 }
