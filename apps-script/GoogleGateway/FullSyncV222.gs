@@ -1,6 +1,6 @@
 // Read-only preflight: no business data or image bodies are returned.
 // The source is the fixed Pickface spreadsheet and its fixed child folders only.
-function pfd222Bytes_(v){return Utilities.newBlob(JSON.stringify(v),'application/json').getBytes().length;}
+function pfd222Bytes_(v){return v.length===0?0:Utilities.newBlob(JSON.stringify(v),'application/json').getBytes().length;}
 function pfd222FolderMeta_(folderId){
  const folder=DriveApp.getFolderById(folderId);assertHasParent_(folder,CFG.ROOT_FOLDER_ID,'Thư mục đồng bộ local');
  const out=new Map();let page='';
