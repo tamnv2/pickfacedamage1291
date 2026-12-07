@@ -177,10 +177,10 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
 }
 // Read-only online work is separate from the serial mutation worker. All
 // network results are committed to SQLite before being offered to the UI.
-enum ReadKind{Local,Data{products:bool,reports:bool,trash:bool,audit:bool},Logs}
+enum ReadKind{Local,Data{products:bool,reports:bool,trash:bool,audit:bool},Logs,FullPlan,FullExecute(crate::full_sync::Plan,std::sync::Arc<std::sync::atomic::AtomicBool>,std::sync::Arc<std::sync::atomic::AtomicU64>),FullAuto}
 struct ReadRequest{uid:String,kind:ReadKind,owner:bool}
 #[derive(Default)]
-struct ReadUpdate{products:Option<(u64,Page)>,reports:Option<(u64,Page)>,snapshot:Option<crate::cache::Snapshot>,trash:Option<Value>,audit_changed:bool,audit_more:bool,log_changed:bool,log_more:bool,owner:Option<bool>}
+struct ReadUpdate{products:Option<(u64,Page)>,reports:Option<(u64,Page)>,snapshot:Option<crate::cache::Snapshot>,trash:Option<Value>,audit_changed:bool,audit_more:bool,log_changed:bool,log_more:bool,owner:Option<bool>,full_plan:Option<crate::full_sync::Plan>,full_finished:Option<Value>,image_more:bool}
 fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
  let uid=&request.uid;let mut archive=crate::local_store::Archive::open()?;let mut out=ReadUpdate::default();
  if matches!(&request.kind,ReadKind::Local){
@@ -222,8 +222,42 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
   ReadKind::Logs=>{
    if !request.owner{return Err("OWNER_HISTORY_REQUIRED".into())}
    let prior=archive.log_cursor(uid)?;
-   let v=post(c,id.envelope("log_page_v218",json!({"since":prior["since"],"cursor":prior["cursor"]})))?;
+   let v=post(c,id.envelope("log_page_v218",json!({"since":prior["since"],"cursor":prior["cursor"],"known":archive.log_versions(uid)?})))?;
    out.log_changed=archive.apply_logs(uid,&prior,&v)?;out.log_more=v["has_more"]==true||v["restart"]==true;
+  }
+  ReadKind::FullPlan=>{out.full_plan=Some(crate::full_sync::preflight(c,&id,uid)?);}
+  ReadKind::FullAuto=>{out.image_more=crate::full_sync::auto_batch(c,&id,uid)?;}
+  ReadKind::FullExecute(approved,cancel,progress)=>{
+   use std::sync::atomic::Ordering;
+   let check=||if cancel.load(Ordering::Relaxed){Err("Đã dừng đồng bộ; các dữ liệu đã tải được giữ lại".to_owned())}else{Ok(())};
+   check()?;let plan=crate::full_sync::preflight(c,&id,uid)?;
+   if plan.total>approved.total||plan.meta["missing_remote"].as_u64().unwrap_or(0)>approved.meta["missing_remote"].as_u64().unwrap_or(0)||plan.meta["owner"]!=approved.meta["owner"]{out.full_plan=Some(plan);return Ok(out)}
+   plan.check_disk()?;crate::full_sync::pin(uid)?;
+   let owner=plan.meta["owner"]==true;
+   let(mut products,mut reports,mut trash,mut audit)=(true,true,true,owner);
+   for _ in 0..1000{
+    check()?;if !(products||reports||trash||audit){break}
+    let req=ReadRequest{uid:uid.clone(),owner,kind:ReadKind::Data{products,reports,trash,audit}};
+    let u=read_one(Some(c),&req)?;
+    if owner&&u.owner!=Some(true){return Err("OWNER_HISTORY_REQUIRED".into())}
+    if products{products=u.products.as_ref().is_some_and(|(_,p)|p.more)||!crate::cache::Cache::open()?.position(uid,0)?.1;}
+    if reports{reports=u.reports.as_ref().is_some_and(|(_,p)|p.more)||!crate::cache::Cache::open()?.position(uid,1)?.1;}
+    trash=false;audit=owner&&u.audit_more;out.audit_changed|=u.audit_changed;out.owner=u.owner;
+   }
+   if products||reports||trash||audit{return Err("Chưa tải hết dữ liệu; thử lại để tiếp tục".into())}
+   if owner{
+    let mut more=true;
+    for _ in 0..1000{check()?;if !more{break}let req=ReadRequest{uid:uid.clone(),owner:true,kind:ReadKind::Logs};let u=read_one(Some(c),&req)?;more=u.log_more;out.log_changed|=u.log_changed;}
+    if more{return Err("Chưa tải hết nhật ký; thử lại để tiếp tục".into())}
+   }
+   let mut downloaded=0u64;
+   for im in &plan.missing{check()?;if crate::full_sync::download(c,&id,uid,im)?{downloaded+=1}progress.fetch_add(1,Ordering::Relaxed);}
+   check()?;
+   let remote_missing=plan.meta["missing_remote"].as_u64().unwrap_or(0);
+   if remote_missing==0{crate::full_sync::enable(uid)?;}
+   out.snapshot=Some(crate::cache::Cache::open()?.snapshot(uid,true)?);
+   out.trash=crate::local_store::Archive::open()?.trash(uid)?;
+   out.audit_changed|=owner;out.log_changed|=owner;out.full_finished=Some(json!({"downloaded":downloaded,"missing_remote":remote_missing,"total":plan.meta["images_total"]}));
   }
  }
  Ok(out)
@@ -269,19 +303,19 @@ fn sync_edit(c:&Client,s:&mut Session,q:&Queue,op:&str)->R<String>{
 fn cached_image(c:Option<&Client>,s:&Session,im:&Value,local_only:bool)->R<Vec<u8>>{
  use base64::Engine;use sha2::{Digest,Sha256};
  let id=string(im,"file_id");if id.is_empty()||!id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return Err("ID ảnh không hợp lệ".into())}
- let hash=string(im,"sha256").to_lowercase();let good_hash=hash.len()==64&&hash.bytes().all(|b|b.is_ascii_hexdigit());
- let path=crate::storage::path("image-cache")?.join(&s.uid).join(format!("{hash}.img"));
- if good_hash&&path.is_file(){if let Ok(bytes)=std::fs::read(&path){if format!("{:x}",Sha256::digest(&bytes))==hash{return Ok(bytes)}}}
+ if let Some(bytes)=crate::full_sync::cached(&s.uid,im)?{return Ok(bytes)}
  if s.offline||local_only{return Err("Ảnh chưa có trong cache local; cần kết nối mạng".into())}
  let c=c.ok_or("Không có kết nối tải ảnh")?;let r=post(c,json!({"action":"get_image","id_token":s.token,"payload":{"file_id":id}}))?;
  if r["file_id"]!=id{return Err("ID ảnh phản hồi sai".into())}
  let text=r["data_base64"].as_str().ok_or("Thiếu dữ liệu ảnh")?;if text.len()>50*1024*1024{return Err("Ảnh vượt giới hạn".into())}
  let bytes=base64::engine::general_purpose::STANDARD.decode(text).map_err(|_|"Dữ liệu ảnh sai")?;
+ let hash=string(im,"sha256").to_lowercase();let good_hash=hash.len()==64&&hash.bytes().all(|b|b.is_ascii_hexdigit());
  if good_hash&&format!("{:x}",Sha256::digest(&bytes))!=hash{return Err("SHA-256 ảnh không khớp".into())}
- if good_hash{if let Some(dir)=path.parent(){if std::fs::create_dir_all(dir).is_ok(){let _=std::fs::write(&path,&bytes);trim_image_cache(dir,&path);}}}
+ if crate::full_sync::save(&s.uid,im,&bytes,r["modified"].as_u64()).is_ok(){let dir=crate::storage::path("image-cache")?.join(&s.uid);let p=dir.join(format!("{:x}.img",Sha256::digest(&bytes)));trim_image_cache(&dir,&p);}
  Ok(bytes)
 }
 fn trim_image_cache(dir:&std::path::Path,keep:&std::path::Path){
+ if crate::full_sync::pinned_dir(dir){return}
  const CAP:u64=256*1024*1024;
  let Ok(entries)=std::fs::read_dir(dir)else{return};let mut files=Vec::new();let mut total=0u64;
  for entry in entries.flatten(){let p=entry.path();let name=p.file_stem().and_then(|x|x.to_str()).unwrap_or("");if p.extension().and_then(|x|x.to_str())!=Some("img")||name.len()!=64||!name.bytes().all(|x|x.is_ascii_hexdigit()){continue}if let Ok(m)=entry.metadata(){if m.is_file(){total=total.saturating_add(m.len());if p.as_path()!=keep{files.push((m.modified().unwrap_or(std::time::UNIX_EPOCH),p,m.len()));}}}}
