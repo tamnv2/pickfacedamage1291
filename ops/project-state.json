@@ -11,8 +11,8 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
-    "pr": 26,
+    "branch": "work/pfd-016-v222-edit-local-sync",
+    "pr": 27,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
@@ -35,7 +35,7 @@
       "zip_bytes": 7162558,
       "zip_digest": "sha256:5ec369264b29462e04bbba631c55cf5a60798a6cf9e8766cf760a76169302f0b"
     },
-    "next_change": "PFD-015_V221_RELEASED",
+    "next_change": "PFD-016_V222_CANDIDATE",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -65,10 +65,10 @@
       "source-readback": "success",
       "publish-v214": "success"
     },
-    "candidate_version": "2.2.1",
-    "candidate_ci": "PASS",
-    "candidate_sha": "2d394a05850da8fae15423ea25ae01d31988beeb",
-    "candidate_run": 47697036701
+    "candidate_version": "2.2.2",
+    "candidate_ci": "IN_PROGRESS_NOT_VERIFIED",
+    "candidate_sha": "eb45f786cfe6b8d6f8d43d1046b38d2cf172d088",
+    "candidate_run": 47801247374
   },
   "change_control": {
     "serial_order": [
@@ -77,12 +77,13 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E102"
+    "last_checkpoint": "PFD-001-E103"
   },
   "blockers": [
-    "Actual field acceptance and resource measurements not yet verified."
+    "Actual field acceptance and resource measurements not yet verified.",
+    "PFD-016 candidate Windows/Gateway CI and production read-only verification pending; new preflight requires Gateway update."
   ],
   "next_actions": [
-    "OWNER field-check v2.2.1 normal launch, storage and optional old profile cleanup."
+    "Verify PR #27 candidate CI; fix failures; validate new preflight and old-client compatibility; publish only after release gates."
   ]
 }
