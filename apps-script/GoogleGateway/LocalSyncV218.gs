@@ -67,6 +67,8 @@ function pfd218LogPage_(d,p){
   const file=iterator.next();inspected++;
   assertHasParent_(file,CFG.LOG_FOLDER_ID,'file log');
   const size=Number(file.getSize());if(size>8*1024*1024||file.getMimeType()!=='text/plain')continue;
+  // New Rust clients send local versions; unchanged file bodies are not downloaded again.
+  if(p.known&&typeof p.known==='object'&&Object.prototype.hasOwnProperty.call(p.known,file.getId())&&Number(p.known[file.getId()])>=file.getLastUpdated().getTime())continue;
   const blob=file.getBlob(),bytes=blob.getBytes();rawBytes+=bytes.length;
   const text=sanitizeLogV140_(blob.getDataAsString('UTF-8'));
   const compressed=Utilities.gzip(Utilities.newBlob(text,'text/plain'));
