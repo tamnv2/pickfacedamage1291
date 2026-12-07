@@ -454,6 +454,7 @@ function getImage_(fileId) {
     file_id: fileId,
     name: file.getName(),
     mime_type: blob.getContentType() || 'application/octet-stream',
+    modified: file.getLastUpdated().getTime(),
     data_base64: Utilities.base64Encode(blob.getBytes())
   };
 }
