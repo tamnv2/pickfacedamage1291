@@ -22,7 +22,7 @@ function pfd222Preflight_(d,p){
  if(!Number.isSafeInteger(pc)||pc<0||!Number.isSafeInteger(rc)||rc<0)throw Error('FULL_SYNC_CURSOR_INVALID');
  const snapshot=withGatewayLockV2_(()=>{
   deviceV210AssertApproved_(auth);requireReportReadPermissionV140_(auth.profile);
-  const owner=deviceV210Read_(d.device_id).ever_owner===true;
+  const owner=p.include_owner===true&&deviceV210Read_(d.device_id).ever_owner===true;
   const book=SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
   const reports=pfd222Rows_(getDataSheet_(),REPORT_HEADERS_V140.length).filter(r=>String(r[0]||'').trim()).map(rowToChangeV140_);
   const products=pfd222Rows_(book.getSheetByName('SKU_Catalog'),PRODUCT_HEADERS_V140.length).filter(r=>String(r[0]||'').trim()&&Number(r[6]||0)>pc).map(r=>({sku:String(r[0]||''),product_name:String(r[1]||''),base_unit:String(r[2]||''),first_seen_at:asIsoV140_(r[3]),last_seen_at:asIsoV140_(r[4]),source_file:String(r[5]||''),change_seq:Number(r[6]||0)}));
