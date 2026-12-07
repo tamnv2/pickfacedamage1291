@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "work/pfd-016-v222-edit-local-sync",
+  "working_branch": "main",
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E103",
+  "last_checkpoint": "PFD-001-E104",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1963,6 +1963,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/27",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47801247374"
       ]
+    },
+    {
+      "id": "PFD-001-E104",
+      "date_vn": "2026-12-07",
+      "topic": "PFD-016 v2.2.2 official publication verified",
+      "kind": "RELEASE",
+      "status": "RELEASED",
+      "owner_approval": true,
+      "facts": [
+        "Final candidate Windows CI PASS: 53 Rust tests, WebView2 DOM combined edit/layout and full-sync UI/busy checks, native EXE/tray checks. Gateway 64 regression tests PASS.",
+        "PR #27 merged; exact remote Apps Script source readback and deployed version @36 verified. Live capabilities, negative authorization, GitHub-only stable metadata and SKU receipt verified; no production test writes.",
+        "Official non-draft non-prerelease v2.2.2 published; EXE-only ZIP 7198260 bytes, checksum and uploaded byte readback PASS. Legacy latest v1.4.33 retained.",
+        "Actual full synchronization with authorized production device, field acceptance and resource usage not measured."
+      ],
+      "next_action": "OWNER field-check v2.2.2; no FIELD_PASS claimed.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/27",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47803182415",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47803624287",
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.2"
+      ]
     }
   ],
   "resume": {
@@ -1979,7 +2000,8 @@
       "PFD-004 owner approved 8 choices plus automatic device ID and per-session OWNER elevation.",
       "2026-12-07 OWNER approved v2.1.9 dark/light/auto UI and quick header selection",
       "2026-12-07 OWNER approves EXE-only end-user package, grouped storage size and individual/all relocation for v2.2.0.",
-      "PFD-015 OWNER approves managed WebView2 storage/cache and transparent software information tab v2.2.1."
+      "PFD-015 OWNER approves managed WebView2 storage/cache and transparent software information tab v2.2.1.",
+      "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -1995,11 +2017,10 @@
       "PFD-012 v2.1.8 official opt-in release, Gateway @35, all five production workflow jobs passed, SHA256 readback verified.",
       "PFD-013 v2.1.9 official opt-in released, exact artifact verified, native WebView2 theme checks and Gateway read-only verification PASS.",
       "PFD-014 v2.2.0 official EXE-only release and grouped storage manager, exact artifact CI/release PASS.",
-      "PFD-015 v2.2.1 official EXE-only release, managed WebView2 profile, cleanup and software information tab; exact candidate and publication PASS."
+      "PFD-015 v2.2.1 official EXE-only release, managed WebView2 profile, cleanup and software information tab; exact candidate and publication PASS.",
+      "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS."
     ],
-    "in_progress": [
-      "PFD-016 v2.2.2 draft PR #27; CI and Gateway validation pending"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -2007,7 +2028,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Verify PFD-016 CI, fix findings, validate Gateway, publish gated exact artifact."
+      "OWNER field-check v2.2.2 combined editor, full local sync with real data and subsequent incremental sync."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
