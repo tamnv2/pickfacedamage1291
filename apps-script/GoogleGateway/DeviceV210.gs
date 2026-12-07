@@ -329,7 +329,7 @@ function deviceV210Dispatch_(request){
   case 'pull_changes':return withGatewayLockV2_(()=>pullReportChangesV1410_(p));
   case 'pull_products':return withGatewayLockV2_(()=>pullProductsV140_(p));
   case 'sku_source_status':return {sku_source:pfd214SkuMeta_()};
-  case 'get_image':verifyFixedResources_();return getImage_(String(p.file_id||''));
+  case 'get_image':verifyFixedResources_();return getImage_(String(p.file_id||''),p.include_modified===true);
   case 'list_audit':return withGatewayLockV2_(()=>{deviceV210AssertApproved_(auth);deviceV213RequireHistory_(deviceV210Read_(d.device_id));verifyFixedResources_();return listAuditV140_(p);});
   case 'append_audit':{
    // Client telemetry may not forge business or owner events.
