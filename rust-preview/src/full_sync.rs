@@ -76,14 +76,14 @@ impl Plan{
 }
 pub fn preflight(c:&Client,id:&crate::device::Identity,uid:&str)->R<Plan>{
  let cache=crate::cache::Cache::open()?;let a=crate::local_store::Archive::open()?;
- let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
+ let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"include_owner":crate::device::ever_owner(),"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
  let known=if v["ever_owner"]==true{a.log_versions(uid)?}else{BTreeMap::new()};Plan::build(&root(uid)?,&v,&known)
 }
 pub fn download(c:&Client,id:&crate::device::Identity,uid:&str,im:&Value)->R<bool>{
  let dir=root(uid)?;if local_sha(&dir,im,true).is_some(){return Ok(false)}
  let fid=val(im,"file_id");if !valid_id(fid){return Err("ID ảnh không hợp lệ".into())}
  if let Some(size)=im["size"].as_u64(){if fs2::available_space(&dir).map_err(err)?<size.saturating_add(64*1024*1024){return Err("Không đủ dung lượng trống".into())}}
- let r=crate::live::post(c,id.envelope("get_image",json!({"file_id":fid})))?;
+ let r=crate::live::post(c,id.envelope("get_image",json!({"file_id":fid,"include_modified":true})))?;
  if r["file_id"]!=fid{return Err("ID ảnh phản hồi sai".into())}
  let modified=r["modified"].as_u64();
  if im["modified"].as_u64().is_some_and(|v|modified!=Some(v)){return Err("Ảnh nguồn đã đổi; kiểm tra lại dung lượng trước khi tải".into())}
