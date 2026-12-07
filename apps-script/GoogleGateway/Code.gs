@@ -445,7 +445,7 @@ function ensureHeaders_() {
   if (differs) sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
 }
 
-function getImage_(fileId) {
+function getImage_(fileId, includeModified) {
   if (!fileId) throw new Error('Thiếu mã file ảnh.');
   const file = DriveApp.getFileById(fileId);
   assertHasParent_(file, CFG.IMAGE_FOLDER_ID, 'Ảnh hư hỏng');
@@ -454,7 +454,7 @@ function getImage_(fileId) {
     file_id: fileId,
     name: file.getName(),
     mime_type: blob.getContentType() || 'application/octet-stream',
-    modified: file.getLastUpdated().getTime(),
+    ...(includeModified === true ? {modified: file.getLastUpdated().getTime()} : {}),
     data_base64: Utilities.base64Encode(blob.getBytes())
   };
 }
