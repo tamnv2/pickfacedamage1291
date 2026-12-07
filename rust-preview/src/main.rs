@@ -4,6 +4,7 @@ mod queue;
 mod export;
 mod cache;
 mod local_store;
+mod full_sync;
 mod import;
 mod migration;
 mod updater;
