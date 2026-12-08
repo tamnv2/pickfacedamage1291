@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "pfd017-v223-local-first",
+  "working_branch": "main",
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E109",
+  "last_checkpoint": "PFD-001-E110",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2070,6 +2070,24 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47972042840",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47973176641"
       ]
+    },
+    {
+      "id": "PFD-001-E110",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 final candidate CI PASS and merge PR #28",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate ffc409d712e1256f0c278d8d0585b5b287b7cf56 workflow 47973534607 completed success: Gateway 68/68; Rust 3+52 tests PASS; Windows release build and native WebView2 DOM incl Delete, sort, scoped sync, layout, transfer and tray checks PASS; exact EXE artifact verified present.",
+        "Future-incompatible float fallback and unreachable warning corrected; no such warnings in final build logs.",
+        "PR #28 merged with exact expected head to a9dfeec9b7f2e6bd2bd7070e60316310697985da. Next workflow pins exact candidate artifact, unchanged C# files and Gateway source allowlist; verifies remote baseline @36, scope and capabilities before publishing official Rust tag."
+      ],
+      "next_action": "Verify production workflow deploy, readback and publish; record final release evidence.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47973534607",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/28"
+      ]
     }
   ],
   "resume": {
@@ -2108,7 +2126,7 @@
       "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS."
     ],
     "in_progress": [
-      "PFD-017 candidate PR #28, all requested categories implemented in source, pending exact CI and production verification"
+      "PFD-017 candidate merged and exact CI PASS; Gateway deployment and release verification pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -2117,7 +2135,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Confirm final candidate CI green including new DOM gates, then merge and publish."
+      "Verify production workflow deploy, readback and publish; record final release evidence."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
