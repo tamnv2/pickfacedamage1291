@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E152",
+  "last_checkpoint": "PFD-001-E153",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2286,6 +2286,28 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31",
         "https://github.com/tamnv2/pickfacedamage1291/pull/22"
       ]
+    },
+    {
+      "id": "PFD-001-E153",
+      "date_vn": "2026-12-09",
+      "topic": "OWNER approves reminder and incremental sync; 700-image usage source audit",
+      "kind": "OWNER_COMMAND",
+      "status": "APPROVED",
+      "owner_approval": true,
+      "facts": [
+        "Single standard-network architecture remains mandatory. While offline on Office Wi-Fi, default reminder after 30 minutes; choose 30/60/90/120 minutes in reminder, persisted per device. Yes: user-confirmed normal Windows connection to an already configured, enterprise-authorized PDA Wi-Fi profile, changing whole-machine Wi-Fi only; no forced adapter routing, proxies, network security changes, automatic switching without consent, or bypass. No: dismiss until selected interval; cancel reminders upon successful Gateway connectivity, resume durable sync; failed switch remains offline without repeated commands. Do not infer authorization or request access to new network resources. First sync defaults to all authorized data and images; subsequent sync only changed/new records, deletions/restores and missing/invalid/changed images. Preserve existing local data and cursors across upgrades, durable replay, permission checks, and integrity. No timestamp-only cursor; commit cursor atomically with local changes. OWNER approved design, not implementation or release.",
+        "`rust-preview/src/full_sync.rs::download` makes one Gateway `get_image` request per missing image, skips verified local images; automatic batches take up to three images. `live.rs` limits automatic calls to 120 per rolling hour per process and at least one second spacing; 700 missing images require at least six hourly budget windows (other requests compete; actual duration not measured). `DeviceV210.gs::deviceV210Dispatch_` validates approved-device property, calls `verifyFixedResources_` twice for `get_image`; `Code.gs::verifyFixedResources_` accesses fixed Drive folders and Sheets, while `getImage_` validates parent and reads blob, Base64 encodes. No direct Firebase or UrlFetchApp call per approved-device image. `FullSyncV222.gs::pfd222FolderMeta_` separately lists Drive metadata via UrlFetchApp, paginated; may also list authorized logs for OWNER history. 700 images means 700 successful image requests and 700 blob reads, excluding preflight, auth, retries and other data. Base64 payload grows about 33% before HTTP compression; 500 KB average gives 350 MB local and about 467 MB encoded payload per machine. No verified billing or actual quota measurement.",
+        "Optimization proposals are not implemented; actual billing, quota and benchmark unverified."
+      ],
+      "next_action": "PFD-021 source cleanup and sync optimization; benchmark bounded image batches and redundant validation while preserving authorization.",
+      "evidence": [
+        "rust-preview/src/full_sync.rs",
+        "rust-preview/src/live.rs",
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "apps-script/GoogleGateway/Code.gs",
+        "apps-script/GoogleGateway/FullSyncV222.gs",
+        "OWNER 2026-12-09"
+      ]
     }
   ],
   "resume": {
@@ -2303,7 +2325,8 @@
       "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes.",
       "PFD-018 OWNER requests six enhancements and official v2.2.4 release.",
       "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
-      "2026-12-09 definitive standard OS networking, existing Gateway, local-first, no Network Switch/Cloud Run; earlier contradictory approvals superseded."
+      "2026-12-09 definitive standard OS networking, existing Gateway, local-first, no Network Switch/Cloud Run; earlier contradictory approvals superseded.",
+      "E153 OWNER approves offline reminder (30/60/90/120 minutes), user-confirmed approved Windows Wi-Fi connect, first full then delta sync."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2339,6 +2362,7 @@
       "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
     ],
     "next_actions": [
+      "Implement OWNER-approved offline reminder and initial all-data then cursor-delta sync; benchmark image request/metadata overhead, retain security.",
       "Implement PFD-021 from clean main after comprehensive source and workflow audit; proposed version v2.2.7.",
       "Review #15 and #23 as historical branches before deciding any reusable business-only changes.",
       "Owner-scoped read-only inventory of Cloud Run and associated costs; no deletion or permission changes.",

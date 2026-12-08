@@ -176,3 +176,8 @@ Effective immediately; supersedes all conflicting Cloud Run B/C, PFD-003 Wi-Fi a
 - Scope unchanged: Pickface repo, fixed Drive subtree and exact GCP project; D173 and governance-only reference exceptions unchanged. Public repository must not contain secrets.
 
 Implementation and acceptance plan: docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md.
+
+
+## 2026-12-09 — PFD-021 supplemental OWNER approval (E153)
+
+Single standard-network architecture remains mandatory. While offline on Office Wi-Fi, default reminder after 30 minutes; choose 30/60/90/120 minutes in reminder, persisted per device. Yes: user-confirmed normal Windows connection to an already configured, enterprise-authorized PDA Wi-Fi profile, changing whole-machine Wi-Fi only; no forced adapter routing, proxies, network security changes, automatic switching without consent, or bypass. No: dismiss until selected interval; cancel reminders upon successful Gateway connectivity, resume durable sync; failed switch remains offline without repeated commands. Do not infer authorization or request access to new network resources. First sync defaults to all authorized data and images; subsequent sync only changed/new records, deletions/restores and missing/invalid/changed images. Preserve existing local data and cursors across upgrades, durable replay, permission checks, and integrity. No timestamp-only cursor; commit cursor atomically with local changes. OWNER approved design, not implementation or release.

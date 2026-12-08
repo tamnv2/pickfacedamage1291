@@ -144,7 +144,7 @@
     },
     "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
     "proposed_next_version": "2.2.7",
-    "governance_checkpoint": "PFD-001-E152",
+    "governance_checkpoint": "PFD-001-E153",
     "governance_decision_commit": "6e70b884d2248809618a655799ba602b19a300fc",
     "governance_guard": {
       "run": 48126485312,
@@ -155,7 +155,9 @@
       "version": "2.2.5",
       "sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
       "run": 47981408063
-    }
+    },
+    "sync_direction": "OWNER_APPROVED_ALL_FIRST_THEN_DELTA_AND_MISSING_IMAGES",
+    "offline_reminder": "OWNER_APPROVED_30_60_90_120_MIN_USER_CONFIRMED_AUTHORIZED_WINDOWS_WIFI_ONLY"
   },
   "change_control": {
     "serial_order": [
@@ -166,7 +168,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "Do not merge or publish v2.2.6/PR31/PR22. New clean candidate only after exact CI, business/security regressions and evidence; no new release in governance checkpoint.",
-    "last_checkpoint": "PFD-001-E152"
+    "last_checkpoint": "PFD-001-E153"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
@@ -175,6 +177,7 @@
     "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
   ],
   "next_actions": [
+    "Implement OWNER-approved offline reminder and initial all-data then cursor-delta sync; benchmark image request/metadata overhead, retain security.",
     "Implement PFD-021 from clean main after comprehensive source and workflow audit; proposed version v2.2.7.",
     "Review #15 and #23 as historical branches before deciding any reusable business-only changes.",
     "Owner-scoped read-only inventory of Cloud Run and associated costs; no deletion or permission changes.",
