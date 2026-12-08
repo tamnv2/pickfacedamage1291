@@ -112,6 +112,11 @@ mod os{
     pub(super) fn config()->R<Config>{
         // A launcher/environment override is not assumed to be IT policy.
         if ["HTTPS_PROXY","HTTP_PROXY","ALL_PROXY","https_proxy","http_proxy","all_proxy"].iter().any(|k|std::env::var_os(k).is_some_and(|v|!v.is_empty())){network::event("POLICY","ENV_PROXY_PRESENT",None,None);return Err("Proxy môi trường chưa được xác minh".into())}
+        read_config()
+    }
+    // Read-only inspection for launcher diagnostics. Runtime config() above
+    // still refuses environment overrides. This function never selects a route.
+    pub(super) fn read_config()->R<Config>{
         let mut ie=Ie{auto:0,pac:null_mut(),proxy:null_mut(),bypass:null_mut()};
         let mut http=Info{access:0,proxy:null_mut(),bypass:null_mut()};
         if unsafe{WinHttpGetIEProxyConfigForCurrentUser(&mut ie)}==0||unsafe{WinHttpGetDefaultProxyConfiguration(&mut http)}==0{network::event("POLICY","WINDOWS_PROXY_UNKNOWN",None,None);return Err("Không đọc được cấu hình proxy Windows".into())}
@@ -196,7 +201,23 @@ mod os{
 mod os{
     use super::*;pub(super) struct Config{pub key:[u8;32]}
     pub(super) fn config()->R<Config>{Err("Windows PAC required".into())}
+    pub(super) fn read_config()->R<Config>{Err("Windows PAC required".into())}
     pub(super) fn resolve(_:&Config,_:&Url)->R<Decision>{Err("Windows PAC required".into())}
+}
+// The Switch v1.1.4 upstream is DIRECT, not an implementation of a PAC
+// proxy. Only a read-only diagnostic may consider it, after the exact URL's
+// first Windows policy result is DIRECT and Wi-Fi is present. Never use this
+// function to authorize business clients or bypass a mandatory proxy.
+pub(crate) fn diagnostic_direct_allowed(u:&Url)->R<bool>{
+    if !permitted(u)||!network::preferred(){return Err("DIAGNOSTIC_SCOPE_OR_MODE".into())}
+    let (before,wifi)=network::adapter_route()?;
+    if !matches!(wifi,Some(Route::Wifi(_))){return Err("WIFI_UNAVAILABLE".into())}
+    let cfg=os::read_config()?;
+    let decision=os::resolve(&cfg,u)?;
+    let (after,current)=network::adapter_route()?;
+    let current_cfg=os::read_config()?;
+    if before!=after||wifi!=current||cfg.key!=current_cfg.key{return Err("DIAGNOSTIC_POLICY_CHANGED".into())}
+    Ok(matches!(decision,Decision::Direct))
 }
 #[derive(Clone,PartialEq,Eq)]
 enum Path{Direct(Route),Proxy(String)}

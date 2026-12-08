@@ -79,6 +79,11 @@ fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::de
 }
 #[cfg(test)]mod ui_evidence;
 fn probe()->Result<String,String>{
+  if network::inherited_proxy_present(){
+    let dir=storage::path(&format!("network-check-{}",uuid::Uuid::new_v4().simple()))?;
+    network_check::run(&dir)?;
+    return Err(format!("Chẩn đoán proxy đã lưu: {}. Tuyến proxy nghiệp vụ chưa được xác minh; giữ offline.",dir.join("network-result.json").display()))
+  }
  let describe=|name:&str,result:Result<serde_json::Value,String>|->String{
   match result{Ok(r)=>{let e=&r["connection"];let route=match e["route"].as_str(){Some("wifi_ipv4")=>"Wi-Fi IPv4 đã xác minh socket",Some("approved_proxy"|"pac_proxy")=>"Proxy được PAC chỉ định (chưa xác minh card vật lý)",_=>"Mạng mặc định (chưa xác minh card)"};format!("{name}: OK · {} ms · {route}",r["elapsed_ms"].as_u64().unwrap_or(0))},Err(e)=>format!("{name}: {e}")}
  };

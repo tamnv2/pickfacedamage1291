@@ -73,7 +73,7 @@ impl Shell{
    "wifi"=>{if !self.live.network_change_allowed(){return Err("Đang đồng bộ".into())}crate::network::set_preferred(a["value"].as_bool().ok_or("Thiếu giá trị")?)?;self.live.network_changed(ctx);}
    "network_options"=>{if !self.live.network_change_allowed()||self.owner.active()||self.owner.web_state()["busy"]==true{return Err("Đang xử lý hoặc OWNER đang hoạt động".into())}let m=a["mode"].as_u64().filter(|n|*n<=1).ok_or("Chế độ mạng không hợp lệ")? as u8;let fb=a["fallback"].as_bool().ok_or("Thiếu tùy chọn")?;crate::network::set_options(m,fb)?;self.live.network_changed(ctx);}
    "network_logs"=>crate::diagnostics::open_dir(&crate::network::log_dir()?)?,
-   "probe"=>{self.live.verify_firebase(ctx);self.task(p,||Task::Message(crate::probe()));},
+   "probe"=>{if !crate::network::inherited_proxy_present(){self.live.verify_firebase(ctx);}self.task(p,||Task::Message(crate::probe()));},
    "drive"=>crate::diagnostics::open_url("https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC")?,
    "about_source"=>crate::diagnostics::open_url("https://github.com/tamnv2/pickfacedamage1291/releases")?,
    "local"=>crate::diagnostics::open_dir(&crate::storage::root()?)?,

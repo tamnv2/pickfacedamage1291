@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E147",
+  "last_checkpoint": "PFD-001-E148",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2810,6 +2810,28 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48052507244"
       ],
       "supersedes": "PFD-001-E146"
+    },
+    {
+      "id": "PFD-001-E148",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 Shared Proxy v1.1.4 source review and fail-closed diagnostic candidate",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER supplies Switch exact commit 349aa25b4ee3876b9bfaff2bcf2c29de99d1881d, authorizes read-only source review and Pickface candidate diagnostics; no change to network policy or production data.",
+        "Switch v1.1.4 CI PASS is not field evidence; upstream still uses Windows DNS/public IPv4 filtering and direct Wi-Fi sockets. E150–E152: 33 Gateway failures (29 confirmed CONNECT 502), GitHub 12/12 identity, Firebase reachability only. No approved upstream path or field A/B result; runtime external proxy remains blocked.",
+        "Switch launcher exports the same proxy variables for separate/shared modes, without an authenticated mode/route attestation. Existing Pickface PAC transport rejects environment overrides deliberately; live, device and updater clients use this transport. Keep the business guard and offline queue.",
+        "Diagnostic-only code: strict inherited loopback contract, per-URL first PAC decision must be DIRECT before any read-only HTTPS probe through that proxy, verified TLS, bounded response, fixed endpoint allowlist, no fallback, one sanitized JSON per invocation. PAC proxy requirement stops the test before origin traffic. UI existing connection check can invoke it without launcher arguments. A/B requires two actual launcher configurations; no shared-listener or physical-route claim.",
+        "No new CI or field result at commit time. Prior E144 exact CI remains historical; v2.2.5 official retained."
+      ],
+      "next_action": "Build exact diagnostic-only candidate; run existing connection check once per explicitly approved Switch mode on physical Windows. Compare sanitized JSON with E150–E152; do not claim external interface, Firebase business, or Gateway recovery without receipts. No official release until physical and OWNER gates.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/network-switch1291/tree/349aa25b4ee3876b9bfaff2bcf2c29de99d1881d/rust",
+        "https://github.com/tamnv2/network-switch1291/actions/runs/48089243240"
+      ],
+      "supersedes": "PFD-001-E147"
     }
   ],
   "resume": {
@@ -2833,7 +2855,8 @@
       "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
       "PFD-020 OWNER approves v2.2.6 network routing and local detailed diagnostics.",
       "2026-12-08 OWNER ends C# support and directs Rust-only future desktop development; preserve historical data and existing server until separately authorized.",
-      "2026-12-08 OWNER approves per-URL PAC routing, preserving policy/TLS/Windows, separate update checking and local-first, candidate only."
+      "2026-12-08 OWNER approves per-URL PAC routing, preserving policy/TLS/Windows, separate update checking and local-first, candidate only.",
+      "2026-12-08 OWNER approves read-only Switch v1.1.4 integration diagnostics and candidate build, not policy bypass or official release before field acceptance."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2862,16 +2885,16 @@
       "E144 exact source CI PASS (76 Rust/71 Gateway) and independent artifact readback verified; read-only field bundle prepared, not executed on physical Windows."
     ],
     "in_progress": [
-      "Approved IT proxy DNS/reachability and browser-policy comparison"
+      "Diagnostic-only candidate and exact CI; physical Switch A/B not yet assessed"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Independent E146 Wi-Fi path probe: 24/24 fail; valid topology throughout. Dual: 10 PAC-first HTTP proxy results resolve private IPv4 but bound TCP times out; two root-only redirect host DIRECT results have only loopback IPv4. Wi-Fi only: 12 PAC-first HTTP proxy results fail proxy-name resolution with SOCKET_11001 while origin DNS has public IPv4. No verified TCP/TLS, no OWNER or business writes. Need IT-approved proxy DNS/reachability or policy route; no bypass."
+      "Switch v1.1.4 CI PASS is not field evidence; upstream still uses Windows DNS/public IPv4 filtering and direct Wi-Fi sockets. E150–E152: 33 Gateway failures (29 confirmed CONNECT 502), GitHub 12/12 identity, Firebase reachability only. No approved upstream path or field A/B result; runtime external proxy remains blocked."
     ],
     "next_actions": [
-      "Request IT verify PAC-first proxy name resolution/reachability from Wi-Fi, and whether any alternative PAC entry is approved for this application. Compare successful browser access to the same permitted project services on both topologies without altering policy; do not collect raw credential-bearing browser logs. Resume source only when approved path evidence exists; no release."
+      "Build exact diagnostic-only candidate; run existing connection check once per explicitly approved Switch mode on physical Windows. Compare sanitized JSON with E150–E152; do not claim external interface, Firebase business, or Gateway recovery without receipts. No official release until physical and OWNER gates."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

@@ -128,7 +128,7 @@ fn parse_proxy(raw:&str)->Option<String>{
     Some(format!("http://127.0.0.1:{}",u.port()?))
 }
 const PROXY_ENV:[&str;6]=["HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy"];
-fn launcher_proxy()->R<String>{
+pub(crate) fn launcher_proxy()->R<String>{
     let mut found=None;
     for k in PROXY_ENV{if let Some(v)=std::env::var_os(k){if v.is_empty(){continue}
         let parsed=v.to_str().and_then(parse_proxy).ok_or("PROXY_POLICY: Proxy không phải loopback hợp lệ")?;
@@ -136,6 +136,34 @@ fn launcher_proxy()->R<String>{
         found=Some(parsed);
     }}
     found.ok_or("PROXY_NOT_CONFIGURED: Hãy mở lại từ Network Switch được IT cho phép".into())
+}
+// Diagnostics may observe the launcher environment; this never changes routing.
+pub(crate) fn inherited_proxy_present()->bool{
+    PROXY_ENV.iter().any(|k|std::env::var_os(k).is_some_and(|v|!v.is_empty()))
+}
+fn diagnostic_contract(http:&str,https:&str,all:&str,no_proxy:&str)->Option<String>{
+    let p=parse_proxy(http)?;
+    if parse_proxy(https).as_ref()!=Some(&p)||parse_proxy(all).as_ref()!=Some(&p){return None}
+    if no_proxy!="localhost,127.0.0.1,::1"{return None}
+    Some(p)
+}
+pub(crate) fn diagnostic_launcher_proxy()->R<String>{
+    let http=std::env::var("HTTP_PROXY").unwrap_or_default();
+    let https=std::env::var("HTTPS_PROXY").unwrap_or_default();
+    let all=std::env::var("ALL_PROXY").unwrap_or_default();
+    let no=std::env::var("NO_PROXY").unwrap_or_default();
+    let p=diagnostic_contract(&http,&https,&all,&no).ok_or("LAUNCHER_CONTRACT_INVALID")?;
+    if launcher_proxy()?!=p{return Err("LAUNCHER_CONTRACT_INVALID".into())}
+    Ok(p)
+}
+#[test]
+fn switch_diagnostic_contract_is_strict(){
+    let p="http://127.0.0.1:32123";
+    assert!(diagnostic_contract(p,p,p,"localhost,127.0.0.1,::1").is_some());
+    assert!(diagnostic_contract(p,p,"http://127.0.0.1:32124","localhost,127.0.0.1,::1").is_none());
+    assert!(diagnostic_contract(p,p,p,"*").is_none());
+    assert!(diagnostic_contract("http://user:pass@127.0.0.1:32123",p,p,"localhost,127.0.0.1,::1").is_none());
+    assert!(diagnostic_contract("http://192.0.2.1:32123",p,p,"localhost,127.0.0.1,::1").is_none());
 }
 // Only static codes and numeric values enter network logs; never record URL,
 // hostname, IP, proxy port, raw exception, request body or credentials.

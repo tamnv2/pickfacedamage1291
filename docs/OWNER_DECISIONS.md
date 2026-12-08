@@ -181,3 +181,6 @@ OWNER directs end of C# desktop support and Rust-only future development; remove
 - E135 OWNER requests continued release; previous explicit draft option applied pending actual field evidence. No release or merge before verified field acceptance.
 
 - E144 (2026-12-08): OWNER requests automatic Wi-Fi enabled by default; no Ethernet fallback when both interfaces are connected. Preserve IT PAC/proxy, TLS, local-first and existing release gate. Explicit system mode only when user disables preference; unverified native proxy on dual networks must fail closed until a Wi-Fi-bound policy-compliant proxy path is proven. No OS network changes or bypass.
+
+
+- PFD-001-E148: OWNER authorizes exact Switch v1.1.4 source read and a Pickface candidate with consolidated, sanitized, read-only diagnostics. Keep TLS, network policy, local-first, business and UI. No automatic direct fallback, no production mutation, no runtime proxy trust without proof, no official publication until acceptance. Switch CI is not Gateway evidence.
