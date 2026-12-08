@@ -17,7 +17,7 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
-    "ci": "NEW_DIAGNOSTIC_SOURCE_PENDING_CI_E144_HISTORICAL_PASS",
+    "ci": "E149_EXACT_CANDIDATE_PENDING_CI",
     "runtime": "E144_WEBVIEW_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
     "field": "SHARED_PROXY_NOT_ASSESSED_E152_GATEWAY_FAIL",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
@@ -264,7 +264,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E148"
+    "last_checkpoint": "PFD-001-E149"
   },
   "blockers": [
     "Switch v1.1.4 CI PASS is not field evidence; upstream still uses Windows DNS/public IPv4 filtering and direct Wi-Fi sockets. E150–E152: 33 Gateway failures (29 confirmed CONNECT 502), GitHub 12/12 identity, Firebase reachability only. No approved upstream path or field A/B result; runtime external proxy remains blocked."

@@ -128,7 +128,7 @@ fn parse_proxy(raw:&str)->Option<String>{
     Some(format!("http://127.0.0.1:{}",u.port()?))
 }
 const PROXY_ENV:[&str;6]=["HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy"];
-pub(crate) fn launcher_proxy()->R<String>{
+fn launcher_proxy()->R<String>{
     let mut found=None;
     for k in PROXY_ENV{if let Some(v)=std::env::var_os(k){if v.is_empty(){continue}
         let parsed=v.to_str().and_then(parse_proxy).ok_or("PROXY_POLICY: Proxy không phải loopback hợp lệ")?;

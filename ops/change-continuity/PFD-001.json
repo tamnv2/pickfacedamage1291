@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E148",
+  "last_checkpoint": "PFD-001-E149",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2832,6 +2832,25 @@
         "https://github.com/tamnv2/network-switch1291/actions/runs/48089243240"
       ],
       "supersedes": "PFD-001-E147"
+    },
+    {
+      "id": "PFD-001-E149",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 tighten diagnostic redirect and add native single-report CI check",
+      "kind": "TEST",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Only exact /macros/echo is accepted for Google Apps Script diagnostic response retrieval; no unsafe POST replay.",
+        "Add Windows CI executable invocation with contradictory synthetic proxy environment, requiring one JSON only, exit 1, sanitized fields, no writes, no live request, no OS change. Existing business transport guard unchanged.",
+        "No physical A/B evidence; no claim of new CI success until exact head completes."
+      ],
+      "next_action": "Verify exact Windows and Gateway CI, artifact hash, then physical diagnostic through permitted Network Switch modes. Keep release blocked.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/65c371140b4d51bd5046cc98132c2103eb0483e2",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48092103088"
+      ],
+      "supersedes": "PFD-001-E148"
     }
   ],
   "resume": {
@@ -2885,7 +2904,7 @@
       "E144 exact source CI PASS (76 Rust/71 Gateway) and independent artifact readback verified; read-only field bundle prepared, not executed on physical Windows."
     ],
     "in_progress": [
-      "Diagnostic-only candidate and exact CI; physical Switch A/B not yet assessed"
+      "Exact candidate CI including native synthetic launcher report; field A/B pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"

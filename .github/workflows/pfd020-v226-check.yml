@@ -53,6 +53,32 @@ jobs:
           $r = Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json" -Raw | ConvertFrom-Json
           if (-not $r.ok -or $r.live_writes -or -not $r.custom_profile -or $r.adjacent_webview -or -not $r.dom.about_ui -or @(Get-ChildItem $cleanDir -Force).Count -ne 1 -or $r.dom.version -ne 'v2.2.6') { throw 'WebView DOM check failed' }
           Get-Content "$env:RUNNER_TEMP/pfd-webview-result.json"
+      - name: EXE launcher diagnostic single JSON and fail-closed contract (synthetic, no live request)
+        shell: pwsh
+        run: |
+          $exe=(Resolve-Path target/release/pickface-damage-preview.exe).Path
+          $dir=Join-Path $env:RUNNER_TEMP ('pfd-proxy-check-'+[guid]::NewGuid().ToString('N'))
+          $keys=@('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','NO_PROXY')
+          $old=@{}
+          foreach($k in $keys){$old[$k]=[Environment]::GetEnvironmentVariable($k,'Process')}
+          try {
+            $env:HTTP_PROXY='http://127.0.0.1:32123'
+            $env:HTTPS_PROXY='http://127.0.0.1:32124'
+            $env:ALL_PROXY='http://127.0.0.1:32123'
+            $env:NO_PROXY='localhost,127.0.0.1,::1'
+            $p=Start-Process -FilePath $exe -ArgumentList @('--network-check', ('"'+$dir+'"')) -PassThru
+            if(!$p.WaitForExit(30000)){$p.Kill();throw 'Diagnostic did not exit'}
+            if($p.ExitCode -ne 1){throw 'Invalid launcher contract must fail closed'}
+            $files=@(Get-ChildItem $dir -Force)
+            if($files.Count -ne 1 -or $files[0].Name -ne 'network-result.json'){throw 'Diagnostic must emit exactly one JSON'}
+            $raw=Get-Content (Join-Path $dir 'network-result.json') -Raw
+            $j=$raw | ConvertFrom-Json
+            if($j.ok -ne $false -or $j.launcher_proxy_inherited -ne $true -or $j.launcher_diagnostic.contract_valid -ne $false -or $j.launcher_diagnostic.code -ne 'LAUNCHER_CONTRACT_INVALID' -or $j.launcher_diagnostic.business_transport_enabled -ne $false -or $j.live_business_writes -ne $false -or $j.windows_network_changes -ne $false -or $j.field_acceptance -ne 'NOT_ASSESSED'){throw 'Incorrect fail-closed receipt'}
+            if($raw -match '127\.0\.0\.1|32123|32124|http://|https://'){throw 'Unredacted transport value in diagnostic'}
+            Write-Output 'PFD226_LAUNCHER_SINGLE_JSON_FAIL_CLOSED_PASS'
+          } finally {
+            foreach($k in $keys){[Environment]::SetEnvironmentVariable($k,$old[$k],'Process')}
+          }
       - name: Verify exact Windows executable and package
         shell: pwsh
         run: |

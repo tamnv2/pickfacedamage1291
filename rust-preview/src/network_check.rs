@@ -52,7 +52,7 @@ fn result(r:R<Value>)->Value{match r{Ok(v)=>v,Err(e)=>json!({"ok":false,"error":
  // auth headers or credentials are written. No fallback or automatic redirect.
 fn launcher_redirect(old:&reqwest::Url,next:&reqwest::Url,status:u16,post:bool)->bool{
     old.host_str()==Some("script.google.com")&&next.scheme()=="https"&&
-    next.host_str()==Some("script.googleusercontent.com")&&next.path().starts_with("/macros/echo")&&
+    next.host_str()==Some("script.googleusercontent.com")&&next.path()=="/macros/echo"&&
     next.port().is_none()&&next.username().is_empty()&&next.password().is_none()&&next.fragment().is_none()&&
     (!post||matches!(status,302|303))
 }
@@ -130,6 +130,7 @@ fn launcher_diagnostic_redirect_is_scoped(){
     assert!(!launcher_redirect(&old,&next,307,true));
     assert!(!launcher_redirect(&old,&reqwest::Url::parse("https://example.invalid/").unwrap(),302,true));
     assert!(!launcher_redirect(&old,&reqwest::Url::parse("https://script.googleusercontent.com/other").unwrap(),302,true));
+    assert!(!launcher_redirect(&old,&reqwest::Url::parse("https://script.googleusercontent.com/macros/echo-other").unwrap(),302,true));
 }
 pub fn run(dir:&Path)->R<bool>{
     std::fs::create_dir(dir).map_err(|_|"Thư mục kiểm tra phải chưa tồn tại")?;
