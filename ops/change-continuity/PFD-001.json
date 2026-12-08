@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "main",
+  "working_branch": "pfd017-v223-local-first",
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E104",
+  "last_checkpoint": "PFD-001-E105",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1984,6 +1984,23 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47803624287",
         "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.2"
       ]
+    },
+    {
+      "id": "PFD-001-E105",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 v2.2.3 local-first and UI refinements",
+      "kind": "OWNER_COMMAND",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER requests icon-only edit/photo action, newest-first and clickable column sorting, automatic local-first all by default with 90/60/30 day options, explicit disk sizes and resource units/sync times, detailed status bar transfer progress/speeds, separate automatic/manual SKU receipts, Delete shortcut in image editor, C# Gateway naming convention and settings layout swap, concise UI.",
+        "Initial branch changes: report action icons, sortable headers with created_at descending default, guarded Delete shortcut, settings visual order and usage formatting/last available snapshot. JS parses; no Windows CI or production verification yet.",
+        "Remaining: persistent range and auto preflight with disk capacity and deduplication, live storage inventory, byte-level progress and transfer rates, sync timestamps, separate SKU receipts, Gateway naming with retry/idempotence and regression tests; no release yet."
+      ],
+      "next_action": "Complete remaining implementation and exact Windows/Gateway CI before deploy/release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.2"
+      ]
     }
   ],
   "resume": {
@@ -2001,7 +2018,8 @@
       "2026-12-07 OWNER approved v2.1.9 dark/light/auto UI and quick header selection",
       "2026-12-07 OWNER approves EXE-only end-user package, grouped storage size and individual/all relocation for v2.2.0.",
       "PFD-015 OWNER approves managed WebView2 storage/cache and transparent software information tab v2.2.1.",
-      "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release."
+      "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release.",
+      "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2020,7 +2038,9 @@
       "PFD-015 v2.2.1 official EXE-only release, managed WebView2 profile, cleanup and software information tab; exact candidate and publication PASS.",
       "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-017 v2.2.3 partial source; remaining implementation and CI not complete"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -2028,7 +2048,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "OWNER field-check v2.2.2 combined editor, full local sync with real data and subsequent incremental sync."
+      "Complete remaining implementation and exact Windows/Gateway CI before deploy/release."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

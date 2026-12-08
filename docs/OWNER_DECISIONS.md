@@ -141,3 +141,8 @@ OWNER requests v2.2.0 end-user ZIP with only EXE, local storage total and per-gr
 ## 2026-12-07 — PFD-015 (approved)
 
 OWNER approves v2.2.1 internal WebView2 data path, inventory/move/cache cleanup and a public-facing Thông tin phần mềm tab: free, noncommercial, purpose and data transparency, support via author tamnv2. No backend change. Existing adjacent WebView2 profile is only removed on explicit local confirmation.
+
+
+## 2026-12-08 — PFD-017 (approved)
+
+OWNER requests the 12 v2.2.2 follow-up items: icon-only edit/photo, newest-first and sortable data headers, automatic local-first all by default with all/90/60/30-day options, disk usage and resource units/sync timestamps, detailed bottom operation/transfer status, separate automatic and manual SKU receipts, Delete key for image removal, match the legacy C# Gateway naming convention, move full-width local data below paired theme/update cards. No unnecessary explanatory UI text; preserve access controls, existing records and retry safety. No hard deletion, legacy image mass renaming, scope expansion or release without verification authorized.
