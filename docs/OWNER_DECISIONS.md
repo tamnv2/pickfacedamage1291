@@ -177,3 +177,5 @@ OWNER directs end of C# desktop support and Rust-only future development; remove
 - E129 OWNER approves per-URL PAC-aware HTTPS routing, separate GitHub update checking, unchanged system/IT/TLS, scoped endpoints and local-first. No release until field evidence.
 
 - E131 OWNER authorizes final candidate/official release under existing gates; permits draft if physical evidence is required. Preserve no blind retry, no production test writes or infrastructure/permission changes. Physical field acceptance still required before official publication.
+
+- E135 OWNER requests continued release; previous explicit draft option applied pending actual field evidence. No release or merge before verified field acceptance.

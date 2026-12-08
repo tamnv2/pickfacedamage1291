@@ -17,13 +17,13 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
-    "ci": "PFD020_E127_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
+    "ci": "PFD020_E134_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
     "runtime": "V226_NATIVE_DOM_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
     "field": "PENDING_DC_FIELD_ACCEPTANCE",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_NATIVE_PAC_PROXY_AUTH_AND_FIREBASE_VERIFICATION",
+    "rewrite": "V226_E134_CI_PASS_DRAFT_STAGING_FIELD_PENDING",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PENDING_E134",
-    "candidate_sha": "5bf1a30873acfa08ce15ac4187ab2de307cdba5b",
-    "candidate_run": 48023097883,
+    "candidate_ci": "PASS_E134_EXACT_SOURCE",
+    "candidate_sha": "3cebcd7392592779dc0deba47159a10deac7825e",
+    "candidate_run": 48031895011,
     "previous_rust_release": {
       "tag": "v2.2.4",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
@@ -132,19 +132,18 @@
       "publish": "success"
     },
     "pfd020_candidate": {
-      "source_commit": "5bf1a30873acfa08ce15ac4187ab2de307cdba5b",
-      "ci_run": 48023097883,
-      "guard_run": 48023107215,
-      "rust_tests": 65,
+      "source_commit": "3cebcd7392592779dc0deba47159a10deac7825e",
+      "ci_run": 48031895011,
+      "guard_run": 48031904159,
+      "rust_tests": 71,
       "gateway_tests": 71,
-      "artifact_id": 16151640271,
-      "artifact_zip_bytes": 7524340,
-      "artifact_zip_sha256": "c9e5cd9e4818a216bcb3845c345b1717d9bd6762fd5c5a74cf879802cc41ca55",
-      "exe_bytes": 16843264,
-      "exe_sha256": "17bc0977391c75cecf79b67d5eb4dc55e07511d1299eaba23b26989724df8cdc",
+      "artifact_id": 16155191116,
+      "artifact_zip_bytes": 7563942,
+      "artifact_zip_sha256": "cfbe90e631d68e7baf14cb0a75cce3461ed49408b593cad9af538c049cc2bc76",
+      "exe_bytes": 16970752,
+      "exe_sha256": "7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20",
       "artifact_readback": "PASS",
-      "source_audit": "SCOPED_STATIC_AND_SYNTHETIC",
-      "field": "BLOCKED_PREVIOUS_FAILURE_NEW_CANDIDATE_UNTESTED",
+      "field": "PENDING_DC_FIELD_ACCEPTANCE",
       "published": false,
       "pr_merged": false
     },
@@ -157,12 +156,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E134"
+    "last_checkpoint": "PFD-001-E135"
   },
   "blockers": [
     "Physical DC field acceptance not supplied; actual integrated domain authentication and live Firebase user session not yet verified."
   ],
   "next_actions": [
-    "Exact E133 CI and artifact, physical DC test, final OWNER confirmation before publication."
+    "Verify draft receipt; test exact E134 at DC, final OWNER confirmation before merge/publish."
   ]
 }

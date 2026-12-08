@@ -1,0 +1,77 @@
+name: PFD020 stage v2.2.6 draft from exact E134 candidate
+on:
+  push:
+    branches: [pfd020-v226-network]
+    paths: ['.github/workflows/stage-v226-draft.yml']
+permissions:
+  contents: read
+jobs:
+  stage:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/pfd020-v226-network'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify exact tested source and field gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tools/project_memory_guard.py
+          git diff --exit-code 3cebcd7392592779dc0deba47159a10deac7825e HEAD -- rust-preview apps-script firebase runtime-config.json src tools
+          gh api repos/tamnv2/pickfacedamage1291/actions/runs/48031895011 > candidate.json
+          gh api repos/tamnv2/pickfacedamage1291/actions/runs/48031904159 > guard.json
+          python3 -c 'import json; assert all(json.load(open(f))["head_sha"]=="3cebcd7392592779dc0deba47159a10deac7825e" and json.load(open(f))["conclusion"]=="success" for f in ["candidate.json","guard.json"])'
+          gh api repos/tamnv2/pickfacedamage1291/pulls/31 > pr.json
+          python3 -c 'import json; p=json.load(open("pr.json")); assert p["draft"] and not p["merged"]'
+          gh api repos/tamnv2/pickfacedamage1291/releases?per_page=100 > releases.json
+          python3 -c 'import json; assert not any(r["tag_name"]=="v2.2.6" for r in json.load(open("releases.json")))'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd-v226-verified-exe
+          path: verified
+          run-id: 48031895011
+          github-token: ${{ github.token }}
+      - name: Verify and prepare assets without rebuilding
+        run: |
+          set -euo pipefail
+          (cd verified && sha256sum -c SHA256.txt)
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          v=pathlib.Path('verified')
+          exe=(v/'PickfaceDamage1291.exe').read_bytes()
+          assert exe[:2]==b'MZ' and len(exe)==16970752 and hashlib.sha256(exe).hexdigest()=='7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20'
+          for n in ['selftest.json','webview-result.json','tray-result.json']:
+              r=json.loads((v/n).read_text(encoding='utf-8-sig')); assert r['ok'] and not r['live_writes']
+          p=pathlib.Path('publish');p.mkdir()
+          (p/'PickfaceDamage1291.exe').write_bytes(exe)
+          z=p/'PickfaceDamage1291-win-x64-v2.2.6.zip'
+          with zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as f:
+              f.writestr('PickfaceDamage1291.exe',exe)
+          with zipfile.ZipFile(z) as f: assert f.namelist()==['PickfaceDamage1291.exe'] and f.read('PickfaceDamage1291.exe')==exe
+          (p/'SHA256SUMS.txt').write_text(''.join(hashlib.sha256((p/n).read_bytes()).hexdigest()+'  '+n+'\n' for n in ['PickfaceDamage1291.exe',z.name]))
+          PY
+          (cd publish && sha256sum -c SHA256SUMS.txt)
+      - name: Create DRAFT only, verify uploaded bytes, never publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          gh api --method POST "repos/$REPO/releases" -f tag_name=v2.2.6 -f target_commitish=3cebcd7392592779dc0deba47159a10deac7825e -f name="Pickface Damage 1291 v2.2.6 — Candidate chờ nghiệm thu DC" -f body="Exact E134 CI PASS; physical DC field acceptance pending. Do not publish until OWNER confirms field results. EXE SHA-256: 7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20." -F draft=true -F prerelease=false -f make_latest=false > draft.json
+          RID="$(python3 -c 'import json; r=json.load(open("draft.json")); assert r["draft"] and r["tag_name"]=="v2.2.6"; print(r["id"])')"
+          mkdir readback
+          for NAME in PickfaceDamage1291.exe PickfaceDamage1291-win-x64-v2.2.6.zip SHA256SUMS.txt; do
+            curl --fail --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@publish/$NAME" "https://uploads.github.com/repos/$REPO/releases/$RID/assets?name=$NAME" > uploaded.json
+            AID="$(python3 -c 'import json; a=json.load(open("uploaded.json")); assert a["state"]=="uploaded"; print(a["id"])')"
+            gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$AID" > "readback/$NAME"
+            cmp "publish/$NAME" "readback/$NAME"
+          done
+          (cd readback && sha256sum -c SHA256SUMS.txt)
+          gh api "repos/$REPO/releases/$RID" > receipt.json
+          python3 -c 'import json; r=json.load(open("receipt.json")); assert r["draft"] and r["tag_name"]=="v2.2.6" and len(r["assets"])==3; print(r["html_url"]); print("DRAFT_ONLY_ASSET_READBACK_PASS")'

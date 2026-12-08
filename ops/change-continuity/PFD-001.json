@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E134",
+  "last_checkpoint": "PFD-001-E135",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2544,6 +2544,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/282ca64828cb528b6b9641f1285abd0f9ad5606e"
       ],
       "supersedes": "PFD-001-E133"
+    },
+    {
+      "id": "PFD-001-E135",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 exact E134 CI and artifact verified; OWNER-authorized draft preparation",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Exact source 3cebcd7392592779dc0deba47159a10deac7825e workflow 48031895011 and guard 48031904159 SUCCESS; Rust 71/71, Gateway job SUCCESS, JavaScript, native DOM/tray/EXE PASS. Downloaded artifact 16155191116, ZIP cfbe90e631d68e7baf14cb0a75cce3461ed49408b593cad9af538c049cc2bc76, EXE 7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20 matches receipt, PE MZ and 16970752 bytes, all synthetic receipts ok and live_writes=false.",
+        "OWNER requests continued release, with prior explicit draft option where physical test is required. Physical DC acceptance remains outstanding under existing release boundary. Prepare GitHub draft using exact tested artifact without merging or publishing; no production live writes, permission or infrastructure changes.",
+        "Actual proxy integrated authentication and Firebase business session on DC remain unverified; do not represent CI as FIELD_PASS."
+      ],
+      "next_action": "Stage unpublished v2.2.6 release assets, verify draft readback, obtain actual DC field result and final OWNER publication confirmation.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48031895011",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48031904159",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48031895011/artifacts/16155191116"
+      ],
+      "supersedes": "PFD-001-E134"
     }
   ],
   "resume": {
@@ -2589,10 +2609,11 @@
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified.",
       "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified.",
       "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED.",
-      "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance."
+      "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance.",
+      "E134 exact source CI and independent artifact hash readback PASS; E135 draft staging workflow only."
     ],
     "in_progress": [
-      "PFD-020 E134 SDK PAC scheme fix and integrated proxy/Firebase candidate pending exact CI."
+      "Unpublished v2.2.6 draft staging and physical DC acceptance."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -2601,7 +2622,7 @@
       "Physical DC field acceptance not supplied; actual integrated domain authentication and live Firebase user session not yet verified."
     ],
     "next_actions": [
-      "Exact E133 CI and artifact, physical DC test, final OWNER confirmation before publication."
+      "Verify draft receipt; test exact E134 at DC, final OWNER confirmation before merge/publish."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
