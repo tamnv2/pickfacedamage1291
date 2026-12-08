@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E139",
+  "last_checkpoint": "PFD-001-E140",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2645,6 +2645,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ],
       "supersedes": "PFD-001-E138"
+    },
+    {
+      "id": "PFD-001-E140",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 DC retest confirms intermittent DNS and working mixed PAC route",
+      "kind": "TECHNICAL_FINDING",
+      "status": "BLOCKED",
+      "owner_approval": false,
+      "facts": [
+        "Owner supplied local log with 2630 records. Retest window 10:11:00–10:21:15 UTC (17:11–17:21 VN), 1962 records: 53 Gateway BUSINESS_RESPONSE_OK events, 6 DNS_RESOLVED plus WIFI_INTERFACE_BOUND and WIFI_INTERFACE_AND_SOURCE_MATCH, 11 DNS_NO_ALLOWED_PUBLIC_IPV4 with CONNECT_UPSTREAM_FAILED, 3 Gateway probe HTTP 200 vs 2 failed, 5 GitHub probe HTTP 200. Counts are events, not unique reports.",
+        "Gateway original DIRECT and redirect PROXY observed; 58 PAC_REDIRECT_URL_RESOLVED events. No WIFI_ROUTE_VERIFIED marker because source emits it only for successful 2xx on Wi-Fi, while original hop returns 302. Mixed routing and bound TCP confirmed; no claim of all-Wi-Fi or durable availability.",
+        "Gateway operation markers include 4 SYNC_READ, 16 IMAGE_READ, 12 AUTH and 5 OTHER; no REPORT_WRITE marker in retest window. No proof of successful record creation, offline replay, or duplicate prevention on physical device. Firebase device session NOT_APPLICABLE; unauthenticated HTTP 404/403 and intermittent transport failures, not business auth.",
+        "New Gateway connections fail again at 17:21:03 and 17:21:09 while existing business traffic succeeds. Resolver origin and policy remain unproven. Retain configured system resolver, destination filtering, PAC/TLS and no blind write retry. Recommend approved IT investigation of inconsistent loopback/public DNS, then retest fresh connection and pending queue. No code, infrastructure, permissions or release mutation."
+      ],
+      "next_action": "Resolve intermittent configured DNS with authorized IT; verify stable fresh Gateway connections and legitimate sync/queue operation. Consider diagnostic-only redirect classification correction separately; do not publish E134 as stable.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/3cebcd7392592779dc0deba47159a10deac7825e"
+      ],
+      "supersedes": "PFD-001-E139"
     }
   ],
   "resume": {
@@ -2695,16 +2715,16 @@
       "E136 release draft and three exact verified assets staged; no publication."
     ],
     "in_progress": [
-      "PFD-020 E134 retest after subsequent valid Windows DNS result."
+      "PFD-020 physical mixed PAC route demonstrated; intermittent DNS remains unresolved."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Prior DC Gateway failure; DNS now valid in manual snapshot, actual application route and business sync still unverified."
+      "DC fresh Gateway DNS failure recurs after successful business responses; field stability and write/replay acceptance incomplete."
     ],
     "next_actions": [
-      "Retest exact E134 on both adapters, inspect fresh network log and verify existing business sync before publication."
+      "Obtain IT-approved resolver correction and verify fresh connections and pending queue, then OWNER publication confirmation."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
