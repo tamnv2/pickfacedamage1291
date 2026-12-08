@@ -7,7 +7,7 @@ use reqwest::blocking::{Client, ClientBuilder};
 use std::{
     io, net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     ops::Deref,
-    sync::{Arc, Mutex, OnceLock, Weak, atomic::{AtomicBool, AtomicU64, Ordering}},
+    sync::{Arc, Mutex, OnceLock, Weak, atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering}},
     time::{Duration, Instant},
 };
 use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener,TcpStream}, sync::{oneshot,Semaphore}};
@@ -16,7 +16,7 @@ type R<T> = Result<T,String>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Adapter { index:u32, identity:String, ip:Ipv4Addr }
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Route { SystemDefault, Wifi(Adapter) }
+pub enum Route { SystemDefault, Wifi(Adapter), ApprovedProxy(String) }
 #[derive(Clone, Debug)]
 struct Interface { index:u32, identity:String, kind:u32, ips:Vec<Ipv4Addr> }
 
@@ -26,7 +26,7 @@ fn usable(ip:Ipv4Addr)->bool{
 fn choose(enabled:bool, interfaces:&[Interface])->R<Route>{
     if !enabled{return Ok(Route::SystemDefault)}
     let wifi:Vec<_>=interfaces.iter().filter(|a|a.kind==71).collect();
-    if wifi.is_empty()||!interfaces.iter().any(|a|a.kind==6){return Ok(Route::SystemDefault)}
+    if wifi.is_empty(){return Err("WIFI_UNAVAILABLE: Wi-Fi chưa kết nối".into())}
     if wifi.len()!=1{return Err("WIFI_AMBIGUOUS: Có nhiều card Wi-Fi đang hoạt động".into())}
     let a=wifi[0];
     if a.ips.is_empty(){return Err("WIFI_UNAVAILABLE: Wi-Fi chưa có IPv4 sử dụng được".into())}
@@ -80,36 +80,101 @@ fn interfaces()->R<Vec<Interface>>{
 #[cfg(not(windows))]
 fn interfaces()->R<Vec<Interface>>{Err("Chọn card Wi-Fi chỉ hỗ trợ Windows".into())}
 
-static PREFERRED:OnceLock<AtomicBool>=OnceLock::new();
-fn preference()->&'static AtomicBool{
-    PREFERRED.get_or_init(||{
-        let on=crate::storage::path("network-prefs.json").ok().and_then(|p|std::fs::read(p).ok())
-            .filter(|b|b.len()<=1024).and_then(|b|serde_json::from_slice::<serde_json::Value>(&b).ok())
-            .is_some_and(|v|v["prefer_wifi"]==true);
-        AtomicBool::new(on)
-    })
+// 0=system policy, 1=direct Wi-Fi, 2=explicitly approved launcher proxy.
+static MODE:OnceLock<AtomicU8>=OnceLock::new();
+static FALLBACK:OnceLock<AtomicBool>=OnceLock::new();
+fn config()->serde_json::Value{
+    crate::storage::path("network-prefs.json").ok().and_then(|p|std::fs::read(p).ok())
+      .filter(|b|b.len()<=4096).and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-pub fn preferred()->bool{preference().load(Ordering::Acquire)}
-pub fn set_preferred(on:bool)->R<()>{
+fn mode_cell()->&'static AtomicU8{MODE.get_or_init(||{let v=config();AtomicU8::new(if v["prefer_wifi"]!=true{0}else if v["mode"]=="proxy"{2}else{1})})}
+fn fallback_cell()->&'static AtomicBool{FALLBACK.get_or_init(||AtomicBool::new(config()["fallback_when_wifi_absent"]==true))}
+pub fn mode()->u8{mode_cell().load(Ordering::Acquire)}
+pub fn fallback()->bool{fallback_cell().load(Ordering::Acquire)}
+pub fn preferred()->bool{mode()!=0}
+pub fn set_preferred(on:bool)->R<()>{set_options(if on{1}else{0},fallback())}
+pub fn set_options(m:u8,fb:bool)->R<()>{
     use std::io::Write;
+    if m>2{return Err("Chế độ mạng không hợp lệ".into())}
     let p=crate::storage::path("network-prefs.json")?;
     let tmp=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));
+    let value=serde_json::json!({"prefer_wifi":m!=0,"mode":if m==2{"proxy"}else{"direct"},"fallback_when_wifi_absent":fb});
     let result=(||{
         let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(|_|"Không ghi được cấu hình mạng".to_owned())?;
-        f.write_all(if on{br#"{"prefer_wifi":true}"#}else{br#"{"prefer_wifi":false}"#}).map_err(|_|"Không ghi được cấu hình mạng".to_owned())?;
+        f.write_all(value.to_string().as_bytes()).map_err(|_|"Không ghi được cấu hình mạng".to_owned())?;
         f.sync_all().map_err(|_|"Không lưu được cấu hình mạng".to_owned())?;drop(f);
         crate::secure::replace(&tmp,&p)
     })();
     if result.is_err(){let _=std::fs::remove_file(&tmp);}result?;
-    preference().store(on,Ordering::Release);Ok(())
+    mode_cell().store(m,Ordering::Release);fallback_cell().store(fb,Ordering::Release);
+    event("PREFERENCE",match m{0=>"SYSTEM",1=>"WIFI_DIRECT",_=>"WIFI_PROXY"},None,None);
+    Ok(())
+}
+// Only a consistent, explicit HTTP loopback proxy from the launching process is
+// accepted. Never read another project's config, guess a port or persist a port.
+fn parse_proxy(raw:&str)->Option<String>{
+    let u=reqwest::Url::parse(raw).ok()?;
+    if u.scheme()!="http"||u.host_str()!=Some("127.0.0.1")||u.port().unwrap_or(0)==0||
+       !u.username().is_empty()||u.password().is_some()||u.path()!="/"||u.query().is_some()||u.fragment().is_some(){return None}
+    Some(format!("http://127.0.0.1:{}",u.port()?))
+}
+const PROXY_ENV:[&str;6]=["HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy"];
+fn launcher_proxy()->R<String>{
+    let mut found=None;
+    for k in PROXY_ENV{if let Some(v)=std::env::var_os(k){if v.is_empty(){continue}
+        let parsed=v.to_str().and_then(parse_proxy).ok_or("PROXY_POLICY: Proxy không phải loopback hợp lệ")?;
+        if found.as_ref().is_some_and(|old|old!=&parsed){return Err("PROXY_POLICY: Cấu hình proxy không nhất quán".into())}
+        found=Some(parsed);
+    }}
+    found.ok_or("PROXY_NOT_CONFIGURED: Hãy mở lại từ Network Switch được IT cho phép".into())
+}
+// Only static codes and numeric values enter network logs; never record URL,
+// hostname, IP, proxy port, raw exception, request body or credentials.
+pub fn log_dir()->R<std::path::PathBuf>{
+    let p=crate::storage::path("logs")?;
+    std::fs::create_dir_all(&p).map_err(|_|"Không tạo được thư mục log")?;
+    let p=crate::storage::path("logs")?;
+    Ok(p)
+}
+fn safe_log_file(p:&std::path::Path)->bool{
+    match std::fs::symlink_metadata(p){
+        Ok(m)=>{if !m.is_file()||m.file_type().is_symlink(){return false}
+            #[cfg(windows)] {use std::os::windows::fs::MetadataExt;if m.file_attributes()&0x400!=0{return false}}
+            true},
+        Err(e)=>e.kind()==io::ErrorKind::NotFound
+    }
+}
+static LOG_LOCK:OnceLock<Mutex<std::collections::BTreeMap<(&'static str,&'static str,Option<u32>),Instant>>>=OnceLock::new();
+pub fn event(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Option<u64>){
+    use std::io::Write;
+    use fs2::FileExt;
+    let Ok(mut seen)=LOG_LOCK.get_or_init(||Mutex::new(std::collections::BTreeMap::new())).lock()else{return};
+    let now=Instant::now();let key=(stage,code,number);
+    if seen.get(&key).is_some_and(|t|now.duration_since(*t)<Duration::from_secs(10)){return}
+    if seen.len()>256{seen.retain(|_,t|now.duration_since(*t)<Duration::from_secs(10));if seen.len()>256{seen.clear();}}
+    let Ok(dir)=log_dir()else{return};
+    let file=dir.join("network-current.jsonl");let previous=dir.join("network-previous.jsonl");let lock=dir.join("network.lock");
+    if ![&file,&previous,&lock].iter().all(|p|safe_log_file(p)){return}
+    let Ok(l)=std::fs::OpenOptions::new().create(true).read(true).write(true).truncate(false).open(lock)else{return};
+    if l.try_lock_exclusive().is_err(){return}
+    if file.metadata().is_ok_and(|m|m.len()>=512*1024)&&crate::secure::replace(&file,&previous).is_err(){return}
+    let Ok(mut f)=std::fs::OpenOptions::new().create(true).append(true).open(file)else{return};
+    if writeln!(f,"{}",serde_json::json!({"time":chrono::Utc::now().to_rfc3339(),"version":env!("CARGO_PKG_VERSION"),"stage":stage,"code":code,"number":number,"elapsed_ms":elapsed})).is_ok(){seen.insert(key,now);}
+}
+pub fn http_error(service:&'static str,e:&reqwest::Error){
+    event(service,if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
+}
+pub fn http_status(service:&'static str,status:reqwest::StatusCode,started:Instant){
+    event(service,if status.is_success(){"HTTP_RESPONSE"}else{"HTTP_ERROR"},Some(status.as_u16() as u32),Some(started.elapsed().as_millis() as u64));
 }
 // Respect configured corporate proxies rather than replacing them with the
 // application's direct transport. An explicit proxy/PAC or uncertain proxy
 // discovery is a fail-closed condition for the optional Wi-Fi route.
 #[cfg(windows)]
-fn direct_policy()->R<()>{
+fn direct_policy(approved_launcher:bool)->R<()>{
     use std::{ffi::c_void,ptr::null_mut};
-    if ["HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy"].iter().any(|k|std::env::var_os(k).is_some_and(|v|!v.is_empty())){
+    if !approved_launcher&&PROXY_ENV.iter().any(|k|std::env::var_os(k).is_some_and(|v|!v.is_empty())){
+        event("POLICY","ENV_PROXY_PRESENT",None,None);
         return Err("PROXY_POLICY: Máy có proxy môi trường; hãy sử dụng chế độ mạng mặc định".into())
     }
     #[repr(C)] struct IeProxy{auto_detect:i32,pac:*mut u16,proxy:*mut u16,bypass:*mut u16}
@@ -127,18 +192,32 @@ fn direct_policy()->R<()>{
     let http_ok=unsafe{WinHttpGetDefaultProxyConfiguration(&mut http)}!=0;
     let http_proxy=http.access_type!=1||!http.proxy.is_null();
     for p in [http.proxy,http.bypass]{if !p.is_null(){unsafe{GlobalFree(p.cast());}}}
+    event("POLICY",if !ie_ok||!http_ok{"WINDOWS_PROXY_UNKNOWN"}else if ie_proxy||http_proxy{"WINDOWS_PROXY_OR_PAC"}else{"DIRECT_POLICY_CLEAR"},None,None);
     if !ie_ok||!http_ok||ie_proxy||http_proxy{
         return Err("PROXY_POLICY: Windows có proxy/PAC hoặc tự dò proxy, hoặc chưa xác minh được tuyến trực tiếp. Giữ chế độ mạng mặc định và chính sách IT.".into())
     }
     Ok(())
 }
 #[cfg(not(windows))]
-fn direct_policy()->R<()>{Err("Windows only".into())}
+fn direct_policy(_:bool)->R<()>{Err("Windows only".into())}
 pub fn route_now()->R<Route>{
-    if !preferred(){return Ok(Route::SystemDefault)}
-    let route=choose(true,&interfaces()?)?;
-    if matches!(route,Route::Wifi(_)){direct_policy()?;}
-    Ok(route)
+    let m=mode();
+    if m==0{event("ROUTE","SYSTEM_DEFAULT",None,None);return Ok(Route::SystemDefault)}
+    let a=interfaces().map_err(|e|{event("ADAPTER","ENUM_FAILED",None,None);e})?;
+    let wifi=a.iter().filter(|v|v.kind==71).count();
+    let ethernet=a.iter().filter(|v|v.kind==6).count();
+    event("ADAPTER","WIFI_UP",Some(wifi as u32),None);
+    event("ADAPTER","ETHERNET_UP",Some(ethernet as u32),None);
+    if wifi==0&&fallback(){event("ROUTE","SYSTEM_FALLBACK_WIFI_ABSENT",None,None);return Ok(Route::SystemDefault)}
+    let route=choose(true,&a).map_err(|e|{event("ROUTE",if e.starts_with("WIFI_AMBIGUOUS"){"WIFI_AMBIGUOUS"}else{"WIFI_UNAVAILABLE"},None,None);e})?;
+    if m==2{
+        let proxy=launcher_proxy().map_err(|e|{event("PROXY",if e.starts_with("PROXY_NOT_CONFIGURED"){"NOT_CONFIGURED"}else{"POLICY_REJECTED"},None,None);e})?;
+        direct_policy(true)?;
+        event("ROUTE","APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE",None,None);
+        return Ok(Route::ApprovedProxy(proxy));
+    }
+    direct_policy(false)?;
+    event("ROUTE","WIFI_DIRECT_SELECTED",None,None);Ok(route)
 }
 pub fn snapshot()->serde_json::Value{
     match interfaces(){
@@ -146,16 +225,16 @@ pub fn snapshot()->serde_json::Value{
         Err(_)=>serde_json::json!({"enumeration_ok":false})
     }
 }
-pub struct Resolver { cached:Option<(Instant,bool,R<Route>)> }
+pub struct Resolver { cached:Option<(Instant,u8,bool,R<Route>)> }
 impl Resolver{
     pub fn new()->Self{Self{cached:None}}
     pub fn route(&mut self)->R<Route>{
-        let on=preferred();
-        if !on{self.cached=None;return Ok(Route::SystemDefault)}
-        if let Some((when,old,result))=&self.cached{
-            if *old==on&&when.elapsed()<Duration::from_secs(2){return result.clone()}
+        let on=mode();let fb=fallback();
+        if on==0{self.cached=None;return Ok(Route::SystemDefault)}
+        if let Some((when,old,old_fb,result))=&self.cached{
+            if *old==on&&*old_fb==fb&&when.elapsed()<Duration::from_secs(2){return result.clone()}
         }
-        let result=route_now();self.cached=Some((Instant::now(),on,result.clone()));result
+        let result=route_now();self.cached=Some((Instant::now(),on,fb,result.clone()));result
     }
 }
 // Fixed project endpoints only, including the existing approved redirect hosts.
@@ -235,14 +314,18 @@ async fn connect(a:&Adapter,host:&str)->io::Result<TcpStream>{
     // Revalidate the generation at every actual TCP dial. Never silently route
     // through Ethernet after a Wi-Fi-selected connection fails.
     if route_now().ok()!=Some(Route::Wifi(a.clone())){return Err(io::Error::other("NETWORK_CHANGED"))}
-    let ips=tokio::net::lookup_host((host,443)).await?;
+    let start=Instant::now();
+    let ips=tokio::net::lookup_host((host,443)).await.map_err(|e|{event("DNS","RESOLUTION_FAILED",e.raw_os_error().map(|v|v as u32),Some(start.elapsed().as_millis() as u64));e})?;
+    let ips:Vec<_>=ips.collect();
+    let eligible=ips.iter().filter(|x|matches!(x,SocketAddr::V4(v) if destination(*v.ip()))).count();
+    event("DNS",if eligible==0{"NO_ALLOWED_PUBLIC_IPV4"}else{"ALLOWED_IPV4_COUNT"},Some(eligible as u32),Some(start.elapsed().as_millis() as u64));
     if route_now().ok()!=Some(Route::Wifi(a.clone())){return Err(io::Error::other("NETWORK_CHANGED"))}
     let mut last=io::Error::other("DNS_FAILED");
-    for addr in ips.filter_map(|x|match x{SocketAddr::V4(v) if destination(*v.ip())=>Some(v),_=>None}).take(8){
+    for addr in ips.into_iter().filter_map(|x|match x{SocketAddr::V4(v) if destination(*v.ip())=>Some(v),_=>None}).take(8){
         match tokio::time::timeout(Duration::from_secs(3),bound(a,addr)).await{
-            Ok(Ok(s))=>return Ok(s),
-            Ok(Err(e))=>last=e,
-            Err(_)=>last=io::Error::new(io::ErrorKind::TimedOut,"TCP_TIMEOUT"),
+            Ok(Ok(s))=>{event("TCP","WIFI_INTERFACE_AND_SOURCE_MATCH",None,Some(start.elapsed().as_millis() as u64));return Ok(s)},
+            Ok(Err(e))=>{event("TCP",if e.to_string()=="INTERFACE_MISMATCH"{"INTERFACE_MISMATCH"}else if e.to_string()=="SOURCE_IP_MISMATCH"{"SOURCE_IP_MISMATCH"}else{"DIAL_FAILED"},e.raw_os_error().map(|v|v as u32),None);last=e},
+            Err(_)=>{event("TCP","DIAL_TIMEOUT",None,None);last=io::Error::new(io::ErrorKind::TimedOut,"TCP_TIMEOUT")},
         }
     }
     Err(last)
@@ -257,11 +340,12 @@ async fn tunnel(mut downstream:TcpStream,a:Adapter,auth:Arc<str>,verified:Arc<At
         Ok(None)
     }).await.map_err(|_|io::Error::new(io::ErrorKind::TimedOut,"CONNECT header"))??;
     let Some(host)=host else{
+        event("CONNECT","DESTINATION_OR_AUTH_REJECTED",None,None);
         downstream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;return Ok(())
     };
     let mut upstream=match tokio::time::timeout(Duration::from_secs(7),connect(&a,&host)).await{
         Ok(Ok(s))=>s,
-        _=>{downstream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;return Ok(())}
+        _=>{event("CONNECT","UPSTREAM_FAILED",None,None);downstream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;return Ok(())}
     };
     verified.fetch_add(1,Ordering::Relaxed);
     downstream.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").await?;
@@ -316,12 +400,13 @@ fn relay(adapter:&Adapter)->R<Arc<Relay>>{
     if let Some(r)=cache.upgrade(){if r.adapter==*adapter{return Ok(r)}}
     let r=Relay::start(adapter)?;*cache=Arc::downgrade(&r);Ok(r)
 }
-pub struct Managed { client:Client, _relay:Option<Arc<Relay>> }
+pub struct Managed { client:Client, _relay:Option<Arc<Relay>>, external:bool }
 impl Managed{
     pub fn verified_dials(&self)->Option<u64>{self._relay.as_ref().map(|r|r.verified.load(Ordering::Relaxed))}
     pub fn evidence(&self,before:Option<u64>)->R<serde_json::Value>{
         match (before,self.verified_dials()){
             (Some(a),Some(b)) if b>a=>Ok(serde_json::json!({"route":"wifi_ipv4","verified_new_tcp_dials":b-a,"interface_readback":"MATCH","source_ipv4":"MATCH","tls_verified":true})),
+            (None,None) if self.external=>Ok(serde_json::json!({"route":"approved_proxy","interface_readback":"UNVERIFIED_EXTERNAL_PROXY","tls_verified":true})),
             (None,None)=>Ok(serde_json::json!({"route":"system_default","verified_new_tcp_dials":null,"interface_readback":"NOT_APPLICABLE","source_ipv4":"NOT_CHECKED","tls_verified":true})),
             _=>Err("Không có bằng chứng socket Wi-Fi mới đã xác minh".into())
         }
@@ -335,6 +420,7 @@ pub fn build_probe(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(b
 fn build_inner(builder:ClientBuilder,route:&Route,share:bool)->R<Managed>{
     let (builder,relay)=match route{
         Route::SystemDefault=>(builder,None),
+        Route::ApprovedProxy(url)=>{let proxy=reqwest::Proxy::https(url.as_str()).map_err(|_|"Proxy không hợp lệ".to_owned())?;(builder.no_proxy().proxy(proxy),None)},
         Route::Wifi(a)=>{
             let r=if share{relay(a)?}else{Relay::start(a)?};
             let proxy=reqwest::Proxy::https(format!("http://127.0.0.1:{}",r.port)).map_err(|_|"Không tạo được transport Wi-Fi".to_owned())?.basic_auth("pfd",&r.password);
@@ -342,7 +428,7 @@ fn build_inner(builder:ClientBuilder,route:&Route,share:bool)->R<Managed>{
         }
     };
     let client=builder.build().map_err(|_|"Không tạo được HTTP client".to_owned())?;
-    Ok(Managed{client,_relay:relay})
+    Ok(Managed{client,_relay:relay,external:matches!(route,Route::ApprovedProxy(_))})
 }
 #[cfg(test)]
 mod tests{
@@ -352,12 +438,16 @@ mod tests{
         let wifi=iface(71,&[Ipv4Addr::new(192,168,1,23)]);
         let eth=iface(6,&[Ipv4Addr::new(10,1,2,3)]);
         assert_eq!(choose(false,&[wifi.clone(),eth.clone()]).unwrap(),Route::SystemDefault);
-        assert_eq!(choose(true,&[wifi.clone()]).unwrap(),Route::SystemDefault);
-        assert_eq!(choose(true,&[eth.clone()]).unwrap(),Route::SystemDefault);
+        assert!(matches!(choose(true,&[wifi.clone()]).unwrap(),Route::Wifi(_)));
+        assert!(choose(true,&[eth.clone()]).is_err());
         assert!(matches!(choose(true,&[wifi.clone(),eth.clone()]).unwrap(),Route::Wifi(_)));
         assert!(choose(true,&[wifi.clone(),wifi,eth.clone()]).is_err());
         assert!(choose(true,&[iface(71,&[]),eth.clone()]).is_err());
         assert!(choose(true,&[iface(71,&[Ipv4Addr::new(192,168,1,1),Ipv4Addr::new(192,168,1,2)]),eth]).is_err());
+    }
+    #[test]fn approved_proxy_is_strict_loopback(){
+        assert_eq!(parse_proxy("http://127.0.0.1:12345").as_deref(),Some("http://127.0.0.1:12345"));
+        for x in ["http://localhost:12345","https://127.0.0.1:12345","http://127.0.0.1:12345/path","http://127.0.0.1:12345?x=y","http://user:pass@127.0.0.1:12345","http://10.0.0.1:12345","http://127.0.0.1","http://127.0.0.1:0"]{assert!(parse_proxy(x).is_none(),"invalid proxy accepted");}
     }
     #[test]fn scoped_connect_and_auth(){
         let h=|target:&str,auth:&str|format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\nProxy-Authorization: {auth}\r\n\r\n");

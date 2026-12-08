@@ -11,19 +11,19 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
-    "pr": 30,
+    "branch": "pfd020-v226-network",
+    "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
     "ci": "V225_CANDIDATE_AND_PUBLISH_PASS",
     "runtime": "V225_WINDOWS_NATIVE_DOM_TRAY_SELFTEST_AND_GATEWAY_READONLY_PASS",
-    "field": "NOT_ASSESSED_V225",
+    "field": "NOT_ASSESSED_V226",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_2_5_OFFICIAL_OPT_IN_PUBLISHED",
+    "rewrite": "V226_CANDIDATE_SOURCE_PENDING_CI",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -35,7 +35,7 @@
       "zip_bytes": 7246133,
       "zip_digest": "sha256:12f2d143c896bd596c3ff172e3c35f84cd8fb5b89cf692e0fda4ba65500f004c"
     },
-    "next_change": "NONE_RELEASE_COMPLETE",
+    "next_change": "PFD-020",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -65,10 +65,10 @@
       "source-readback": "success",
       "publish-v214": "success"
     },
-    "candidate_version": "2.2.5",
-    "candidate_ci": "PASS",
-    "candidate_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
-    "candidate_run": 47981408063,
+    "candidate_version": "2.2.6",
+    "candidate_ci": "PENDING",
+    "candidate_sha": null,
+    "candidate_run": null,
     "previous_rust_release": {
       "tag": "v2.2.4",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
@@ -138,13 +138,13 @@
       "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E118"
+    "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
+    "last_checkpoint": "PFD-001-E119"
   },
   "blockers": [
-    "Actual field acceptance and resource measurements not yet verified."
+    "Physical dual-network and actual IT policy not verified."
   ],
   "next_actions": [
-    "OWNER may install v2.2.5; physical offline/reconnect field acceptance remains unverified. No outstanding release gate."
+    "Exact candidate CI; Windows dual-network read-only and business field acceptance; publish only after gates."
   ]
 }

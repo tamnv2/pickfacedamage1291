@@ -161,3 +161,7 @@ OWNER requests v2.2.4: Delete in entry and edit (not input fields), persistent d
 ## 2026-12-08 — PFD-019 (approved)
 
 OWNER approves v2.2.5: approved ordinary machines may launch and enter/edit local business data indefinitely without Internet. Existing DPAPI/hardware identity required, no new approval offline, no automatic expiry of ordinary approval. Verify server permission before replay, deny revoked machines, retain local queue and photos. OWNER online verification, 15-minute elevation, owner-only offline access controls and legacy Firebase session rules unchanged. No backend migration or scope expansion.
+
+## 2026-12-08 — PFD-020 (approved)
+
+OWNER approves v2.2.6 app-scoped Wi-Fi routing and detailed local network logs. Preserve IT proxy/PAC, TLS, offline queue and existing backend; explicit proxy selection only, explicit fallback only on absent Wi-Fi. No automatic log upload or credentials in public repository. Candidate CI and actual dual-interface field evidence required before official release.

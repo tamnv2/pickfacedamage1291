@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "main",
-  "pr": 30,
+  "working_branch": "pfd020-v226-network",
+  "pr": null,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E118",
+  "last_checkpoint": "PFD-001-E119",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2236,6 +2236,23 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47982449871",
         "https://github.com/tamnv2/pickfacedamage1291/pull/30"
       ]
+    },
+    {
+      "id": "PFD-001-E119",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 v2.2.6 network routing and local diagnosis",
+      "kind": "OWNER_COMMAND",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER approves v2.2.6 network integration and detailed logs.",
+        "Direct Wi-Fi selection and explicitly selected launcher loopback proxy candidate; retain Windows proxy/PAC fail-closed policy and TLS, no DNS/route/metric edits; fallback only explicitly selected when Wi-Fi absent.",
+        "Local sanitized network JSONL, two bounded files, no automatic upload; actual field route not verified. Preserve offline queue and unchanged Google backend."
+      ],
+      "next_action": "Run exact Windows/Gateway/JS candidate checks; inspect real dual-network test before official publication.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.5"
+      ]
     }
   ],
   "resume": {
@@ -2256,7 +2273,8 @@
       "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release.",
       "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes.",
       "PFD-018 OWNER requests six enhancements and official v2.2.4 release.",
-      "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation."
+      "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
+      "PFD-020 OWNER approves v2.2.6 network routing and local detailed diagnostics."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2278,16 +2296,18 @@
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified.",
       "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-020 source candidate; CI and field acceptance pending."
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Actual field acceptance and resource measurements not yet verified."
+      "Physical dual-network and actual IT policy not verified."
     ],
     "next_actions": [
-      "OWNER may install v2.2.5; physical offline/reconnect field acceptance remains unverified. No outstanding release gate."
+      "Exact candidate CI; Windows dual-network read-only and business field acceptance; publish only after gates."
     ],
-    "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
+    "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
 }
