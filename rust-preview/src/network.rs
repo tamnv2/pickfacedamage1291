@@ -86,20 +86,24 @@ fn config()->serde_json::Value{
     crate::storage::path("network-prefs.json").ok().and_then(|p|std::fs::read(p).ok())
       .filter(|b|b.len()<=4096).and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn options()->&'static AtomicU8{OPTIONS.get_or_init(||{
-    let v=config();let m=if v["prefer_wifi"]!=true{0}else if v["mode"]=="proxy"{2}else{1};
-    AtomicU8::new(m|if v["fallback_when_wifi_absent"]==true{4}else{0})
-})}
+fn decode_options(v:&serde_json::Value)->u8{
+    // New UI has one automatic mode. Old launcher mode is migrated to the
+    // policy-checked auto preference, not to an implicitly trusted proxy.
+    let on=v["auto_route"].as_bool().or_else(||v["prefer_wifi"].as_bool()).unwrap_or(true);
+    if on{5}else{0}
+}
+fn options()->&'static AtomicU8{OPTIONS.get_or_init(||AtomicU8::new(decode_options(&config())))}
 pub fn mode()->u8{options().load(Ordering::Acquire)&3}
 pub fn fallback()->bool{options().load(Ordering::Acquire)&4!=0}
 pub fn preferred()->bool{mode()!=0}
-pub fn set_preferred(on:bool)->R<()>{set_options(if on{1}else{0},fallback())}
+pub fn set_preferred(on:bool)->R<()>{set_options(if on{1}else{0},on)}
 pub fn set_options(m:u8,fb:bool)->R<()>{
     use std::io::Write;
-    if m>2{return Err("Chế độ mạng không hợp lệ".into())}
+    if m>1{return Err("Chế độ mạng không hợp lệ".into())}
+    let fb=m==1&&fb;
     let p=crate::storage::path("network-prefs.json")?;
     let tmp=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));
-    let value=serde_json::json!({"prefer_wifi":m!=0,"mode":if m==2{"proxy"}else{"direct"},"fallback_when_wifi_absent":fb});
+    let value=serde_json::json!({"auto_route":m!=0,"prefer_wifi":m!=0,"mode":"direct","fallback_when_wifi_absent":fb});
     let result=(||{
         let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(|_|"Không ghi được cấu hình mạng".to_owned())?;
         f.write_all(value.to_string().as_bytes()).map_err(|_|"Không ghi được cấu hình mạng".to_owned())?;
@@ -155,7 +159,7 @@ static SUMMARY:OnceLock<Mutex<std::collections::BTreeMap<&'static str,serde_json
 fn summary_cell()->&'static Mutex<std::collections::BTreeMap<&'static str,serde_json::Value>>{SUMMARY.get_or_init(||Mutex::new(std::collections::BTreeMap::new()))}
 pub fn summary()->serde_json::Value{summary_cell().lock().map(|m|serde_json::json!(*m)).unwrap_or_default()}
 fn update_summary(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Option<u64>){
-    let key=match stage{"ROUTE"=>"route","GATEWAY"|"GATEWAY_PROBE"=>"gateway","FIREBASE_AUTH"|"FIREBASE_RTDB"=>"firebase","GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"=>"github",_=>return};
+    let key=match (stage,code){("ADAPTER","WIFI_UP")=>"wifi",("ADAPTER","ETHERNET_UP")=>"ethernet",("ADAPTER","ENUM_FAILED")=>"adapter_error",("POLICY","WINDOWS_PROXY_OR_PAC"|"WINDOWS_PROXY_UNKNOWN"|"DIRECT_POLICY_CLEAR"|"ENV_PROXY_PRESENT")=>"policy",("ROUTE",_)=>"route",("GATEWAY"|"GATEWAY_PROBE",_)=>"gateway",("FIREBASE_AUTH"|"FIREBASE_RTDB",_)=>"firebase",("GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE",_)=>"github",_=>return};
     if let Ok(mut m)=summary_cell().lock(){m.insert(key,serde_json::json!({"code":code,"number":number,"elapsed_ms":elapsed,"time":chrono::Utc::now().to_rfc3339()}));}
 }
 // Closed vocabulary: even a future caller cannot accidentally write an arbitrary
@@ -164,11 +168,11 @@ fn log_group(stage:&str,code:&str)->Option<&'static str>{
     if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"){return None}
     if !matches!(code,
         "SYSTEM"|"WIFI_DIRECT"|"WIFI_PROXY"|"ENV_PROXY_PRESENT"|"WINDOWS_AUTO_DETECT"|"WINDOWS_PAC_CONFIGURED"|"WINDOWS_EXPLICIT_PROXY"|"WINHTTP_PROXY_ACCESS_TYPE"|"WINDOWS_PROXY_UNKNOWN"|"WINDOWS_PROXY_OR_PAC"|"DIRECT_POLICY_CLEAR"|
-        "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"CLIENT_BUILD_FAILED"|
-        "NETWORK_CHANGED_BEFORE_DNS"|"DNS_RESOLUTION_FAILED"|"DNS_NO_ALLOWED_PUBLIC_IPV4"|"DNS_ALLOWED_IPV4_COUNT"|"NETWORK_CHANGED_AFTER_DNS"|"WIFI_INTERFACE_AND_SOURCE_MATCH"|"INTERFACE_MISMATCH"|"SOURCE_IP_MISMATCH"|"DIAL_FAILED"|"DIAL_TIMEOUT"|"DESTINATION_OR_AUTH_REJECTED"|"CONNECT_UPSTREAM_FAILED"|
-        "TLS_FAILED"|"TLS_VERIFIED_HTTP_RESPONSE"|"HTTP_TIMEOUT"|"CONNECT_OR_TLS_FAILED"|"REDIRECT_REJECTED"|"BODY_FAILED"|"DECODE_FAILED"|"HTTP_FAILED"|"SERVICE_ACCESS_DENIED"|"PROXY_AUTH_REQUIRED"|"RATE_LIMITED"|"HTTP_RESPONSE"|"HTTP_ERROR"|"BUSINESS_RESPONSE_OK"|"BUSINESS_RESPONSE_DENIED"|
+        "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"DIRECT_WIFI_ROUTE_SELECTED"|"FALLBACK_TO_DEFAULT_ROUTE"|"CLIENT_BUILD_FAILED"|
+        "NETWORK_CHANGED_BEFORE_DNS"|"DNS_RESOLUTION_FAILED"|"DNS_NO_ALLOWED_PUBLIC_IPV4"|"DNS_ALLOWED_IPV4_COUNT"|"DNS_RESOLVED"|"NETWORK_CHANGED_AFTER_DNS"|"WIFI_INTERFACE_AND_SOURCE_MATCH"|"WIFI_INTERFACE_BOUND"|"WIFI_ROUTE_VERIFIED"|"INTERFACE_MISMATCH"|"SOURCE_IP_MISMATCH"|"DIAL_FAILED"|"DIAL_TIMEOUT"|"DESTINATION_OR_AUTH_REJECTED"|"CONNECT_UPSTREAM_FAILED"|
+        "TLS_FAILED"|"TLS_VERIFIED_HTTP_RESPONSE"|"TLS_HANDSHAKE_OK"|"TLS_CERTIFICATE_ERROR"|"HTTP_TIMEOUT"|"CONNECT_OR_TLS_FAILED"|"REDIRECT_REJECTED"|"BODY_FAILED"|"DECODE_FAILED"|"HTTP_FAILED"|"SERVICE_ACCESS_DENIED"|"PROXY_AUTH_REQUIRED"|"RATE_LIMITED"|"HTTP_RESPONSE"|"HTTP_ERROR"|"BUSINESS_RESPONSE_OK"|"BUSINESS_RESPONSE_DENIED"|
         "IMAGE_READ"|"REPORT_WRITE"|"SYNC_READ"|"SKU"|"AUTH"|"OTHER"){return None}
-    Some(if code.starts_with("DNS_"){"DNS"}else if code=="TLS_FAILED"||code=="TLS_VERIFIED_HTTP_RESPONSE"{"TLS"}else if code=="PROXY_AUTH_REQUIRED"{"PROXY"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
+    Some(if code.starts_with("DNS_"){"DNS"}else if code.starts_with("TLS_"){"TLS"}else if code=="PROXY_AUTH_REQUIRED"{"PROXY"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
 }
 fn record(stage:&str,code:&str,number:Option<u32>,elapsed:Option<u64>)->Option<Vec<u8>>{
     let group=log_group(stage,code)?;
@@ -204,13 +208,13 @@ pub fn event(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Opt
     if append_record(&dir,&bytes).is_ok(){seen.insert(key,now);}
 }
 pub fn http_error(service:&'static str,e:&reqwest::Error){
-    let mut cause=std::error::Error::source(e);let mut tls=false;
-    while let Some(c)=cause{if c.downcast_ref::<rustls::Error>().is_some(){tls=true;break}cause=c.source();}
-    event(service,if tls{"TLS_FAILED"}else if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
+    let mut cause=std::error::Error::source(e);let mut tls=false;let mut cert=false;
+    while let Some(c)=cause{if let Some(err)=c.downcast_ref::<rustls::Error>(){tls=true;cert=matches!(err,rustls::Error::InvalidCertificate(_));break}cause=c.source();}
+    event(service,if cert{"TLS_CERTIFICATE_ERROR"}else if tls{"TLS_FAILED"}else if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
 }
 pub fn http_status(service:&'static str,status:reqwest::StatusCode,started:Instant){
     // HTTP status is obtained only after reqwest validated the HTTPS connection.
-    event(service,"TLS_VERIFIED_HTTP_RESPONSE",None,None);
+    if status.as_u16()!=407{event(service,"TLS_HANDSHAKE_OK",None,None);}
     event(service,match status.as_u16(){401|403=>"SERVICE_ACCESS_DENIED",407=>"PROXY_AUTH_REQUIRED",429=>"RATE_LIMITED",_ if status.is_success()=>"HTTP_RESPONSE",_=>"HTTP_ERROR"},Some(status.as_u16() as u32),Some(started.elapsed().as_millis() as u64));
 }
 // Respect configured corporate proxies rather than replacing them with the
@@ -262,13 +266,18 @@ fn route_error(e:String)->String{format!("NETWORK_UNAVAILABLE: {e}")}
 pub fn route_now()->R<Route>{route_now_inner().map_err(route_error)}
 fn route_now_inner()->R<Route>{
     let cfg=options().load(Ordering::Acquire);let m=cfg&3;let allow_fallback=cfg&4!=0;
-    if m==0{return system_route("SYSTEM_DEFAULT")}
-    let a=interfaces().map_err(|e|{event("ADAPTER","ENUM_FAILED",None,None);event("ROUTE","ADAPTER_ENUM_FAILED",None,None);e})?;
+    let adapters=interfaces();
+    if m==0{
+        if let Ok(a)=&adapters{event("ADAPTER","WIFI_UP",Some(a.iter().filter(|v|v.kind==71).count() as u32),None);event("ADAPTER","ETHERNET_UP",Some(a.iter().filter(|v|v.kind==6).count() as u32),None);}else{event("ADAPTER","ENUM_FAILED",None,None);}
+        let _=direct_policy(false); // Observation only; default client is not claimed PAC-verified.
+        return system_route("SYSTEM_DEFAULT")
+    }
+    let a=adapters.map_err(|e|{event("ADAPTER","ENUM_FAILED",None,None);event("ROUTE","ADAPTER_ENUM_FAILED",None,None);e})?;
     let wifi=a.iter().filter(|v|v.kind==71).count();
     let ethernet=a.iter().filter(|v|v.kind==6).count();
     event("ADAPTER","WIFI_UP",Some(wifi as u32),None);
     event("ADAPTER","ETHERNET_UP",Some(ethernet as u32),None);
-    if wifi==0&&allow_fallback{return system_route("SYSTEM_FALLBACK_WIFI_ABSENT")}
+    if wifi==0&&allow_fallback{let _=direct_policy(false);return system_route("FALLBACK_TO_DEFAULT_ROUTE")}
     let route=choose(true,&a).map_err(|e|{event("ROUTE",if e.starts_with("WIFI_AMBIGUOUS"){"WIFI_AMBIGUOUS"}else{"WIFI_UNAVAILABLE"},None,None);e})?;
     if m==2{
         let proxy=launcher_proxy().map_err(|e|{event("PROXY",if e.starts_with("PROXY_NOT_CONFIGURED"){"NOT_CONFIGURED"}else{"POLICY_REJECTED"},None,None);event("ROUTE","PROXY_UNAVAILABLE",None,None);e})?;
@@ -278,7 +287,7 @@ fn route_now_inner()->R<Route>{
         return Ok(Route::ApprovedProxy(proxy));
     }
     direct_policy(false).map_err(|e|{event("ROUTE","PROXY_POLICY_REJECTED",None,None);e})?;
-    event("ROUTE","WIFI_DIRECT_SELECTED",None,None);Ok(route)
+    event("ROUTE","DIRECT_WIFI_ROUTE_SELECTED",None,None);Ok(route)
 }
 pub fn snapshot()->serde_json::Value{
     match interfaces(){
@@ -291,7 +300,6 @@ impl Resolver{
     pub fn new()->Self{Self{cached:None}}
     pub fn route(&mut self)->R<Route>{
         let on=mode();let fb=fallback();
-        if on==0{self.cached=None;return route_now()}
         if let Some((when,old,old_fb,result))=&self.cached{
             if *old==on&&*old_fb==fb&&when.elapsed()<Duration::from_secs(2){return result.clone()}
         }
@@ -365,18 +373,19 @@ fn verify_interface(socket:usize,index:u32)->io::Result<()>{
     if actual!=index||len!=4{return Err(io::Error::other("INTERFACE_MISMATCH"))}Ok(())
 }
 #[cfg(windows)]
-async fn bound(a:&Adapter,dst:SocketAddrV4)->io::Result<TcpStream>{
+async fn bound(a:&Adapter,dst:SocketAddrV4,group:&'static str)->io::Result<TcpStream>{
     use std::os::windows::io::AsRawSocket;
     let socket=tokio::net::TcpSocket::new_v4()?;
     set_interface(&socket,a)?;
     socket.bind(SocketAddr::V4(SocketAddrV4::new(a.ip,0)))?;
+    event(group,"WIFI_INTERFACE_BOUND",None,None);
     let stream=socket.connect(SocketAddr::V4(dst)).await?;
     verify_interface(stream.as_raw_socket() as usize,a.index)?;
     if stream.local_addr()?.ip()!=std::net::IpAddr::V4(a.ip){return Err(io::Error::other("SOURCE_IP_MISMATCH"))}
     Ok(stream)
 }
 #[cfg(not(windows))]
-async fn bound(_: &Adapter,_:SocketAddrV4)->io::Result<TcpStream>{Err(io::Error::other("Windows only"))}
+async fn bound(_: &Adapter,_:SocketAddrV4,_:&'static str)->io::Result<TcpStream>{Err(io::Error::other("Windows only"))}
 
 async fn connect(a:&Adapter,host:&str)->io::Result<TcpStream>{
     // Revalidate the generation at every actual TCP dial. Never silently route
@@ -387,11 +396,11 @@ async fn connect(a:&Adapter,host:&str)->io::Result<TcpStream>{
     let ips=tokio::net::lookup_host((host,443)).await.map_err(|e|{event(group,"DNS_RESOLUTION_FAILED",e.raw_os_error().map(|v|v as u32),Some(start.elapsed().as_millis() as u64));e})?;
     let ips:Vec<_>=ips.collect();
     let eligible=ips.iter().filter(|x|matches!(x,SocketAddr::V4(v) if destination(*v.ip()))).count();
-    event(group,if eligible==0{"DNS_NO_ALLOWED_PUBLIC_IPV4"}else{"DNS_ALLOWED_IPV4_COUNT"},Some(eligible as u32),Some(start.elapsed().as_millis() as u64));
+    event(group,if eligible==0{"DNS_NO_ALLOWED_PUBLIC_IPV4"}else{"DNS_RESOLVED"},Some(eligible as u32),Some(start.elapsed().as_millis() as u64));
     if route_now().ok()!=Some(Route::Wifi(a.clone())){event(group,"NETWORK_CHANGED_AFTER_DNS",None,None);return Err(io::Error::other("NETWORK_CHANGED"))}
     let mut last=io::Error::other("DNS_FAILED");
     for addr in ips.into_iter().filter_map(|x|match x{SocketAddr::V4(v) if destination(*v.ip())=>Some(v),_=>None}).take(8){
-        match tokio::time::timeout(Duration::from_secs(3),bound(a,addr)).await{
+        match tokio::time::timeout(Duration::from_secs(3),bound(a,addr,group)).await{
             Ok(Ok(s))=>{event(group,"WIFI_INTERFACE_AND_SOURCE_MATCH",None,Some(start.elapsed().as_millis() as u64));return Ok(s)},
             Ok(Err(e))=>{event(group,if e.to_string()=="INTERFACE_MISMATCH"{"INTERFACE_MISMATCH"}else if e.to_string()=="SOURCE_IP_MISMATCH"{"SOURCE_IP_MISMATCH"}else{"DIAL_FAILED"},e.raw_os_error().map(|v|v as u32),None);last=e},
             Err(_)=>{event(group,"DIAL_TIMEOUT",None,None);last=io::Error::new(io::ErrorKind::TimedOut,"TCP_TIMEOUT")},
@@ -514,8 +523,15 @@ mod tests{
         assert!(choose(true,&[iface(71,&[]),eth.clone()]).is_err());
         assert!(choose(true,&[iface(71,&[Ipv4Addr::new(192,168,1,1),Ipv4Addr::new(192,168,1,2)]),eth]).is_err());
     }
+    #[test]fn automatic_pref_migrates_without_launcher(){
+        use serde_json::json;
+        assert_eq!(decode_options(&json!({})),5);
+        assert_eq!(decode_options(&json!({"prefer_wifi":true,"mode":"proxy","fallback_when_wifi_absent":false})),5);
+        assert_eq!(decode_options(&json!({"prefer_wifi":false})),0);
+        assert_eq!(decode_options(&json!({"auto_route":false,"prefer_wifi":true})),0);
+    }
     #[test]fn diagnostic_schema_and_closed_vocabulary(){
-        for (stage,code,group) in [("ADAPTER","WIFI_UP","ADAPTER"),("ROUTE","WIFI_DIRECT_SELECTED","ROUTE"),("POLICY","WINDOWS_PAC_CONFIGURED","POLICY"),("PROXY","LOOPBACK_PROXY_SELECTED","PROXY"),("GATEWAY_TCP","DNS_ALLOWED_IPV4_COUNT","DNS"),("GATEWAY_TCP","WIFI_INTERFACE_AND_SOURCE_MATCH","TCP"),("GITHUB_API","TLS_VERIFIED_HTTP_RESPONSE","TLS"),("GATEWAY","BUSINESS_RESPONSE_OK","GATEWAY"),("FIREBASE_AUTH","HTTP_RESPONSE","FIREBASE"),("GITHUB_API","HTTP_RESPONSE","GITHUB")]{
+        for (stage,code,group) in [("ADAPTER","WIFI_UP","ADAPTER"),("ROUTE","WIFI_DIRECT_SELECTED","ROUTE"),("POLICY","WINDOWS_PAC_CONFIGURED","POLICY"),("PROXY","LOOPBACK_PROXY_SELECTED","PROXY"),("GATEWAY_TCP","DNS_ALLOWED_IPV4_COUNT","DNS"),("GATEWAY_TCP","WIFI_INTERFACE_AND_SOURCE_MATCH","TCP"),("GITHUB_API","TLS_VERIFIED_HTTP_RESPONSE","TLS"),("GATEWAY","BUSINESS_RESPONSE_OK","GATEWAY"),("FIREBASE_AUTH","HTTP_RESPONSE","FIREBASE"),("GITHUB_API","HTTP_RESPONSE","GITHUB"),("ROUTE","DIRECT_WIFI_ROUTE_SELECTED","ROUTE"),("ROUTE","FALLBACK_TO_DEFAULT_ROUTE","ROUTE"),("GATEWAY_TCP","WIFI_INTERFACE_BOUND","TCP"),("GATEWAY_TCP","DNS_RESOLVED","DNS"),("GITHUB_PROBE","WIFI_ROUTE_VERIFIED","GITHUB"),("GITHUB_API","TLS_HANDSHAKE_OK","TLS"),("GATEWAY","TLS_CERTIFICATE_ERROR","TLS")]{
             let bytes=record(stage,code,Some(1),Some(12)).unwrap();let v:serde_json::Value=serde_json::from_slice(&bytes).unwrap();
             assert_eq!(v["group"],group);assert_eq!(v["stage"],stage);assert_eq!(v["code"],code);
             assert_eq!(v.as_object().unwrap().len(),7);

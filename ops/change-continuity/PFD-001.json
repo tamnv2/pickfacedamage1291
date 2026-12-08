@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E125",
+  "last_checkpoint": "PFD-001-E126",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2366,6 +2366,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/309dfa2b7d5edad2ec45d7188ed30d0836f7685a"
       ],
       "supersedes": "PFD-001-E124"
+    },
+    {
+      "id": "PFD-001-E126",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 resume: CI compile repair and policy-safe automatic routing UI / diagnostic evidence",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Exact E125 Windows workflow 48021255362 failed E0433 at live.rs:544 because migration module was test-only; restored compilation for one-way recovery of unsent historical records without restoring C# compatibility settings or automatic inspection.",
+        "New automatic preference defaults on; old external proxy mode migrates to policy-checked Wi-Fi preference, no external launcher required for permitted direct routing. Single toggle, adapter and policy state, chosen route and service status, network probe and local logs. Preserve existing verified interface transport and TLS; no unchecked override of organizational proxy/PAC.",
+        "New diagnostic events distinguish DNS, interface binding, authenticated probe evidence, TLS certificate errors and absent-Wi-Fi fallback. Wi-Fi success is logged only after isolated probe and service validation. Existing default reqwest route does not establish full PAC execution; automatic direct route still rejects configured/unknown IT policy; no retry of writes via alternate route after network failure.",
+        "OWNER requests one EXE, unchanged Windows/IT settings/TLS and no backend/Drive/Cloud/Firebase/permission change. Requested direct route despite IT PAC remains unimplemented without authorization; field gate failed and release remains v2.2.5."
+      ],
+      "next_action": "Exact source CI, verify artifact and document limitations; approved PAC-aware transport/IT authorization needed for DC online route.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48021255362",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31"
+      ],
+      "supersedes": "PFD-001-E125"
     }
   ],
   "resume": {
@@ -2412,16 +2432,16 @@
       "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED."
     ],
     "in_progress": [
-      "PFD-020 Rust-only settings and local legacy-inspection removal pending candidate CI; network field failure unresolved."
+      "PFD-020 E126 compile fix, automatic UI and diagnostic evidence pending exact CI."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Windows PAC/auto-detect present; no authorization to bypass IT controls; direct Wi-Fi field acceptance not achieved."
+      "DC PAC/WPAD configured; authorized direct Wi-Fi path not verified. Full PAC-aware default transport not implemented."
     ],
     "next_actions": [
-      "Exact source CI and candidate artifact for permitted changes; IT-approved route or policy-compliant PAC-aware design; keep v2.2.5 official."
+      "Exact candidate CI and artifact, maintain draft PR and v2.2.5 official; IT-approved route required for field gate."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

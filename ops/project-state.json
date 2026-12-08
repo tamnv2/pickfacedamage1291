@@ -23,7 +23,7 @@
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_RUST_ONLY_SETTINGS_CANDIDATE_PENDING_CI",
+    "rewrite": "V226_POLICY_SAFE_AUTO_UI_AND_CI_REPAIR",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PENDING_RUST_ONLY_SETTINGS",
+    "candidate_ci": "PENDING_E126",
     "candidate_sha": null,
     "candidate_run": null,
     "previous_rust_release": {
@@ -157,12 +157,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E125"
+    "last_checkpoint": "PFD-001-E126"
   },
   "blockers": [
-    "Windows PAC/auto-detect present; no authorization to bypass IT controls; direct Wi-Fi field acceptance not achieved."
+    "DC PAC/WPAD configured; authorized direct Wi-Fi path not verified. Full PAC-aware default transport not implemented."
   ],
   "next_actions": [
-    "Exact source CI and candidate artifact for permitted changes; IT-approved route or policy-compliant PAC-aware design; keep v2.2.5 official."
+    "Exact candidate CI and artifact, maintain draft PR and v2.2.5 official; IT-approved route required for field gate."
   ]
 }

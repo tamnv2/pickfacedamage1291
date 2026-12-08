@@ -30,7 +30,8 @@ pub fn gateway()->R<Value>{
     if j["ok"]!=true{return Err("Gateway từ chối kiểm tra".into())}
     let caps=j["capabilities"].as_array().ok_or("Thiếu capability Gateway")?;
     if !CAPS.iter().all(|x|caps.iter().any(|v|v.as_str()==Some(*x))){return Err("Gateway thiếu capability Rust v2".into())}
-    Ok(json!({"ok":true,"gateway_version":j["version"].as_str().filter(|v|v.len()<=32&&v.bytes().all(|x|x.is_ascii_alphanumeric()||matches!(x,b'.'|b'-'|b'_'))).unwrap_or("?"),"elapsed_ms":start.elapsed().as_millis() as u64,"capabilities_ok":true,"connection":c.evidence(before)?}))
+    let evidence=c.evidence(before)?;if evidence["route"]=="wifi_ipv4"{crate::network::event("GATEWAY_PROBE","WIFI_ROUTE_VERIFIED",None,Some(start.elapsed().as_millis() as u64));}
+    Ok(json!({"ok":true,"gateway_version":j["version"].as_str().filter(|v|v.len()<=32&&v.bytes().all(|x|x.is_ascii_alphanumeric()||matches!(x,b'.'|b'-'|b'_'))).unwrap_or("?"),"elapsed_ms":start.elapsed().as_millis() as u64,"capabilities_ok":true,"connection":evidence}))
 }
 pub fn github()->R<Value>{
     let route=crate::network::route_now()?;
@@ -39,7 +40,8 @@ pub fn github()->R<Value>{
     let r=c.get("https://api.github.com/repos/tamnv2/pickfacedamage1291").header("Accept","application/vnd.github+json").send().map_err(|e|{crate::network::http_error("GITHUB_PROBE",&e);"GitHub không phản hồi qua HTTPS"})?;crate::network::http_status("GITHUB_PROBE",r.status(),start);
     let j=body(r)?;
     if j["full_name"]!="tamnv2/pickfacedamage1291"{return Err("Phản hồi repository không khớp".into())}
-    Ok(json!({"ok":true,"elapsed_ms":start.elapsed().as_millis() as u64,"connection":c.evidence(before)?}))
+    let evidence=c.evidence(before)?;if evidence["route"]=="wifi_ipv4"{crate::network::event("GITHUB_PROBE","WIFI_ROUTE_VERIFIED",None,Some(start.elapsed().as_millis() as u64));}
+    Ok(json!({"ok":true,"elapsed_ms":start.elapsed().as_millis() as u64,"connection":evidence}))
 }
 fn result(r:R<Value>)->Value{match r{Ok(v)=>v,Err(e)=>json!({"ok":false,"error":e})}}
 pub fn run(dir:&Path)->R<bool>{

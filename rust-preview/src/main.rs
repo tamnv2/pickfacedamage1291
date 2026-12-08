@@ -6,7 +6,8 @@ mod cache;
 mod local_store;
 mod full_sync;
 mod import;
-#[cfg(test)]mod migration;
+// Retain one-way recovery of unsent historical records; no C# support UI.
+mod migration;
 mod updater;
 mod secure;
 mod selftest;
