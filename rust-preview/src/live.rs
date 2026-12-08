@@ -55,6 +55,9 @@ pub(crate) fn post(c:&Client,body:Value)->R<Value>{
  let raw=serde_json::to_vec(&body).map_err(|_|"Không tạo được request")?;
  crate::diagnostics::meter("apps_script_requests",1);crate::diagnostics::meter("apps_script_upload_bytes",raw.len() as u64);
  let transfer=crate::diagnostics::TransferGuard::new(body["operation"].as_str().or_else(||body["action"].as_str()).unwrap_or("gateway"),raw.len() as u64);let len=raw.len() as u64;
+ let operation=body["operation"].as_str().or_else(||body["action"].as_str()).unwrap_or("");
+ let group=match operation{"get_image"=>"IMAGE_READ","rust_create_report_v2"|"rust_edit_report_v2"|"rust_delete_report_v2"=>"REPORT_WRITE","local_sync_v218"|"rust_sync_pages_v2"|"full_sync_preflight_v222"=>"SYNC_READ","sku_source_refresh"|"rust_commit_catalog_v2"=>"SKU","enroll"|"status"|"login_by_username"=>"AUTH",_=>"OTHER"};
+ crate::network::event("GATEWAY_OPERATION",group,None,None);
  let net_started=Instant::now();let r=c.post(gateway()?).header("Content-Type","application/json").body(reqwest::blocking::Body::sized(transfer.reader(raw),len)).send().map_err(|e|{crate::network::http_error("GATEWAY",&e);"NETWORK_UNAVAILABLE: Gateway chưa phản hồi"})?;
  crate::network::http_status("GATEWAY",r.status(),net_started);
  if !r.status().is_success(){let status=r.status().as_u16();let retry=response_retry(&r);if status==429||status==503||retry>0{return Err(quota_hit(retry))}if status==403{let body=r.text().unwrap_or_default();if quota_text(&body){return Err(quota_hit(0))}}return Err(format!("Gateway HTTP {status}"));}

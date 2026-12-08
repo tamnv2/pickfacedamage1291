@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E120",
+  "last_checkpoint": "PFD-001-E121",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2270,6 +2270,23 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/pull/31",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48015529297"
+      ]
+    },
+    {
+      "id": "PFD-001-E121",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 bounded diagnostics and last-result UI",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Expose latest route and service status in existing settings card; separate selection from verified service evidence. Add sanitized operation group, proxy/permission denial distinctions, atomically stored mode/fallback and OWNER in-flight guard.",
+        "Previous candidate gateway and memory guard succeeded; exact Windows verification for current HEAD pending. No field pass or official release."
+      ],
+      "next_action": "Verify new HEAD CI and actual dual-network machine read-only check plus ordinary sync/reconnect, then publish exact binary only after gates.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48015896687"
       ]
     }
   ],

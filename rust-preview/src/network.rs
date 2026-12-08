@@ -7,7 +7,7 @@ use reqwest::blocking::{Client, ClientBuilder};
 use std::{
     io, net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     ops::Deref,
-    sync::{Arc, Mutex, OnceLock, Weak, atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering}},
+    sync::{Arc, Mutex, OnceLock, Weak, atomic::{AtomicU64, AtomicU8, Ordering}},
     time::{Duration, Instant},
 };
 use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener,TcpStream}, sync::{oneshot,Semaphore}};
@@ -81,16 +81,17 @@ fn interfaces()->R<Vec<Interface>>{
 fn interfaces()->R<Vec<Interface>>{Err("Chọn card Wi-Fi chỉ hỗ trợ Windows".into())}
 
 // 0=system policy, 1=direct Wi-Fi, 2=explicitly approved launcher proxy.
-static MODE:OnceLock<AtomicU8>=OnceLock::new();
-static FALLBACK:OnceLock<AtomicBool>=OnceLock::new();
+static OPTIONS:OnceLock<AtomicU8>=OnceLock::new();
 fn config()->serde_json::Value{
     crate::storage::path("network-prefs.json").ok().and_then(|p|std::fs::read(p).ok())
       .filter(|b|b.len()<=4096).and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn mode_cell()->&'static AtomicU8{MODE.get_or_init(||{let v=config();AtomicU8::new(if v["prefer_wifi"]!=true{0}else if v["mode"]=="proxy"{2}else{1})})}
-fn fallback_cell()->&'static AtomicBool{FALLBACK.get_or_init(||AtomicBool::new(config()["fallback_when_wifi_absent"]==true))}
-pub fn mode()->u8{mode_cell().load(Ordering::Acquire)}
-pub fn fallback()->bool{fallback_cell().load(Ordering::Acquire)}
+fn options()->&'static AtomicU8{OPTIONS.get_or_init(||{
+    let v=config();let m=if v["prefer_wifi"]!=true{0}else if v["mode"]=="proxy"{2}else{1};
+    AtomicU8::new(m|if v["fallback_when_wifi_absent"]==true{4}else{0})
+})}
+pub fn mode()->u8{options().load(Ordering::Acquire)&3}
+pub fn fallback()->bool{options().load(Ordering::Acquire)&4!=0}
 pub fn preferred()->bool{mode()!=0}
 pub fn set_preferred(on:bool)->R<()>{set_options(if on{1}else{0},fallback())}
 pub fn set_options(m:u8,fb:bool)->R<()>{
@@ -106,7 +107,9 @@ pub fn set_options(m:u8,fb:bool)->R<()>{
         crate::secure::replace(&tmp,&p)
     })();
     if result.is_err(){let _=std::fs::remove_file(&tmp);}result?;
-    mode_cell().store(m,Ordering::Release);fallback_cell().store(fb,Ordering::Release);
+    options().store(m|if fb{4}else{0},Ordering::Release);
+    if let Ok(mut last)=summary_cell().lock(){last.clear();}
+    if let Ok(mut seen)=LOG_LOCK.get_or_init(||Mutex::new(std::collections::BTreeMap::new())).lock(){seen.clear();}
     event("PREFERENCE",match m{0=>"SYSTEM",1=>"WIFI_DIRECT",_=>"WIFI_PROXY"},None,None);
     Ok(())
 }
@@ -148,13 +151,24 @@ fn safe_log_file(p:&std::path::Path)->bool{
         Err(e)=>e.kind()==io::ErrorKind::NotFound
     }
 }
+static SUMMARY:OnceLock<Mutex<std::collections::BTreeMap<&'static str,serde_json::Value>>>=OnceLock::new();
+fn summary_cell()->&'static Mutex<std::collections::BTreeMap<&'static str,serde_json::Value>>{SUMMARY.get_or_init(||Mutex::new(std::collections::BTreeMap::new()))}
+pub fn summary()->serde_json::Value{summary_cell().lock().map(|m|serde_json::json!(*m)).unwrap_or_default()}
+fn update_summary(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Option<u64>){
+    let key=match stage{"ROUTE"=>"route","GATEWAY"|"GATEWAY_PROBE"=>"gateway","FIREBASE_AUTH"|"FIREBASE_RTDB"=>"firebase","GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"=>"github",_=>return};
+    if let Ok(mut m)=summary_cell().lock(){m.insert(key,serde_json::json!({"code":code,"number":number,"elapsed_ms":elapsed,"time":chrono::Utc::now().to_rfc3339()}));}
+}
 static LOG_LOCK:OnceLock<Mutex<std::collections::BTreeMap<(&'static str,&'static str,Option<u32>),Instant>>>=OnceLock::new();
 pub fn event(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Option<u64>){
     use std::io::Write;
     use fs2::FileExt;
     let Ok(mut seen)=LOG_LOCK.get_or_init(||Mutex::new(std::collections::BTreeMap::new())).lock()else{return};
     let now=Instant::now();let key=(stage,code,number);
-    if seen.get(&key).is_some_and(|t|now.duration_since(*t)<Duration::from_secs(10)){return}
+    if seen.get(&key).is_some_and(|t|now.duration_since(*t)<Duration::from_secs(10)){
+        // A later different result must never leave a stale status in the UI.
+        update_summary(stage,code,number,elapsed);return
+    }
+    update_summary(stage,code,number,elapsed);
     if seen.len()>256{seen.retain(|_,t|now.duration_since(*t)<Duration::from_secs(10));if seen.len()>256{seen.clear();}}
     let Ok(dir)=log_dir()else{return};
     let file=dir.join("network-current.jsonl");let previous=dir.join("network-previous.jsonl");let lock=dir.join("network.lock");
@@ -171,7 +185,7 @@ pub fn http_error(service:&'static str,e:&reqwest::Error){
     event(service,if tls{"TLS_FAILED"}else if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
 }
 pub fn http_status(service:&'static str,status:reqwest::StatusCode,started:Instant){
-    event(service,if status.is_success(){"HTTP_RESPONSE"}else{"HTTP_ERROR"},Some(status.as_u16() as u32),Some(started.elapsed().as_millis() as u64));
+    event(service,match status.as_u16(){401|403=>"SERVICE_ACCESS_DENIED",407=>"PROXY_AUTH_REQUIRED",429=>"RATE_LIMITED",_ if status.is_success()=>"HTTP_RESPONSE",_=>"HTTP_ERROR"},Some(status.as_u16() as u32),Some(started.elapsed().as_millis() as u64));
 }
 // Respect configured corporate proxies rather than replacing them with the
 // application's direct transport. An explicit proxy/PAC or uncertain proxy
@@ -209,22 +223,22 @@ fn direct_policy(approved_launcher:bool)->R<()>{
 #[cfg(not(windows))]
 fn direct_policy(_:bool)->R<()>{Err("Windows only".into())}
 pub fn route_now()->R<Route>{
-    let m=mode();
+    let cfg=options().load(Ordering::Acquire);let m=cfg&3;let allow_fallback=cfg&4!=0;
     if m==0{event("ROUTE","SYSTEM_DEFAULT",None,None);return Ok(Route::SystemDefault)}
-    let a=interfaces().map_err(|e|{event("ADAPTER","ENUM_FAILED",None,None);e})?;
+    let a=interfaces().map_err(|e|{event("ADAPTER","ENUM_FAILED",None,None);event("ROUTE","ADAPTER_ENUM_FAILED",None,None);e})?;
     let wifi=a.iter().filter(|v|v.kind==71).count();
     let ethernet=a.iter().filter(|v|v.kind==6).count();
     event("ADAPTER","WIFI_UP",Some(wifi as u32),None);
     event("ADAPTER","ETHERNET_UP",Some(ethernet as u32),None);
-    if wifi==0&&fallback(){event("ROUTE","SYSTEM_FALLBACK_WIFI_ABSENT",None,None);return Ok(Route::SystemDefault)}
+    if wifi==0&&allow_fallback{event("ROUTE","SYSTEM_FALLBACK_WIFI_ABSENT",None,None);return Ok(Route::SystemDefault)}
     let route=choose(true,&a).map_err(|e|{event("ROUTE",if e.starts_with("WIFI_AMBIGUOUS"){"WIFI_AMBIGUOUS"}else{"WIFI_UNAVAILABLE"},None,None);e})?;
     if m==2{
-        let proxy=launcher_proxy().map_err(|e|{event("PROXY",if e.starts_with("PROXY_NOT_CONFIGURED"){"NOT_CONFIGURED"}else{"POLICY_REJECTED"},None,None);e})?;
-        direct_policy(true)?;
+        let proxy=launcher_proxy().map_err(|e|{event("PROXY",if e.starts_with("PROXY_NOT_CONFIGURED"){"NOT_CONFIGURED"}else{"POLICY_REJECTED"},None,None);event("ROUTE","PROXY_UNAVAILABLE",None,None);e})?;
+        direct_policy(true).map_err(|e|{event("ROUTE","PROXY_POLICY_REJECTED",None,None);e})?;
         event("ROUTE","APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE",None,None);
         return Ok(Route::ApprovedProxy(proxy));
     }
-    direct_policy(false)?;
+    direct_policy(false).map_err(|e|{event("ROUTE","PROXY_POLICY_REJECTED",None,None);e})?;
     event("ROUTE","WIFI_DIRECT_SELECTED",None,None);Ok(route)
 }
 pub fn snapshot()->serde_json::Value{
@@ -238,7 +252,7 @@ impl Resolver{
     pub fn new()->Self{Self{cached:None}}
     pub fn route(&mut self)->R<Route>{
         let on=mode();let fb=fallback();
-        if on==0{self.cached=None;return Ok(Route::SystemDefault)}
+        if on==0{self.cached=None;return route_now()}
         if let Some((when,old,old_fb,result))=&self.cached{
             if *old==on&&*old_fb==fb&&when.elapsed()<Duration::from_secs(2){return result.clone()}
         }
