@@ -11,7 +11,7 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "pfd018-v224-sync-control",
+    "branch": "main",
     "pr": 29,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.4",
-    "candidate_ci": "PENDING",
-    "candidate_sha": "ffc409d712e1256f0c278d8d0585b5b287b7cf56",
-    "candidate_run": 47973534607,
+    "candidate_ci": "PASS",
+    "candidate_sha": "59ed567bf8f0053755a48d8edb132550bb02a32b",
+    "candidate_run": 47978087564,
     "previous_rust_release": {
       "tag": "v2.2.2",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.2",
@@ -96,6 +96,16 @@
       "publish": "success",
       "apps_script_version": 37,
       "live_readonly": "PASS"
+    },
+    "pfd018_candidate_sha": "59ed567bf8f0053755a48d8edb132550bb02a32b",
+    "pfd018_candidate_run": 47978087564,
+    "pfd018_merge_commit": "f7edfe963e55eb5c77249a29311c9334ec23fbf4",
+    "pfd018_ci": {
+      "gateway": "success",
+      "windows": "success",
+      "javascript": "success",
+      "rust_tests": 57,
+      "gateway_tests": 71
     }
   },
   "change_control": {
@@ -105,12 +115,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E113"
+    "last_checkpoint": "PFD-001-E114"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "Verify final exact candidate CI, merge, deploy existing Gateway @37 baseline, verify live capability then release official Rust v2.2.4."
+    "Deploy exact candidate to existing scoped Gateway @37, verify live and publish official v2.2.4."
   ]
 }

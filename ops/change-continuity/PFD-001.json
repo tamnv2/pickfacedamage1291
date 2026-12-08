@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "pfd018-v224-sync-control",
+  "working_branch": "main",
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E113",
+  "last_checkpoint": "PFD-001-E114",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2143,6 +2143,24 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/29",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47977282816"
       ]
+    },
+    {
+      "id": "PFD-001-E114",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-018 exact candidate CI PASS and PR #29 merged",
+      "kind": "IMPLEMENTATION",
+      "status": "CI_PASS_MERGED",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate 59ed567bf8f0053755a48d8edb132550bb02a32b passed Gateway 71 tests and Windows 57 tests, JS syntax, native DOM/tray and package checks. PR #29 merged.",
+        "Changed report reads project change_seq then coalesce required rows; unchanged report-only checks avoid Drive/Sheets. Legacy regression preserved.",
+        "Production workflow pins exact candidate, deployment @37, exact scope, two-file backend allowlist, live capability, negative authentication and byte readback; no destructive writes."
+      ],
+      "next_action": "Deploy exact candidate to existing scoped Gateway @37, verify live and publish official v2.2.4.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47978087564",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/29"
+      ]
     }
   ],
   "resume": {
@@ -2183,7 +2201,7 @@
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified."
     ],
     "in_progress": [
-      "PFD-018 PR #29 source candidate, pending exact CI"
+      "PFD-018 merged; scoped deployment and official publication pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -2192,7 +2210,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Verify final exact candidate CI, merge, deploy existing Gateway @37 baseline, verify live capability then release official Rust v2.2.4."
+      "Deploy exact candidate to existing scoped Gateway @37, verify live and publish official v2.2.4."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

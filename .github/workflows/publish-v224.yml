@@ -1,0 +1,475 @@
+name: PFD018 v2.2.4 scoped Gateway deployment and official release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v224.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pickface-damage-1291-gas-production
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify exact green candidate and project scope before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tools/project_memory_guard.py
+          git diff --exit-code 59ed567bf8f0053755a48d8edb132550bb02a32b HEAD -- rust-preview apps-script firebase runtime-config.json tools
+          git diff --exit-code 3d5a21710697cddcf9c10bbadd277a746876d70d HEAD -- apps-script/GoogleGateway/appsscript.json runtime-config.json src firebase
+          for attempt in $(seq 1 90); do
+            gh api "repos/tamnv2/pickfacedamage1291/actions/runs/47978087564" > candidate.json
+            python3 -c 'import json; r=json.load(open("candidate.json")); assert r["head_sha"]=="59ed567bf8f0053755a48d8edb132550bb02a32b" and r["path"]==".github/workflows/pfd018-v224-check.yml"'
+            STATUS="$(python3 -c 'import json; print(json.load(open("candidate.json"))["status"])')"
+            if [[ "$STATUS" == completed ]]; then break; fi
+            sleep 10
+          done
+          python3 -c 'import json; r=json.load(open("candidate.json")); assert r["status"]=="completed" and r["conclusion"]=="success", "Exact candidate CI must be green before deploy"'
+  deploy:
+    needs: verify
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+      APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+      APPS_SCRIPT_DEPLOYMENT_ID: ${{ secrets.APPS_SCRIPT_DEPLOYMENT_ID || vars.APPS_SCRIPT_DEPLOYMENT_ID }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify exact scoped Gateway hotfix and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/project_memory_guard.py
+          BASE=3d5a21710697cddcf9c10bbadd277a746876d70d
+          test "$(git diff --name-only "$BASE" HEAD -- apps-script/GoogleGateway | sort)" = "$(printf '%s\n' apps-script/GoogleGateway/HardDeleteV1410.gs apps-script/GoogleGateway/LocalSyncV218.gs | sort)"
+          git diff --exit-code "$BASE" HEAD -- runtime-config.json src firebase
+          git diff --exit-code 59ed567bf8f0053755a48d8edb132550bb02a32b HEAD -- rust-preview apps-script firebase runtime-config.json tools
+          node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs tools/local-sync-v218.test.mjs tools/full-sync-v222.test.mjs tools/pfd017-v223.test.mjs tools/pfd018-v224.test.mjs
+
+      - name: Verify project scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq "PROJECT_ID: 'pickface-damage-1291'" apps-script/GoogleGateway/Code.gs
+          grep -Fq "ROOT_FOLDER_ID: '16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC'" apps-script/GoogleGateway/Code.gs
+          grep -Fq "const GATEWAY_VERSION = '1.4.5'" apps-script/GoogleGateway/Code.gs
+          grep -Fq "'rtdb_proxy'" apps-script/GoogleGateway/Code.gs
+          grep -Fq "GATEWAY_VERSION_V1410 = '1.4.12'" apps-script/GoogleGateway/HardDeleteV1410.gs
+          grep -Fq "hard_delete_reports" apps-script/GoogleGateway/HardDeleteV1410.gs
+          grep -Fq "firebase_refresh_session" apps-script/GoogleGateway/HardDeleteV1410.gs
+          grep -Fq "firebase_admin_create_user" apps-script/GoogleGateway/HardDeleteV1410.gs
+          grep -Fq "release_metadata" apps-script/GoogleGateway/HardDeleteV1410.gs
+          test -f apps-script/GoogleGateway/ReleaseMetadataV1432.gs
+          test ! -f apps-script/GoogleGateway/ReleaseMirrorV1411.gs
+          test ! -f apps-script/GoogleGateway/ReleaseMirrorDeployMarkerV1411.gs
+          test -f apps-script/GoogleGateway/OfficeNetworkV1412.gs
+          test -f apps-script/GoogleGateway/RustCreateV2.gs
+          grep -Fq 'rust_create_report_v2' apps-script/GoogleGateway/HardDeleteV1410.gs
+          grep -Fq "'device_v210'" apps-script/GoogleGateway/HardDeleteV1410.gs
+
+      - name: Configure clasp safely
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CLASPRC_JSON:-}"
+          test -n "${APPS_SCRIPT_ID:-}"
+          test -n "${APPS_SCRIPT_DEPLOYMENT_ID:-}"
+
+          node <<'NODE'
+          const fs = require('fs');
+          const raw = (process.env.CLASPRC_JSON || '').trim();
+          const first = raw.indexOf('{');
+          const last = raw.lastIndexOf('}');
+          if (first < 0 || last <= first) {
+            console.error('CLASPRC_JSON không chứa JSON hợp lệ.');
+            process.exit(1);
+          }
+          const candidate = raw.slice(first, last + 1);
+          let parsed;
+          try {
+            parsed = JSON.parse(candidate);
+          } catch (_) {
+            console.error('CLASPRC_JSON vẫn không parse được sau khi loại phần thừa trước/sau JSON.');
+            process.exit(1);
+          }
+          fs.writeFileSync(`${process.env.HOME}/.clasprc.json`, JSON.stringify(parsed));
+          fs.chmodSync(`${process.env.HOME}/.clasprc.json`, 0o600);
+          fs.writeFileSync('.clasp.json', JSON.stringify({
+            scriptId: process.env.APPS_SCRIPT_ID.trim(),
+            rootDir: 'apps-script/GoogleGateway'
+          }, null, 2));
+          NODE
+
+          RAW_DEPLOY="${APPS_SCRIPT_DEPLOYMENT_ID%%\?*}"
+          if [[ "$RAW_DEPLOY" == https://script.google.com/macros/s/* ]]; then
+            DEPLOYMENT_ID="${RAW_DEPLOY#https://script.google.com/macros/s/}"
+            DEPLOYMENT_ID="${DEPLOYMENT_ID%%/*}"
+          else
+            DEPLOYMENT_ID="$RAW_DEPLOY"
+          fi
+          test -n "$DEPLOYMENT_ID"
+          EXPECTED_URL="$(node -p 'JSON.parse(require("fs").readFileSync("runtime-config.json","utf8")).google_gateway_url')"
+          if [[ "https://script.google.com/macros/s/$DEPLOYMENT_ID/exec" != "$EXPECTED_URL" ]]; then
+            echo "::error::Configured deployment is not the project-pinned Gateway."
+            exit 1
+          fi
+          printf 'DEPLOYMENT_ID=%s\n' "$DEPLOYMENT_ID" >> "$GITHUB_ENV"
+          printf 'GATEWAY_URL=https://script.google.com/macros/s/%s/exec\n' "$DEPLOYMENT_ID" >> "$GITHUB_ENV"
+
+      - name: Verify OAuth and deployment target
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEPLOYMENTS="$(npx --yes @google/clasp@3 deployments)"
+          MATCH="$(grep -F "$DEPLOYMENT_ID" <<<"$DEPLOYMENTS" || true)"
+          if [[ -z "$MATCH" || "$(printf '%s\n' "$MATCH" | wc -l)" != "1" ]]; then
+            echo "::error::Cannot uniquely verify configured deployment."
+            exit 1
+          fi
+          PREVIOUS_VERSION="$(sed -nE 's/.*@([0-9]+).*/\1/p' <<<"$MATCH")"
+          if [[ ! "$PREVIOUS_VERSION" =~ ^[0-9]+$ ]]; then
+            echo "::error::Cannot determine existing rollback version."
+            exit 1
+          fi
+          printf 'PREVIOUS_VERSION=%s\n' "$PREVIOUS_VERSION" >> "$GITHUB_ENV"
+          RESPONSE="$(curl --fail --silent --show-error --max-time 20 -L -H 'Content-Type: application/json' --data '{"action":"gateway_info","payload":{}}' "$GATEWAY_URL")"
+          RESPONSE="$RESPONSE" node <<'NODE'
+          const j=JSON.parse(process.env.RESPONSE);
+          if(j.ok!==true||j.version!=='1.4.12'||!j.capabilities?.includes('hard_delete_reports')||!j.capabilities?.includes('release_metadata'))process.exit(1);
+          NODE
+
+      - name: Fail closed on remote source drift or project mismatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$(mktemp -d)"
+          trap 'rm -rf "$REMOTE"' EXIT
+          mkdir "$REMOTE/source"
+          REMOTE="$REMOTE" node <<'NODE'
+          const fs=require('fs');
+          const c=JSON.parse(fs.readFileSync('.clasp.json','utf8'));
+          fs.writeFileSync(process.env.REMOTE+'/.clasp.json', JSON.stringify({scriptId:c.scriptId,rootDir:'source'}));
+          NODE
+          (cd "$REMOTE" && npx --yes @google/clasp@3 pull)
+          REMOTE="$REMOTE" python3 - <<'PY'
+          import os, pathlib, subprocess, json
+          root=pathlib.Path(os.environ['REMOTE'])/'source'
+          approved=['3d5a21710697cddcf9c10bbadd277a746876d70d',os.environ['GITHUB_SHA']]
+          if os.environ.get('PREVIOUS_VERSION')!='37': raise SystemExit('Expected deployed Apps Script version 37')
+          files={p.name:p for p in root.iterdir() if p.is_file()}
+          def matches(old):
+              expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
+              allowed=set()
+              for p in expected:
+                  name=pathlib.Path(p).name
+                  alternatives=[name,name[:-3]+'.js'] if name.endswith('.gs') else [name]
+                  remote=next((files[n] for n in alternatives if n in files),None)
+                  if not remote: return False
+                  allowed.add(remote.name)
+                  x=remote.read_text(encoding='utf8').strip()
+                  y=subprocess.check_output(['git','show',old+':'+p],text=True).strip()
+                  equal=json.loads(x)==json.loads(y) if name.endswith('.json') else x==y
+                  if not equal: return False
+              return set(files)==allowed
+          if not any(matches(old) for old in approved): raise SystemExit('Remote source drift: not an approved exact baseline')
+          print('Remote HEAD matches exact approved baseline or exact previously pushed candidate; deployed version separately verified as 37.')
+          PY
+
+      - name: Push GAS source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes @google/clasp@3 push --force
+
+      - name: Verify exact pushed source before changing live deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          REMOTE="$(mktemp -d)"
+          trap 'rm -rf "$REMOTE"' EXIT
+          mkdir "$REMOTE/source"
+          REMOTE="$REMOTE" node <<'NODE'
+          const fs=require('fs');
+          const c=JSON.parse(fs.readFileSync('.clasp.json','utf8'));
+          fs.writeFileSync(process.env.REMOTE+'/.clasp.json', JSON.stringify({scriptId:c.scriptId,rootDir:'source'}));
+          NODE
+          (cd "$REMOTE" && npx --yes @google/clasp@3 pull)
+          REMOTE="$REMOTE" python3 - <<'PY'
+          import os, pathlib, subprocess, json
+          root=pathlib.Path(os.environ['REMOTE'])/'source'
+          approved=[os.environ['GITHUB_SHA']]
+          if os.environ.get('PREVIOUS_VERSION')!='37': raise SystemExit('Expected deployed Apps Script version 37')
+          files={p.name:p for p in root.iterdir() if p.is_file()}
+          def matches(old):
+              expected=subprocess.check_output(['git','ls-tree','-r','--name-only',old,'apps-script/GoogleGateway'],text=True).splitlines()
+              allowed=set()
+              for p in expected:
+                  name=pathlib.Path(p).name
+                  alternatives=[name,name[:-3]+'.js'] if name.endswith('.gs') else [name]
+                  remote=next((files[n] for n in alternatives if n in files),None)
+                  if not remote: return False
+                  allowed.add(remote.name)
+                  x=remote.read_text(encoding='utf8').strip()
+                  y=subprocess.check_output(['git','show',old+':'+p],text=True).strip()
+                  equal=json.loads(x)==json.loads(y) if name.endswith('.json') else x==y
+                  if not equal: return False
+              return set(files)==allowed
+          if not any(matches(old) for old in approved): raise SystemExit('Pushed source differs from verified candidate')
+          print('Exact candidate remote source readback PASS.')
+          PY
+
+      - name: Create immutable GAS version
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$(npx --yes @google/clasp@3 version "GitHub main ${GITHUB_SHA::7}")"
+          VERSION="$(sed -nE 's/.*[Vv]ersion[[:space:]]+([0-9]+).*/\1/p' <<<"$OUT" | tail -1)"
+          if [[ ! "$VERSION" =~ ^[0-9]+$ ]]; then
+            echo "::error::Không xác định được Apps Script version vừa tạo."
+            exit 1
+          fi
+          printf 'GAS_VERSION=%s\n' "$VERSION" >> "$GITHUB_ENV"
+
+      - name: Redeploy existing web app
+        id: redeploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes @google/clasp@3 update-deployment "$DEPLOYMENT_ID" \
+            -V "$GAS_VERSION" \
+            -d "GitHub main ${GITHUB_SHA::7}"
+
+      - name: Verify deployment and live gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERIFIED=0
+          for attempt in $(seq 1 20); do
+            DEPLOYMENTS="$(npx --yes @google/clasp@3 deployments || true)"
+            MATCH="$(grep -F "$DEPLOYMENT_ID" <<<"$DEPLOYMENTS" || true)"
+            OBSERVED="$(sed -nE 's/.*@([0-9]+).*/\1/p' <<<"$MATCH")"
+            if [[ "$(printf '%s\n' "$MATCH" | wc -l)" == 1 && "$OBSERVED" == "$GAS_VERSION" ]]; then
+              VERIFIED=1
+              echo "Pinned deployment verified @${GAS_VERSION}"
+              break
+            fi
+            echo "Deployment listing propagation attempt $attempt; expected $GAS_VERSION; observed ${OBSERVED:-unavailable}"
+            sleep 5
+          done
+          test "$VERIFIED" = 1
+
+          for attempt in $(seq 1 12); do
+            RESPONSE="$(curl -sSL \
+              -H 'Content-Type: application/json' \
+              --data '{"action":"gateway_info","payload":{}}' \
+              -w '\n%{http_code}' \
+              "$GATEWAY_URL" || true)"
+
+            HTTP_CODE="${RESPONSE##*$'\n'}"
+            BODY="${RESPONSE%$'\n'*}"
+
+            if [[ "$HTTP_CODE" == "200" ]]; then
+              if RESPONSE="$BODY" node <<'NODE'
+          const data = JSON.parse(process.env.RESPONSE || '{}');
+          if (data.ok !== true) process.exit(2);
+          if (data.version !== '1.4.12') process.exit(3);
+          const caps = Array.isArray(data.capabilities) ? data.capabilities : [];
+          for (const cap of ['rtdb_proxy','hard_delete_reports','firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210','device_webview_v213','legacy_soft_delete_v213','pfd214_sku_source_metadata','pfd214_trash_retention','pfd217_cached_views','pfd217_persistent_owner','pfd217_required_image','pfd218_local_sync','pfd218_log_archive','pfd218_usage_snapshot','pfd222_full_sync_preflight','pfd223_scoped_sync','pfd223_sku_receipts','pfd223_legacy_image_names','pfd224_idle_delta']) {
+            if (!caps.includes(cap)) process.exit(4);
+          }
+          NODE
+              then
+                echo "Gateway live PASS: version 1.4.12, Office/PDA adaptive capabilities available."
+                exit 0
+              fi
+            fi
+
+            echo "Gateway live chưa sẵn sàng (lần $attempt/12, HTTP $HTTP_CODE); chờ 5 giây..."
+            sleep 5
+          done
+
+          echo "::error::Gateway live chưa trả version 1.4.12 + Office/PDA adaptive capabilities sau thời gian chờ propagation."
+          exit 1
+
+      - name: Verify live device authentication rejects unregistered requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESPONSE="$(curl --fail --silent --show-error --max-time 30 -L -H 'Content-Type: application/json' --data '{"action":"device_v210","operation":"status","device":{"device_id":"invalid","secret":"invalid"},"payload":{}}' "$GATEWAY_URL")"
+          RESPONSE="$RESPONSE" node <<'NODE'
+          const j=JSON.parse(process.env.RESPONSE);
+          if(j.ok!==false||!String(j.error||'').includes('DEVICE_INVALID'))process.exit(1);
+          console.log('Unauthenticated device denied (no enrollment or data mutation).');
+          NODE
+
+      - name: Verify live clock route rejects invalid device without data writes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for OP in owner_prepare owner_start_code owner_forget owner_start_clock owner_cancel_verification owner_trash_policy_set owner_trash_purge sku_source_refresh audit_view_v217 trash_view_v217 local_sync_v218 log_page_v218 usage_snapshot_v218 full_sync_preflight_v222; do
+            RESPONSE="$(curl --fail --silent --show-error --max-time 30 -L -H 'Content-Type: application/json' --data "{\"action\":\"device_v210\",\"operation\":\"$OP\",\"device\":{\"device_id\":\"invalid\",\"secret\":\"invalid\"},\"payload\":{}}" "$GATEWAY_URL")"
+            RESPONSE="$RESPONSE" node -e 'const j=JSON.parse(process.env.RESPONSE);if(j.ok!==false||!String(j.error||"").includes("DEVICE_INVALID"))process.exit(1);'
+          done
+          echo 'All OWNER routes deny unauthenticated devices; no enrollment or data writes.'
+
+      - name: Verify updater metadata stays GitHub-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 6); do
+            RESPONSE="$(curl --max-time 30 -sSL -H 'Content-Type: application/json' --data '{"action":"release_metadata","payload":{}}' "$GATEWAY_URL" || true)"
+            if RESPONSE="$RESPONSE" node <<'NODE'
+          let j={};try{j=JSON.parse(process.env.RESPONSE||'{}');}catch{}
+          if(j.ok!==true){
+            const m=String(j.error||'');const c=/HTTP (\d{3})/.exec(m)?.[1];
+            console.log('Metadata upstream unavailable'+(c?' HTTP '+c:''));
+            process.exit(2);
+          }
+          if(j.download_transport!=='github_only'||j.drive_mirror!==false)process.exit(3);
+          if(j.tag!=='v1.4.33')process.exit(4);
+          if(!String(j.asset_url||'').startsWith('https://github.com/tamnv2/pickfacedamage1291/releases/download/'+j.tag+'/'))process.exit(5);
+          if(!(Number(j.size)>0))process.exit(6);
+          console.log('Stable metadata PASS: '+j.tag);
+          NODE
+            then
+              exit 0
+            fi
+            if [[ "$attempt" != "6" ]]; then sleep 5; fi
+          done
+          echo "::error::Stable release metadata verification failed after retries."
+          exit 1
+
+      - name: Restore existing deployment version on failed post-deploy verification
+        if: failure() && (steps.redeploy.outcome == 'success' || steps.redeploy.outcome == 'failure')
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PREVIOUS_VERSION" =~ ^[0-9]+$ ]]
+          npx --yes @google/clasp@3 update-deployment "$DEPLOYMENT_ID" -V "$PREVIOUS_VERSION" -d "Rollback failed Rust v2 capability verification"
+
+      - name: Cleanup credentials
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$HOME/.clasprc.json" .clasp.json
+
+
+  publish-v224:
+    needs: [verify, deploy]
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify pinned candidate, unchanged candidate application and backend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          CANDIDATE=59ed567bf8f0053755a48d8edb132550bb02a32b
+          git diff --exit-code "$CANDIDATE" HEAD -- rust-preview apps-script firebase runtime-config.json tools
+          gh api "repos/$REPO/actions/runs/47978087564" > candidate.json
+          python3 -c 'import json; r=json.load(open("candidate.json")); assert r["head_sha"]=="59ed567bf8f0053755a48d8edb132550bb02a32b" and r["conclusion"]=="success" and r["path"]==".github/workflows/pfd018-v224-check.yml"'
+      - name: Verify production Gateway read-only capabilities, denial and SKU receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="$(node -p 'JSON.parse(require("fs").readFileSync("runtime-config.json","utf8")).google_gateway_url')"
+          RESPONSE="$(curl --fail --silent --show-error --max-time 40 -L -H 'Content-Type: application/json' --data '{"action":"gateway_info","payload":{}}' "$URL")"
+          RESPONSE="$RESPONSE" node -e 'const j=JSON.parse(process.env.RESPONSE);if(j.ok!==true||j.version!=="1.4.12"||j.pfd214_sku_ready!==true||!["device_v210","pfd218_local_sync","pfd218_log_archive","pfd218_usage_snapshot","pfd222_full_sync_preflight","pfd223_scoped_sync","pfd223_sku_receipts","pfd223_legacy_image_names","pfd224_idle_delta","release_metadata"].every(x=>j.capabilities?.includes(x)))process.exit(1)'
+          for OP in status local_sync_v218 log_page_v218 usage_snapshot_v218 full_sync_preflight_v222; do
+            RESPONSE="$(curl --fail --silent --show-error --max-time 30 -L -H 'Content-Type: application/json' --data "{\"action\":\"device_v210\",\"operation\":\"$OP\",\"device\":{\"device_id\":\"invalid\",\"secret\":\"invalid\"},\"payload\":{}}" "$URL")"
+            RESPONSE="$RESPONSE" node -e 'const j=JSON.parse(process.env.RESPONSE);if(j.ok!==false||!String(j.error||"").includes("DEVICE_INVALID"))process.exit(1)'
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd-v224-verified-exe
+          path: verified
+          run-id: 47978087564
+          github-token: ${{ github.token }}
+      - name: Verify and package exact tested EXE
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd verified && sha256sum -c SHA256.txt)
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          v=pathlib.Path('verified')
+          r=json.loads((v/'selftest.json').read_text())
+          assert r['ok'] and r['version']=='2.2.4' and not r['live_writes']
+          exe=(v/'PickfaceDamage1291.exe').read_bytes()
+          assert exe[:2]==b'MZ'
+          dom=json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')); assert dom['ok'] and dom['custom_profile'] and not dom['adjacent_webview'] and not dom['live_writes'] and all(dom['dom'][k] for k in ['theme_dark','theme_light','theme_auto','storage_ui','about_ui','edit_combined','edit_layout','full_sync_ui','full_sync_busy','sort_default','sort_click','delete_photo','sync_range','settings_layout','transfer_status','auto_default','auto_off','delete_entry','base_text','machine_labels','date_single','date_range'])
+          out=pathlib.Path('publish');out.mkdir()
+          n='PickfaceDamage1291-win-x64-v2.2.4.zip'
+          with zipfile.ZipFile(out/n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              z.writestr('PickfaceDamage1291.exe',exe)
+          with zipfile.ZipFile(out/n) as z: assert z.namelist()==['PickfaceDamage1291.exe'] and z.read('PickfaceDamage1291.exe')==exe
+          (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.2.4','source_sha':'59ed567bf8f0053755a48d8edb132550bb02a32b','release_commit':__import__('os').environ['GITHUB_SHA'],'candidate_run':47978087564,'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS_READ_ONLY','d173_consumer_complete_snapshot_receipt':'PASS_READ_ONLY','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
+          PY
+          cp verified/webview-result.json publish/webview-result.json
+          (cd publish && sha256sum -c SHA256SUMS.txt)
+      - name: Publish official opt-in release and verify byte readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          TAG=v2.2.4
+          ZIP=PickfaceDamage1291-win-x64-v2.2.4.zip
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
+          gh api "repos/$REPO/releases?per_page=100" > existing.json
+          python3 -c 'import json; assert not any(r["tag_name"]=="v2.2.4" for r in json.load(open("existing.json"))), "Refuse overwrite of existing release"'
+          gh api --method POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Pickface Damage 1291 v2.2.4 — Kiểm soát đồng bộ và tối ưu trải nghiệm" -F body=@docs/releases/v2.2.4.md -F draft=true -F prerelease=false -f make_latest=false > draft.json
+          RID="$(python3 -c 'import json; r=json.load(open("draft.json")); assert r["draft"] and r["tag_name"]=="v2.2.4"; print(r["id"])')"
+          mkdir readback
+          for NAME in "$ZIP" SHA256SUMS.txt; do
+            curl --fail --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@publish/$NAME" "https://uploads.github.com/repos/$REPO/releases/$RID/assets?name=$NAME" > uploaded.json
+            AID="$(python3 -c 'import json; a=json.load(open("uploaded.json")); assert a["state"]=="uploaded"; print(a["id"])')"
+            gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$AID" > "readback/$NAME"
+            cmp "publish/$NAME" "readback/$NAME"
+          done
+          (cd readback && sha256sum -c SHA256SUMS.txt)
+          gh api --method PATCH "repos/$REPO/releases/$RID" -F draft=false -F prerelease=false -f make_latest=false >/dev/null
+          gh api "repos/$REPO/releases/tags/$TAG" > receipt.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.2.4' and not r['draft'] and not r['prerelease']
+          n='PickfaceDamage1291-win-x64-v2.2.4.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
+          assert a['size']==len(b)
+          assert sorted(x['name'] for x in r['assets'])==sorted([n,'SHA256SUMS.txt'])
+          assert not a.get('digest') or a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+          print(r['html_url'],len(b),hashlib.sha256(b).hexdigest())
+          PY
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
