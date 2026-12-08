@@ -16,26 +16,26 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
-    "deploy": "GAS_V38_LIVE_VERIFIED_V224",
-    "ci": "V224_CANDIDATE_AND_PUBLISH_PASS",
-    "runtime": "V224_WINDOWS_NATIVE_DOM_TRAY_SELFTEST_AND_GATEWAY_READONLY_PASS",
-    "field": "NOT_ASSESSED_V224",
+    "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
+    "ci": "V225_CANDIDATE_AND_PUBLISH_PASS",
+    "runtime": "V225_WINDOWS_NATIVE_DOM_TRAY_SELFTEST_AND_GATEWAY_READONLY_PASS",
+    "field": "NOT_ASSESSED_V225",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V2_2_4_OFFICIAL_OPT_IN_PUBLISHED",
-    "source_sha": "59ed567bf8f0053755a48d8edb132550bb02a32b",
+    "rewrite": "V2_2_5_OFFICIAL_OPT_IN_PUBLISHED",
+    "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
-      "tag": "v2.2.4",
-      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
-      "verified_at": "2026-12-08T03:31:18Z",
-      "workflow_run": 47979209269,
-      "source_commit": "59ed567bf8f0053755a48d8edb132550bb02a32b",
-      "release_commit": "41f65529682858ccb7df22dc9dfef4a24206ffe9",
-      "zip_bytes": 7242972,
-      "zip_digest": "sha256:bddd45ca6e007e58620edc251bc334b3986d4366431bba1cfeb386d9531afb95"
+      "tag": "v2.2.5",
+      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.5",
+      "verified_at": "2026-12-08T03:55:03Z",
+      "workflow_run": 47982449871,
+      "source_commit": "b99e057cef59c94ffd8a289014f3408bb428bae6",
+      "release_commit": "eb90ac1d4079dabad64e64bebd4f4d88e5bee518",
+      "zip_bytes": 7246133,
+      "zip_digest": "sha256:12f2d143c896bd596c3ff172e3c35f84cd8fb5b89cf692e0fda4ba65500f004c"
     },
-    "next_change": "PFD-019",
+    "next_change": "NONE_RELEASE_COMPLETE",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -70,14 +70,14 @@
     "candidate_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "candidate_run": 47981408063,
     "previous_rust_release": {
-      "tag": "v2.2.3",
-      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.3",
-      "verified_at": "2026-12-08T02:52:10Z",
-      "workflow_run": 47974084030,
-      "source_commit": "ffc409d712e1256f0c278d8d0585b5b287b7cf56",
-      "release_commit": "7c23e719cd535bf70436bb4bea9d5aacad7c7b91",
-      "zip_bytes": 7232335,
-      "zip_digest": "sha256:ea07631daa0477039af35e9fb4ba3ba5683a4959f136f694c55032023c9a6adf"
+      "tag": "v2.2.4",
+      "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
+      "verified_at": "2026-12-08T03:31:18Z",
+      "workflow_run": 47979209269,
+      "source_commit": "59ed567bf8f0053755a48d8edb132550bb02a32b",
+      "release_commit": "41f65529682858ccb7df22dc9dfef4a24206ffe9",
+      "zip_bytes": 7242972,
+      "zip_digest": "sha256:bddd45ca6e007e58620edc251bc334b3986d4366431bba1cfeb386d9531afb95"
     },
     "pfd017_candidate_sha": "ffc409d712e1256f0c278d8d0585b5b287b7cf56",
     "pfd017_candidate_run": 47973534607,
@@ -124,6 +124,12 @@
       "javascript": "success",
       "rust_tests": 60,
       "gateway_tests": 71
+    },
+    "pfd019_publish_run": 47982449871,
+    "pfd019_production": {
+      "gateway": "unchanged_v38",
+      "live_readonly": "PASS",
+      "publish": "success"
     }
   },
   "change_control": {
@@ -133,12 +139,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E117"
+    "last_checkpoint": "PFD-001-E118"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "Verify existing scoped Gateway @38, publish exact CI-tested v2.2.5 and record release receipt. No backend deployment needed."
+    "OWNER may install v2.2.5; physical offline/reconnect field acceptance remains unverified. No outstanding release gate."
   ]
 }

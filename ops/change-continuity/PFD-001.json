@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E117",
+  "last_checkpoint": "PFD-001-E118",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2216,6 +2216,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47981408063",
         "https://github.com/tamnv2/pickfacedamage1291/pull/30"
       ]
+    },
+    {
+      "id": "PFD-001-E118",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-019 v2.2.5 officially published; exact release evidence",
+      "kind": "STATUS",
+      "status": "RUNTIME_VERIFIED",
+      "owner_approval": true,
+      "facts": [
+        "PR #30 merged; exact candidate CI 47981408063 green, 60 Rust and 71 Gateway tests, JS syntax, native DOM including offline entry/status, tray and EXE checks.",
+        "Release workflow 47982449871 SUCCESS; unchanged existing Gateway @38 verified live read-only, invalid-device denial including mutation routes; no backend redeploy. Official public v2.2.5 is neither draft nor prerelease, exact tested EXE only in ZIP, byte readback and SHA256 PASS; 7246133 bytes sha256:12f2d143c896bd596c3ff172e3c35f84cd8fb5b89cf692e0fda4ba65500f004c.",
+        "Ordinary approved devices have no elapsed-time expiry; DPAPI approval required; new devices require online approval, OWNER elevation and legacy session constraints unchanged. Offline limited to locally available records/SKU/photos; revoked devices cannot send on reconnection; real DC network outage/replay not field-tested."
+      ],
+      "next_action": "OWNER may install v2.2.5; physical offline/reconnect field acceptance remains unverified. No outstanding release gate.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.5",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47981408063",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47982449871",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/30"
+      ]
     }
   ],
   "resume": {
@@ -2255,11 +2275,10 @@
       "PFD-015 v2.2.1 official EXE-only release, managed WebView2 profile, cleanup and software information tab; exact candidate and publication PASS.",
       "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS.",
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified.",
-      "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified."
+      "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified.",
+      "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified."
     ],
-    "in_progress": [
-      "PFD-019 merged; existing Gateway live verification and publication pending"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -2267,7 +2286,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Verify existing scoped Gateway @38, publish exact CI-tested v2.2.5 and record release receipt. No backend deployment needed."
+      "OWNER may install v2.2.5; physical offline/reconnect field acceptance remains unverified. No outstanding release gate."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
