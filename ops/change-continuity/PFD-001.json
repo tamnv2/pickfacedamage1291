@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E146",
+  "last_checkpoint": "PFD-001-E147",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2791,6 +2791,25 @@
         "https://learn.microsoft.com/en-us/windows/win32/winhttp/error-messages"
       ],
       "supersedes": "PFD-001-E145"
+    },
+    {
+      "id": "PFD-001-E147",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 independent Wi-Fi bound path test identifies proxy DNS and TCP blockers",
+      "kind": "TEST",
+      "status": "FIELD_FAIL",
+      "owner_approval": false,
+      "facts": [
+        "Owner-supplied JSON E146 path test has 24 valid results in two rounds per topology; no verified TCP or TLS. Dual: 10 PAC-first HTTP proxy results with private IPv4 and bound TCP timeout; two DIRECT root-only redirect host probes resolve only loopback IPv4, so no eligible origin address. Actual redirect URL policy not tested here.",
+        "Wi-Fi only: all 12 PAC-first HTTP proxy results have SOCKET_11001 and no proxy IPv4, despite public origin IPv4 for all 12. This independently supports prior WinHTTP 12007 proxy name-resolution finding; does not prove every possible approved path is unavailable.",
+        "PAC proxy result lists have two entries; only the first was tested. Second entry type/authorization is not evidenced; no alternate attempted. No OWNER, business writes or OS changes. Preserve scope and prior CI; no source or release mutation."
+      ],
+      "next_action": "Request IT verify PAC-first proxy name resolution/reachability from Wi-Fi, and whether any alternative PAC entry is approved for this application. Compare successful browser access to the same permitted project services on both topologies without altering policy; do not collect raw credential-bearing browser logs. Resume source only when approved path evidence exists; no release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/bb9f645d0c23499625e23147f696ace4ca3c8e8f",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48052507244"
+      ],
+      "supersedes": "PFD-001-E146"
     }
   ],
   "resume": {
@@ -2843,16 +2862,16 @@
       "E144 exact source CI PASS (76 Rust/71 Gateway) and independent artifact readback verified; read-only field bundle prepared, not executed on physical Windows."
     ],
     "in_progress": [
-      "IT-approved PAC proxy name resolution and Wi-Fi path investigation"
+      "Approved IT proxy DNS/reachability and browser-policy comparison"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "E144 physical field matrix: Wi-Fi only 0/2; dual 0/2; Ethernet only 1/1 expected offline; dual restored 0/2. All 18 PAC lookups succeed and return PROXY. Six Wi-Fi-only WinHTTP requests fail with 12007 ERROR_WINHTTP_NAME_NOT_RESOLVED; 12 dual-interface service probes blocked by WIFI_PROXY_UNBOUND. Exact unresolved hostname not identified. Need IT-approved PAC/proxy reachability and Wi-Fi route; no bypass. OWNER/queue not tested."
+      "Independent E146 Wi-Fi path probe: 24/24 fail; valid topology throughout. Dual: 10 PAC-first HTTP proxy results resolve private IPv4 but bound TCP times out; two root-only redirect host DIRECT results have only loopback IPv4. Wi-Fi only: 12 PAC-first HTTP proxy results fail proxy-name resolution with SOCKET_11001 while origin DNS has public IPv4. No verified TCP/TLS, no OWNER or business writes. Need IT-approved proxy DNS/reachability or policy route; no bypass."
     ],
     "next_actions": [
-      "Confirm which hostname fails resolution (PAC-selected proxy vs origin) with approved IT diagnostics; verify approved PAC-selected proxy reachable from Wi-Fi or IT-approved DIRECT policy for required endpoints. If mandatory proxy, verify Wi-Fi-bound compliant transport before build/retest. Keep E144 as candidate, no release until physical all-hop and OWNER/queue acceptance."
+      "Request IT verify PAC-first proxy name resolution/reachability from Wi-Fi, and whether any alternative PAC entry is approved for this application. Compare successful browser access to the same permitted project services on both topologies without altering policy; do not collect raw credential-bearing browser logs. Resume source only when approved path evidence exists; no release."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
