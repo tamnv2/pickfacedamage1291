@@ -18,6 +18,7 @@ function pfd222FolderMeta_(folderId){
 function pfd222Rows_(sheet,width){const n=sheet?sheet.getLastRow():0;return n>1?sheet.getRange(2,1,n-1,width).getValues():[];}
 function pfd222Preflight_(d,p){
  const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);verifyFixedResources_();
+ const reportDays=pfd223ReportDays_(p.report_days),now=Date.now();
  const pc=Number(p.products_after),rc=Number(p.reports_after);
  if(!Number.isSafeInteger(pc)||pc<0||!Number.isSafeInteger(rc)||rc<0)throw Error('FULL_SYNC_CURSOR_INVALID');
  const snapshot=withGatewayLockV2_(()=>{
@@ -26,7 +27,7 @@ function pfd222Preflight_(d,p){
   const book=SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
   const reports=pfd222Rows_(getDataSheet_(),REPORT_HEADERS_V140.length).filter(r=>String(r[0]||'').trim()).map(rowToChangeV140_);
   const products=pfd222Rows_(book.getSheetByName('SKU_Catalog'),PRODUCT_HEADERS_V140.length).filter(r=>String(r[0]||'').trim()&&Number(r[6]||0)>pc).map(r=>({sku:String(r[0]||''),product_name:String(r[1]||''),base_unit:String(r[2]||''),first_seen_at:asIsoV140_(r[3]),last_seen_at:asIsoV140_(r[4]),source_file:String(r[5]||''),change_seq:Number(r[6]||0)}));
-  const changes=reports.filter(r=>r.change_seq>rc).concat(hardDeleteAuditChangesV1410_(rc));
+  const changes=reports.filter(r=>r.change_seq>rc).concat(hardDeleteAuditChangesV1410_(rc)).map(c=>pfd223ScopeChange_(c,reportDays,now));
   const props=PropertiesService.getScriptProperties(),seq=props.getProperty('REPORT_CHANGE_SEQ_V140'),days=pfd214RetentionDays_(),rev=props.getProperty('PFD217_TRASH_PURGE_REV')||'0';
   const version=seq===null?null:String(seq)+':'+days+':'+rev;
   const trash=version!==null&&p.trash_version===version?[]:reports.filter(r=>r.deleted&&r.report.sku!=='__DELETED__');
@@ -40,12 +41,12 @@ function pfd222Preflight_(d,p){
    const usageVersion=props.getProperty('PFD218_USAGE_VERSION')||'0';if(usageVersion!==p.usage_version){const entries=pfd222Rows_(book.getSheetByName('UsageSnapshots218'),AUDIT_HEADERS_V140.length).map(pfd217AuditRow_);data.usage={count:entries.length,bytes:pfd222Bytes_(entries)};}
   }
   const refs=new Map();let invalid=0;
-  for(const r of reports){if(r.report.sku==='__DELETED__')continue;for(const im of r.images||[]){const id=String(im.file_id||''),sha=String(im.sha256||'').toLowerCase();if(!/^[A-Za-z0-9_-]{1,200}$/.test(id)){invalid++;continue;}const prior=refs.get(id);if(prior&&prior.sha256&&sha&&prior.sha256!==sha)throw Error('FULL_SYNC_IMAGE_CONFLICT');refs.set(id,{file_id:id,sha256:sha||prior?.sha256||''});}}
+  for(const r of reports){if(r.report.sku==='__DELETED__'||(!r.deleted&&!pfd223InReportRange_(r.report,reportDays,now)))continue;for(const im of r.images||[]){const id=String(im.file_id||''),sha=String(im.sha256||'').toLowerCase();if(!/^[A-Za-z0-9_-]{1,200}$/.test(id)){invalid++;continue;}const prior=refs.get(id);if(prior&&prior.sha256&&sha&&prior.sha256!==sha)throw Error('FULL_SYNC_IMAGE_CONFLICT');refs.set(id,{file_id:id,sha256:sha||prior?.sha256||''});}}
   return {owner,data,refs,invalid};
  });
  const images=[],missing=[];const metadata=pfd222FolderMeta_(CFG.IMAGE_FOLDER_ID);
  for(const ref of snapshot.refs.values()){const m=metadata.get(ref.file_id);if(!m){missing.push(ref.file_id);continue;}images.push({...ref,size:m.size,modified:m.modified});}
  const logs=[];if(snapshot.owner){for(const [id,m] of pfd222FolderMeta_(CFG.LOG_FOLDER_ID)){if(m.mime_type==='text/plain'&&m.size<=8*1024*1024)logs.push({id,size:m.size,modified:m.modified});}}
  deviceV210AssertApproved_(auth);if(snapshot.owner)deviceV213RequireHistory_(deviceV210Read_(d.device_id));
- return {schema:1,ever_owner:snapshot.owner,data:snapshot.data,images,missing_images:missing.length+snapshot.invalid,logs};
+ return {schema:1,report_days:reportDays,ever_owner:snapshot.owner,data:snapshot.data,images,missing_images:missing.length+snapshot.invalid,logs};
 }

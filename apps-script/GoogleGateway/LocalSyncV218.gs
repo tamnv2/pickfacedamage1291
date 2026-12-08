@@ -1,3 +1,7 @@
+// Scope by input date (Vietnam calendar); preserve change sequence and tombstones.
+function pfd223ReportDays_(v){if(v==null)return 0;if(![0,30,60,90].includes(v))throw Error('REPORT_DAYS_INVALID');return v;}
+function pfd223InReportRange_(r,days,now=Date.now()){if(!days)return true;const t=Date.parse(r.created_at);return !Number.isFinite(t)||t>=Math.floor((now+7*3600000)/86400000)*86400000-7*3600000-(days-1)*86400000;}
+function pfd223ScopeChange_(c,days,now){return c.deleted||pfd223InReportRange_(c.report,days,now)?c:{change_seq:c.change_seq,skip_cache:true};}
 // Local-first cursor protocol. Existing C# and v217 endpoints are unchanged.
 function pfd218AuditPage_(p){
  const sheet=getOrCreateSheetV140_('AuditHistory',AUDIT_HEADERS_V140),last=Math.max(1,sheet.getLastRow());
@@ -35,6 +39,7 @@ function pfd218LocalSync_(d,p){
  return withGatewayLockV2_(()=>{
   deviceV210AssertApproved_(auth);const current=deviceV210Read_(d.device_id);
   const result=p.products_after!=null||p.reports_after!=null?rustSyncPagesV2_(auth,p):{};
+  const reportDays=pfd223ReportDays_(p.report_days);result.report_days=reportDays;if(result.reports&&reportDays){const now=Date.now();result.reports.changes=result.reports.changes.map(c=>pfd223ScopeChange_(c,reportDays,now));}
   result.ever_owner=current.ever_owner===true;
   if(p.trash!=null)result.trash=pfd218TrashAll_(p.trash);
   if(p.audit!=null&&result.ever_owner){result.audit=pfd218AuditPage_(p.audit);result.usage=pfd218UsageView_(p.usage||{});}
