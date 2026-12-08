@@ -15,6 +15,7 @@ mod diagnostics;
 mod storage;
 mod network;
 mod pac_transport;
+#[cfg(windows)]mod proxy_http;
 mod network_check;
 mod device;
 mod device_admin;

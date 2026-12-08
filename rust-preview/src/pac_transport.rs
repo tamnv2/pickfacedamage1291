@@ -1,10 +1,24 @@
 //! Per-request policy transport. Resolve actual HTTPS URL, including redirects,
 //! before choosing a client. No system modification or policy-bypassing retry.
 use crate::network::{self,Route,Managed,Interface};
-use reqwest::{Url,Method,IntoUrl,blocking::{Client as Http,Request,RequestBuilder,Response,Body}};
+use reqwest::{Url,Method,IntoUrl,blocking::{Client as Http,Request,RequestBuilder,Response as HttpResponse,Body}};
 use std::{sync::{Mutex,Arc},time::{Duration,Instant}};
 use sha2::{Digest,Sha256};
 type R<T>=Result<T,String>;
+/// Streaming response from either TLS-validated reqwest or WinHTTP. Native
+/// handles are owned until the caller finishes reading; no unbounded buffering.
+pub enum Response{Http(HttpResponse),#[cfg(windows)] Native(crate::proxy_http::NativeResponse)}
+impl Response{
+    pub fn status(&self)->reqwest::StatusCode{match self{Self::Http(r)=>r.status(),#[cfg(windows)] Self::Native(r)=>r.status}}
+    pub fn headers(&self)->&reqwest::header::HeaderMap{match self{Self::Http(r)=>r.headers(),#[cfg(windows)] Self::Native(r)=>&r.headers}}
+    pub fn content_length(&self)->Option<u64>{match self{Self::Http(r)=>r.content_length(),#[cfg(windows)] Self::Native(r)=>r.headers.get("content-length").and_then(|v|v.to_str().ok()).and_then(|v|v.parse().ok())}}
+    pub fn bytes(self)->R<Vec<u8>>{use std::io::Read;let mut out=Vec::new();self.take(80*1024*1024+1).read_to_end(&mut out).map_err(|_|"Không đọc được HTTPS response")?;if out.len()>80*1024*1024{return Err("HTTPS response exceeds limit".into())}Ok(out)}
+    pub fn text(self)->R<String>{let bytes=self.bytes()?;Ok(String::from_utf8_lossy(&bytes).into_owned())}
+    pub fn json<T:serde::de::DeserializeOwned>(self)->R<T>{serde_json::from_slice(&self.bytes()?).map_err(|_|"HTTPS JSON invalid".into())}
+}
+impl std::io::Read for Response{
+    fn read(&mut self,b:&mut [u8])->std::io::Result<usize>{match self{Self::Http(r)=>std::io::Read::read(r,b),#[cfg(windows)] Self::Native(r)=>std::io::Read::read(r,b)}}
+}
 #[derive(Clone,PartialEq,Eq)]
 enum Decision{Direct,Proxy(String)}
 fn proxy_uri(host:&str,port:u16,scheme:&str)->R<String>{
@@ -134,7 +148,7 @@ mod os{
 #[derive(Clone,PartialEq,Eq)]
 enum Path{Direct(Route),Proxy(String)}
 #[derive(Default)]
-struct State{generation:Option<(Vec<Interface>,[u8;32],bool)>,cache:Vec<([u8;32],Instant,R<Decision>)>,clients:Vec<(Path,Arc<Managed>)>}
+struct State{generation:Option<(Vec<Interface>,[u8;32],bool)>,cache:Vec<([u8;32],Instant,R<Decision>)>,clients:Vec<(Path,Arc<Managed>)>,#[cfg(windows)] native:Vec<(String,Arc<crate::proxy_http::Session>)>}
 pub struct Client{factory:Http,state:Mutex<State>,timeout:Duration,receipt:Mutex<serde_json::Value>}
 impl Client{
     pub fn new(timeout:Duration)->R<Self>{
@@ -154,7 +168,7 @@ impl Client{
             let generation=(adapters,cfg.key,network::preferred());
             let key:[u8;32]=Sha256::digest(u.as_str().as_bytes()).into();
             let mut state=self.state.lock().map_err(|_|"PAC cache unavailable")?;
-            if state.generation.as_ref()!=Some(&generation){state.cache.clear();state.clients.clear();state.generation=Some(generation);}
+            if state.generation.as_ref()!=Some(&generation){state.cache.clear();state.clients.clear();#[cfg(windows)] state.native.clear();state.generation=Some(generation);}
             state.cache.retain(|(k,t,v)|(!fresh||*k!=key)&&t.elapsed()<Duration::from_secs(if v.is_ok(){30}else{5}));
             let decision=if let Some((_,_,d))=state.cache.iter().find(|(k,_,_)|*k==key){d.clone()}else{
                 network::event(pac,"PAC_RESOLUTION_STARTED",None,None);let now=Instant::now();let d=os::resolve(&cfg,u);
@@ -178,6 +192,12 @@ impl Client{
         }};
         let c=Arc::new(managed);if state.clients.len()>=4{state.clients.remove(0);}state.clients.push((path.clone(),c.clone()));Ok(c)
     }
+    #[cfg(windows)]
+    fn native_session(&self,proxy:&str)->R<Arc<crate::proxy_http::Session>>{
+        let mut s=self.state.lock().map_err(|_|"Proxy pool unavailable")?;
+        if let Some((_,v))=s.native.iter().find(|(p,_)|p==proxy){return Ok(v.clone())}
+        let v=Arc::new(crate::proxy_http::Session::new(proxy,self.timeout)?);if s.native.len()>=4{s.native.remove(0);}s.native.push((proxy.to_owned(),v.clone()));Ok(v)
+    }
     fn execute(&self,mut req:Request)->R<Response>{
         if let Ok(mut r)=self.receipt.lock(){*r=serde_json::Value::Null;}
         let mut hops=Vec::new();
@@ -191,8 +211,14 @@ impl Client{
             let method=req.method().clone();let accept=req.headers().get(reqwest::header::ACCEPT).cloned();
             let safe_read=method==Method::GET||method==Method::HEAD;
             let retry=if actual=="wifi_selected_unverified"&&safe_read{req.try_clone()}else{None};
-            let response=match c.execute(req){
-                Ok(r)=>r,
+            // Native WinHTTP handles integrated proxy authentication for safe
+            // bodyless reads. Streamed/business writes keep the existing no-replay
+            // reqwest contract and fail closed if proxy authentication is required.
+            #[cfg(windows)]
+            let native=match &path{Path::Proxy(proxy) if safe_read&&req.body().is_none()&&proxy.starts_with("http://")=>Some(self.native_session(proxy)?.read_request(&req,service)?),_=>None};
+            #[cfg(not(windows))] let native:Option<Response>=None;
+            let response=if let Some(r)=native{r}else{match c.execute(req){
+                Ok(r)=>Response::Http(r),
                 Err(err)=>{
                     network::http_error(service,&err);
                     // No alternate route after TLS/auth/policy denial. The only
@@ -204,11 +230,12 @@ impl Client{
                         if !matches!(path_now,Path::Direct(_)){return Err("PAC policy changed; no fallback".into())}
                         let c={let mut s=self.state.lock().map_err(|_|"Pool unavailable")?;self.pooled(&mut s,&Path::Direct(Route::SystemDefault))?};
                         actual="system_default";network::event(route,"FALLBACK_TO_DEFAULT_ROUTE",None,None);
-                        c.execute(r).map_err(|e|{network::http_error(service,&e);"NETWORK_UNAVAILABLE: Tuyến mặc định chưa phản hồi"})?
+                        Response::Http(c.execute(r).map_err(|e|{network::http_error(service,&e);"NETWORK_UNAVAILABLE: Tuyến mặc định chưa phản hồi"})?)
                     }else{return Err("NETWORK_UNAVAILABLE: HTTPS không phản hồi".into())}
                 }
-            };
+            }};
             let status=response.status().as_u16();network::http_status(service,response.status(),start);
+            if status==407{return Err("PROXY_AUTH_REQUIRED: Proxy yêu cầu xác thực".into())}
             if actual=="wifi_selected_unverified"&&status!=407&&c.evidence(before).is_ok(){
                 actual="wifi_ipv4";if response.status().is_success(){network::event(route,"WIFI_ROUTE_VERIFIED",None,Some(start.elapsed().as_millis() as u64));}
             }

@@ -175,3 +175,5 @@ OWNER directs end of C# desktop support and Rust-only future development; remove
 - E126: OWNER requests no OS configuration changes, TLS intact, one automatic network switch, richer local diagnostics, keep Rust-only settings and candidate-only field gate. Organizational proxy/PAC must remain respected; full PAC-aware default transport and physical DC route are not verified.
 
 - E129 OWNER approves per-URL PAC-aware HTTPS routing, separate GitHub update checking, unchanged system/IT/TLS, scoped endpoints and local-first. No release until field evidence.
+
+- E131 OWNER authorizes final candidate/official release under existing gates; permits draft if physical evidence is required. Preserve no blind retry, no production test writes or infrastructure/permission changes. Physical field acceptance still required before official publication.

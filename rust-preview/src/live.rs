@@ -39,7 +39,7 @@ fn network_gate()->R<()>{if automatic_job()&&!auto_enabled(){return Err("SYNC_PA
 fn request_gate()->R<()>{network_gate()?;if automatic_job(){loop{network_gate()?;let wait={let mut b=auto_budget().lock().map_err(|_|"Khóa hạn mức lỗi")?;let now=Instant::now();if b.calls.back().is_none_or(|t|now.saturating_duration_since(*t)>=Duration::from_secs(1)){if !b.reserve(now){return Err("AUTO_COOLDOWN: Đã đạt giới hạn đồng bộ tự động".into())}Duration::ZERO}else{Duration::from_millis(100)}};if wait.is_zero(){break}std::thread::sleep(wait);}}Ok(())}
 fn quota_hit(retry:u64)->String{if let Ok(mut q)=quota().lock(){q.hit(Instant::now(),retry);}format!("QUOTA_BACKOFF: Tạm dừng yêu cầu {} giây",quota_wait())}
 fn quota_success(){if let Ok(mut q)=quota().lock(){q.success(Instant::now());}}
-fn response_retry(r:&reqwest::blocking::Response)->u64{r.headers().get("retry-after").and_then(|x|x.to_str().ok()).and_then(|s|s.parse::<u64>().ok().or_else(||chrono::DateTime::parse_from_rfc2822(s).ok().map(|d|(d.timestamp()-chrono::Utc::now().timestamp()).max(0) as u64))).unwrap_or(0)}
+fn response_retry(r:&crate::pac_transport::Response)->u64{r.headers().get("retry-after").and_then(|x|x.to_str().ok()).and_then(|s|s.parse::<u64>().ok().or_else(||chrono::DateTime::parse_from_rfc2822(s).ok().map(|d|(d.timestamp()-chrono::Utc::now().timestamp()).max(0) as u64))).unwrap_or(0)}
 #[cfg(test)]mod pfd224_tests{use super::*;#[test]fn quota_exponential_and_retry_after(){let n=Instant::now();let mut b=QuotaBackoff::default();b.hit(n,120);assert_eq!(b.remaining(n),121);b.hit(n,0);assert_eq!(b.strikes,1);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),121);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),241);b.success(n+Duration::from_secs(841));assert_eq!(b.strikes,0);assert!(quota_text("Service invoked too many times for one day"));assert!(quota_text("RESOURCE_EXHAUSTED"));assert!(!quota_text("DEVICE_INVALID"));}#[test]fn budget_is_rolling_and_never_reserves_past_limit(){let n=Instant::now();let mut b=AutoBudget::default();for _ in 0..120{assert!(b.reserve(n))}assert!(!b.reserve(n));assert_eq!(b.wait(n),3600);assert!(b.reserve(n+Duration::from_secs(3600)));assert_eq!(b.calls.len(),1);}}
 
 pub(crate) fn post(c:&Client,body:Value)->R<Value>{
@@ -80,7 +80,8 @@ fn direct_profile(c:&Client,uid:&str,token:&str,user:&str)->R<Profile>{
  let net_started=Instant::now();let r=c.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",token)]).send().map_err(|e|{"Không đọc được Firebase trực tiếp"})?;crate::network::http_status("FIREBASE_RTDB",r.status(),net_started);
  if !r.status().is_success(){if r.status().as_u16()==429||r.status().as_u16()==503||response_retry(&r)>0{return Err(quota_hit(response_retry(&r)))}return Err(if matches!(r.status().as_u16(),401|403){"AUTH_REVOKED: Tài khoản không còn quyền truy cập"}else{"Firebase chưa phản hồi hồ sơ"}.into());}
  let body=r.bytes().map_err(|_|"Hồ sơ Firebase không hợp lệ")?;crate::diagnostics::meter("firebase_rtdb_download_bytes",body.len() as u64);
- profile(&serde_json::from_slice::<Value>(&body).map_err(|_|"Hồ sơ Firebase không hợp lệ")?,uid,user).map_err(|e|format!("AUTH_REVOKED: {e}"))
+ let p=profile(&serde_json::from_slice::<Value>(&body).map_err(|_|"Hồ sơ Firebase không hợp lệ")?,uid,user).map_err(|e|format!("AUTH_REVOKED: {e}"))?;
+ crate::network::event("FIREBASE_RTDB","FIREBASE_RTDB_READ_VERIFIED",None,None);Ok(p)
 }
 fn firebase_key()->R<&'static str>{
  // Reuse the existing public Firebase client configuration, not any server credential.
@@ -88,7 +89,8 @@ fn firebase_key()->R<&'static str>{
  let key=source.split("FirebaseApiKey = \"").nth(1).and_then(|s|s.split('"').next()).ok_or("Thiếu cấu hình Firebase")?;
  if !key.starts_with("AIza")||!key.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return Err("Cấu hình Firebase không hợp lệ".into());}Ok(key)
 }
-fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
+fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{fresh_with(c,s,check_profile,false)}
+fn fresh_with(c:&Client,s:&mut Session,check_profile:bool,force_refresh:bool)->R<()>{
  let now=Instant::now();
  if crate::device::is_token(&s.token){
   if s.offline||s.last_verified.elapsed()>=Duration::from_secs(300){
@@ -98,7 +100,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
   }
   return Ok(())
  }
- if s.offline||s.expires.saturating_duration_since(now)<=Duration::from_secs(90){
+ if force_refresh||s.offline||s.expires.saturating_duration_since(now)<=Duration::from_secs(90){
   request_gate()?;crate::diagnostics::meter("firebase_auth_requests",1);
   let net_started=Instant::now();let response=c.post("https://securetoken.googleapis.com/v1/token").query(&[("key",firebase_key()?)])
    .form(&[("grant_type","refresh_token"),("refresh_token",s.refresh.as_str())]).send().map_err(|e|{"Không làm mới được phiên Firebase"})?;
@@ -109,6 +111,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
   let token=string(&j,"id_token");let refresh=string(&j,"refresh_token");
   if token.is_empty()||refresh.is_empty(){return Err("Thiếu thông tin phiên mới".into());}
   let p=direct_profile(c,&s.uid,&token,&s.profile.username)?;
+  crate::network::event("FIREBASE_AUTH","FIREBASE_AUTH_VERIFIED",None,None);
   let expires=j["expires_in"].as_u64().or_else(||j["expires_in"].as_str().and_then(|x|x.parse().ok())).unwrap_or(3600).clamp(60,3600);
   s.token=token;s.refresh=refresh;s.profile=p;s.expires=Instant::now()+Duration::from_secs(expires.saturating_sub(30));s.last_verified=Instant::now();s.offline=false;if s.remember{let _=save_session(s);}
  }else if check_profile&&s.last_verified.elapsed()>=Duration::from_secs(30*60){
@@ -152,6 +155,7 @@ fn reauth(c:&Client,s:&Session,password:&str)->R<Value>{
 fn apply_session(s:&mut Session,c:&Client,token:String,refresh:String,expires:u64)->R<()>{
  if token.is_empty()||refresh.is_empty(){return Err("Phiên mới không đầy đủ; cần đăng nhập lại".into())}
  let p=direct_profile(c,&s.uid,&token,&s.profile.username)?;
+ crate::network::event("FIREBASE_AUTH","FIREBASE_AUTH_VERIFIED",None,None);
  s.token=token;s.refresh=refresh;s.profile=p;s.offline=false;s.last_verified=Instant::now();s.expires=Instant::now()+Duration::from_secs(expires.clamp(60,3600).saturating_sub(30));
  if s.remember{save_session(s)?;}Ok(())
 }
@@ -316,8 +320,8 @@ fn save_local_report(uid:&str,username:&str,input:Input)->R<(Vec<Pending>,String
  queue::preserve_originals(uid,p["report"]["report_id"].as_str().ok_or("Thiếu ID")?,&paths,p["images"].as_array().ok_or("Thiếu ảnh")?)?;
  let id=q.save(uid,&p)?;Ok((q.list(uid)?,format!("Đã lưu local: {id}. Chưa gửi Google.")))
 }
-enum Job{Automatic(Box<Job>),NetworkChanged,DeviceConnect,DeviceOpenLocal,Trash(u64),Restore(Value),Login(String,String,bool),LoginCached,ResumeOnline(bool),Reconnect,Pull(bool,u64),PullBoth(u64,u64),RefreshSource(u64),Logout,QueueList,Save(Input),Send(String),SyncPending,PrepareExport(bool),Export(bool,std::path::PathBuf,Vec<Value>,String,String,String,bool),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits,Logs(bool),OpenLogs,Usage(bool)}
-enum Event{Progress(String),CachedTrash(Vec<Value>,Option<u64>,u64),NetworkChanged,DevicePending(String),ConnectionLost(String),Trash(Vec<Value>,Option<u64>,u64),Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Pages(Page,Page),Logout,Error(String),Queue(Vec<Pending>,String),ExportPrepared(ExportPlan,Option<u64>),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String),UsageReady(Value,String)}
+enum Job{Automatic(Box<Job>),NetworkChanged,VerifyFirebase,DeviceConnect,DeviceOpenLocal,Trash(u64),Restore(Value),Login(String,String,bool),LoginCached,ResumeOnline(bool),Reconnect,Pull(bool,u64),PullBoth(u64,u64),RefreshSource(u64),Logout,QueueList,Save(Input),Send(String),SyncPending,PrepareExport(bool),Export(bool,std::path::PathBuf,Vec<Value>,String,String,String,bool),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits,Logs(bool),OpenLogs,Usage(bool)}
+enum Event{FirebaseCheck(String),Progress(String),CachedTrash(Vec<Value>,Option<u64>,u64),NetworkChanged,DevicePending(String),ConnectionLost(String),Trash(Vec<Value>,Option<u64>,u64),Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Pages(Page,Page),Logout,Error(String),Queue(Vec<Pending>,String),ExportPrepared(ExportPlan,Option<u64>),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String),UsageReady(Value,String)}
 fn sync_one(c:&Client,s:&mut Session,q:&Queue,id:&str)->R<String>{
  let payload=q.payload(&s.uid,id)?;if !supports_create(c,s)?{return Err("Gateway chưa hỗ trợ ghi Rust v2; phiếu vẫn ở local.".into());}
  match post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload})){
@@ -439,6 +443,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let uid=string(&j,"local_id");let token=string(&j,"id_token");let refresh=string(&j,"refresh_token");
     if uid.is_empty()||token.is_empty()||refresh.is_empty(){return Err("Gateway không trả phiên hợp lệ".into());}
     let p=direct_profile(direct.as_ref().map_err(Clone::clone)?,&uid,&token,&user)?;
+    crate::network::event("FIREBASE_AUTH","FIREBASE_AUTH_VERIFIED",None,None);
     let expires=j["expires_in"].as_u64().or_else(||j["expires_in"].as_str().and_then(|x|x.parse().ok())).unwrap_or(3600).clamp(60,3600);
     session=Some(Session{uid,token,refresh,profile:p.clone(),expires:Instant::now()+Duration::from_secs(expires.saturating_sub(30)),last_verified:Instant::now(),capability:None,offline:false,remember});
     let snapshot=crate::cache::Cache::open()?.snapshot(&session.as_ref().unwrap().uid,p.read)?;
@@ -466,6 +471,14 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     let snapshot=crate::cache::Cache::open()?.snapshot(&s.uid,s.profile.read)?;
     Ok(Event::Reconnected(s.profile.clone(),snapshot))
+   }
+   Job::VerifyFirebase=>{
+    let Some(s)=session.as_mut()else{crate::network::event("FIREBASE_AUTH","FIREBASE_AUTH_SESSION_REQUIRED",None,None);return Ok(Event::FirebaseCheck("Firebase: chưa có phiên hợp lệ".into()))};
+    if crate::device::is_token(&s.token){crate::network::event("FIREBASE_AUTH","FIREBASE_AUTH_NOT_APPLICABLE",None,None);return Ok(Event::FirebaseCheck("Firebase Auth trực tiếp không áp dụng cho phiên ID máy".into()))}
+    match direct.as_ref().map_err(Clone::clone).and_then(|c|fresh_with(c,s,true,true)){
+     Ok(())=>Ok(Event::FirebaseCheck("Firebase: token và quyền đọc đã xác minh".into())),
+     Err(e)=>{crate::network::event("FIREBASE_AUTH","FIREBASE_AUTH_FAILED",None,None);if e.starts_with("AUTH_REVOKED:"){Err(e)}else{Ok(Event::FirebaseCheck("Firebase: chưa xác minh được token/quyền đọc; không ghi dữ liệu thử".into()))}}
+    }
    }
    Job::QueueList=>{let s=session.as_ref().ok_or("Chưa đăng nhập")?;Ok(Event::Queue(Queue::open()?.list(&s.uid)?,"Đã tải hàng đợi local".into()))}
    Job::Save(input)=>{
@@ -656,6 +669,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      audit(s,"USER_PROFILE_UPDATE_REQUESTED",json!({"target_uid":uid}))?;
      let r=direct.put(&url).query(&[("auth",token.as_str())]).header("if-match",etag).json(&merged).send().map_err(|_|"Chưa nhận xác nhận cập nhật USER")?;
      if !r.status().is_success(){return Err("USER đã thay đổi hoặc Firebase từ chối cập nhật".into())}
+     crate::network::event("FIREBASE_RTDB","FIREBASE_RTDB_WRITE_VERIFIED",None,None);
      audit(s,"USER_PROFILE_UPDATED",json!({"target_uid":uid,"active":merged["active"],"permissions":merged["permissions"]}))?;
     }else{
      v["active"]=true.into();audit(s,"USER_CREATE_REQUESTED",json!({"username":v["username"]}))?;
@@ -807,6 +821,7 @@ impl LiveUi{
  pub fn ready_for_update(&self)->bool{self.can_exit()&&self.pending.iter().all(|p|p.status=="SYNCED")&&self.edit_queue.iter().all(|(_,_,s,_)|s=="SYNCED")}
  pub fn idle_for_exit(&self)->bool{!self.busy&&!self.read_inflight&&self.local_save.is_none()&&!self.saving&&self.paste_rx.is_none()&&self.edit_paste_rx.is_none()}
  pub fn can_exit(&self)->bool{self.idle_for_exit()&&self.input.sku.trim().is_empty()&&self.input.location.trim().is_empty()&&self.input.paths.is_empty()&&self.edit.is_none()}
+ pub fn verify_firebase(&mut self,ctx:&egui::Context){if !self.busy{self.send(Job::VerifyFirebase,ctx);}else{crate::network::event("FIREBASE_AUTH","FIREBASE_AUTH_SESSION_REQUIRED",None,None);}}
  pub fn network_change_allowed(&self)->bool{!self.busy&&!self.read_inflight&&self.local_save.is_none()&&!self.saving}
  pub fn network_changed(&mut self,ctx:&egui::Context){if self.worker.is_some()&&!self.busy{self.send(Job::NetworkChanged,ctx);}}
  pub fn new()->Self{#[cfg(not(test))]AUTO_DOWNLOAD.store(auto_pref_load(),Ordering::Release);Self::with_preferences(true,true)}
@@ -819,7 +834,7 @@ impl LiveUi{
    let (a,b)=mpsc::channel();let (c,d)=mpsc::channel();let ctx=ctx.clone();
    std::thread::spawn(move||run_worker(b,c,ctx));self.worker=Some((a,d));
   }
-  let count=match &job{Job::Automatic(_)|Job::NetworkChanged|Job::DeviceOpenLocal=>0,Job::DeviceConnect|Job::Trash(..)|Job::Restore(..)=>1,Job::Login(..)=>2,Job::LoginCached=>0,Job::ResumeOnline(..)|Job::Reconnect=>2,Job::Pull(..)|Job::PullBoth(..)|Job::RefreshSource(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::SyncEdits|Job::PrepareExport(..)|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)|Job::DeleteMany(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit|Job::EditList|Job::ArchiveEdit(..)=>0,Job::RetryEdit(..)|Job::ViewImage(..)=>1,Job::MigrateLegacy=>0,Job::DeleteAudit(..)=>2,Job::SaveLocalSku(..)|Job::ReadLocalSku=>0,Job::ApproveSku(..)|Job::RebaseEdit(..)|Job::SaveImage(..)=>1,Job::ResetPassword(..)|Job::AdminRead(..)=>1,Job::Logs(..)|Job::OpenLogs|Job::Usage(..)=>0};
+  let count=match &job{Job::Automatic(_)|Job::NetworkChanged|Job::DeviceOpenLocal=>0,Job::DeviceConnect|Job::Trash(..)|Job::Restore(..)=>1,Job::VerifyFirebase=>2,Job::Login(..)=>2,Job::LoginCached=>0,Job::ResumeOnline(..)|Job::Reconnect=>2,Job::Pull(..)|Job::PullBoth(..)|Job::RefreshSource(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::SyncEdits|Job::PrepareExport(..)|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)|Job::DeleteMany(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit|Job::EditList|Job::ArchiveEdit(..)=>0,Job::RetryEdit(..)|Job::ViewImage(..)=>1,Job::MigrateLegacy=>0,Job::DeleteAudit(..)=>2,Job::SaveLocalSku(..)|Job::ReadLocalSku=>0,Job::ApproveSku(..)|Job::RebaseEdit(..)|Job::SaveImage(..)=>1,Job::ResetPassword(..)|Job::AdminRead(..)=>1,Job::Logs(..)|Job::OpenLogs|Job::Usage(..)=>0};
   let label=match &job{Job::Automatic(_)=>"Đang tự đồng bộ",Job::DeviceOpenLocal=>"Đang mở dữ liệu local",Job::DeviceConnect|Job::Reconnect=>"Đang xác minh kết nối và ID máy",Job::Save(..)=>"Đang kiểm tra và lưu phiếu cùng ảnh",Job::SyncPending|Job::Send(..)=>"Đang gửi phiếu và ảnh lên Google",Job::SyncEdits|Job::Edit(..)|Job::RetryEdit(..)|Job::RebaseEdit(..)=>"Đang lưu và đồng bộ chỉnh sửa",Job::Pull(true,..)|Job::RefreshSource(..)=>"Đang đồng bộ danh mục SKU",Job::Pull(false,..)=>"Đang đồng bộ danh sách hư hỏng",Job::PullBoth(..)=>"Đang đồng bộ danh mục và hư hỏng",Job::PrepareExport(true)=>"Đang tải dữ liệu mới nhất để xuất BBBG",Job::PrepareExport(false)=>"Đang tải dữ liệu mới nhất để xuất Excel",Job::Export(true,..)=>"Đang tạo biên bản bàn giao theo ca",Job::Export(false,..)=>"Đang tải ảnh và tạo file Excel",Job::Trash(..)=>"Đang tải thùng rác",Job::Restore(..)=>"Đang khôi phục phiếu",Job::Delete(..)|Job::DeleteMany(..)=>"Đang chuyển phiếu vào thùng rác",Job::AdminRead(..)=>"Đang tải lịch sử",Job::FlushAudit=>"Đang đồng bộ lịch sử chờ",Job::Logs(true)=>"Đang gửi nhật ký hệ thống",Job::Logs(false)=>"Đang đọc nhật ký local",Job::ViewImage(..)|Job::SaveImage(..)=>"Đang tải ảnh hiện trạng",Job::Import(..)=>"Đang phân tích Excel danh mục",Job::CommitCatalog(..)=>"Đang cập nhật danh mục",Job::Usage(..)=>"Đang tổng hợp usage",Job::QueueList|Job::EditList=>"Đang đọc hàng đợi local",Job::NetworkChanged=>"Đang cập nhật kết nối",Job::OpenLogs=>"Đang mở thư mục nhật ký",_=>"Đang thực hiện yêu cầu quản trị"};let saving=matches!(&job,Job::Save(..));if self.worker.as_ref().unwrap().0.send(job).is_ok(){self.busy=true;self.worker_background=false;self.saving=saving;self.requests+=count;self.status=label.into();}else{self.worker=None;self.clear();self.status="Luồng kết nối đã dừng".into();}
  }
  fn send_background(&mut self,job:Job,ctx:&egui::Context){
@@ -935,6 +950,7 @@ impl LiveUi{
     Event::DevicePending(msg)=>{self.status=msg;self.next_device=Instant::now()+crate::device::retry_interval();},
     Event::ConnectionLost(msg)=>{self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();self.status=msg;self.load_edits=true;},
     Event::Trash(rows,next,days)=>{self.trash_rows=rows;self.trash_next=next;self.trash_retention=days;self.status="Đã tải thùng rác".into();},
+    Event::FirebaseCheck(msg)=>{self.status=msg;},
     Event::NetworkChanged=>{self.status="Đã đổi chính sách kết nối; phiên đăng nhập được giữ nguyên".into();},
     Event::Permissions(p)=>{if self.profile.is_some(){if !p.read{self.export_plan=None;self.selected_reports.clear();self.delete_many.clear();self.reports.clear();self.report_loaded=false;self.edit=None;self.edit_confirm=false;self.image_report=None;self.view_image=None;self.edit_queue.clear();}if !business(&p){self.admin_rows.clear();self.admin_view=false;self.delete_target=None;self.delete_password.clear();}if !p.entry{self.pending.clear();self.auto_sync=false;self.confirm=None;}if !p.entry&&self.entry_view{self.entry_view=false;self.show_products=!p.read&&p.import;self.account_view=!p.read&&!p.import;}if !self.entry_view&&!self.admin_view&&!self.account_view&&((self.show_products&&!p.import)||(!self.show_products&&!p.read)){self.show_products=p.import;self.account_view=!p.read&&!p.import;}self.profile=Some(p);}ctx.request_repaint();},
     Event::Login(p,cached,offline)=>{let draft=std::mem::take(&mut self.input);self.clear();self.input=draft;self.report_days=crate::cache::Cache::open().and_then(|c|c.report_days(&p.username)).unwrap_or(0);self.offline=offline;self.auto_sync=!offline;self.catalog_refresh=!offline;self.report_refresh=!offline&&p.read;self.load_edits=p.read;self.audit_due=!offline;self.usage_due=!offline;self.logs_due=!offline;self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=cached.reports_complete;self.next_refresh=Instant::now();self.next_catalog_check=Instant::now();self.status=format!("Thiết bị đã duyệt: {} | dữ liệu local đã nạp",p.username);self.entry_view=p.entry;self.show_products=!p.read&&p.import;self.account_view=!p.entry&&!p.read&&!p.import;self.profile=Some(p);if offline{self.status="Offline · Nhập và sửa dữ liệu trên máy".into();self.next_device=Instant::now();}self.send(Job::QueueList,ctx);}

@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E130",
+  "last_checkpoint": "PFD-001-E131",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2467,6 +2467,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/baa89a60fe5f6b5bbf8339d142bce216ce134d8f"
       ],
       "supersedes": "PFD-001-E129"
+    },
+    {
+      "id": "PFD-001-E131",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 final CI verified at E130; Windows proxy authentication and live-session Firebase evidence",
+      "kind": "DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Exact E130 source c7634ec3e1e350bf0a23c62aba9d331d156f54c8 workflow 48029004254 SUCCESS. OWNER authorizes final candidate and release when gates satisfied, explicitly accepts draft if physical field gate is required.",
+        "New WinHTTP read-only HTTP-proxy transport uses PAC-selected proxy, Windows default autologon policy, Negotiate/NTLM proxy-target only, bounded retry of bodyless GET/HEAD; no credential logging, no alternate-route fallback. Streamed/non-idempotent business writes retain reqwest/no blind retry; integrated auth for those and HTTPS proxies remains unverified.",
+        "Firebase token issue/refresh plus validated own RTDB profile logs FIREBASE_AUTH_VERIFIED only after actual successful operation; manual probe checks existing Firebase session, device-token sessions explicitly NOT_APPLICABLE. Actual authorized RTDB write logs only after success; no synthetic live data writes or privilege changes.",
+        "Field gate from prior OWNER-approved journal remains: exact CI and physical dual-network acceptance required before merge/publication; prepare draft only if tested artifact available. v2.2.5 official. No backend, Drive, Cloud, Firebase, permissions changes."
+      ],
+      "next_action": "Exact CI and artifact verification. Keep PR draft and stage only an unpublished candidate pending physical DC result and OWNER final confirmation.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48029004254",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31"
+      ],
+      "supersedes": "PFD-001-E130"
     }
   ],
   "resume": {
@@ -2515,16 +2535,16 @@
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance."
     ],
     "in_progress": [
-      "PFD-020 E130 actual-hop receipt and download/installation separation pending exact CI."
+      "PFD-020 E131 proxy authentication read transport and Firebase actual-session evidence pending exact CI."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "DC field acceptance not yet verified; unsupported proxy authentication/complex static policy fail closed."
+      "Physical DC acceptance not supplied; proxy integrated authentication for streamed/non-idempotent writes and HTTPS proxy remains unverified."
     ],
     "next_actions": [
-      "Exact CI and artifact; DC per-service policy and local queue field verification."
+      "Exact candidate CI/artifact, physical DC acceptance, final publication confirmation."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
