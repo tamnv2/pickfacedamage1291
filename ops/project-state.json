@@ -23,7 +23,7 @@
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_POLICY_SAFE_AUTO_UI_AND_CI_REPAIR",
+    "rewrite": "V226_PAC_DIAGNOSTIC_SAFE_AUTO",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PENDING_E126",
+    "candidate_ci": "PENDING_E127",
     "candidate_sha": null,
     "candidate_run": null,
     "previous_rust_release": {
@@ -157,12 +157,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E126"
+    "last_checkpoint": "PFD-001-E127"
   },
   "blockers": [
-    "DC PAC/WPAD configured; authorized direct Wi-Fi path not verified. Full PAC-aware default transport not implemented."
+    "DC direct route cannot be forced past IT PAC; full policy-aware business transport not yet implemented, field acceptance failed."
   ],
   "next_actions": [
-    "Exact candidate CI and artifact, maintain draft PR and v2.2.5 official; IT-approved route required for field gate."
+    "Exact candidate CI/artifact; test read-only PAC diagnostics at DC, obtain authorized route for actual service connection."
   ]
 }

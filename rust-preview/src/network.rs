@@ -159,20 +159,20 @@ static SUMMARY:OnceLock<Mutex<std::collections::BTreeMap<&'static str,serde_json
 fn summary_cell()->&'static Mutex<std::collections::BTreeMap<&'static str,serde_json::Value>>{SUMMARY.get_or_init(||Mutex::new(std::collections::BTreeMap::new()))}
 pub fn summary()->serde_json::Value{summary_cell().lock().map(|m|serde_json::json!(*m)).unwrap_or_default()}
 fn update_summary(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Option<u64>){
-    let key=match (stage,code){("ADAPTER","WIFI_UP")=>"wifi",("ADAPTER","ETHERNET_UP")=>"ethernet",("ADAPTER","ENUM_FAILED")=>"adapter_error",("POLICY","WINDOWS_PROXY_OR_PAC"|"WINDOWS_PROXY_UNKNOWN"|"DIRECT_POLICY_CLEAR"|"ENV_PROXY_PRESENT")=>"policy",("ROUTE",_)=>"route",("GATEWAY"|"GATEWAY_PROBE",_)=>"gateway",("FIREBASE_AUTH"|"FIREBASE_RTDB",_)=>"firebase",("GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE",_)=>"github",_=>return};
+    let key=match (stage,code){("ADAPTER","WIFI_UP")=>"wifi",("ADAPTER","ETHERNET_UP")=>"ethernet",("ADAPTER","ENUM_FAILED")=>"adapter_error",("POLICY","WINDOWS_PROXY_OR_PAC"|"WINDOWS_PROXY_UNKNOWN"|"DIRECT_POLICY_CLEAR"|"ENV_PROXY_PRESENT")=>"policy",("GATEWAY_PAC",_)=>"gateway_policy",("GITHUB_PAC",_)=>"github_policy",("ROUTE",_)=>"route",("GATEWAY"|"GATEWAY_PROBE",_)=>"gateway",("FIREBASE_AUTH"|"FIREBASE_RTDB",_)=>"firebase",("GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE",_)=>"github",_=>return};
     if let Ok(mut m)=summary_cell().lock(){m.insert(key,serde_json::json!({"code":code,"number":number,"elapsed_ms":elapsed,"time":chrono::Utc::now().to_rfc3339()}));}
 }
 // Closed vocabulary: even a future caller cannot accidentally write an arbitrary
 // string (URL, raw error, credential, IP or record) to this diagnostic stream.
 fn log_group(stage:&str,code:&str)->Option<&'static str>{
-    if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"){return None}
+    if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"|"GATEWAY_PAC"|"GITHUB_PAC"){return None}
     if !matches!(code,
-        "SYSTEM"|"WIFI_DIRECT"|"WIFI_PROXY"|"ENV_PROXY_PRESENT"|"WINDOWS_AUTO_DETECT"|"WINDOWS_PAC_CONFIGURED"|"WINDOWS_EXPLICIT_PROXY"|"WINHTTP_PROXY_ACCESS_TYPE"|"WINDOWS_PROXY_UNKNOWN"|"WINDOWS_PROXY_OR_PAC"|"DIRECT_POLICY_CLEAR"|
+        "SYSTEM"|"WIFI_DIRECT"|"WIFI_PROXY"|"ENV_PROXY_PRESENT"|"WINDOWS_AUTO_DETECT"|"WINDOWS_PAC_CONFIGURED"|"WINDOWS_EXPLICIT_PROXY"|"WINHTTP_PROXY_ACCESS_TYPE"|"WINDOWS_PROXY_UNKNOWN"|"WINDOWS_PROXY_OR_PAC"|"DIRECT_POLICY_CLEAR"|"PAC_RESOLUTION_STARTED"|"PAC_RESULT_DIRECT"|"PAC_RESULT_PROXY"|"PAC_RESOLUTION_FAILED"|"PAC_NOT_CONFIGURED"|"PAC_RESULT_UNKNOWN"|
         "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"DIRECT_WIFI_ROUTE_SELECTED"|"FALLBACK_TO_DEFAULT_ROUTE"|"CLIENT_BUILD_FAILED"|
         "NETWORK_CHANGED_BEFORE_DNS"|"DNS_RESOLUTION_FAILED"|"DNS_NO_ALLOWED_PUBLIC_IPV4"|"DNS_ALLOWED_IPV4_COUNT"|"DNS_RESOLVED"|"NETWORK_CHANGED_AFTER_DNS"|"WIFI_INTERFACE_AND_SOURCE_MATCH"|"WIFI_INTERFACE_BOUND"|"WIFI_ROUTE_VERIFIED"|"INTERFACE_MISMATCH"|"SOURCE_IP_MISMATCH"|"DIAL_FAILED"|"DIAL_TIMEOUT"|"DESTINATION_OR_AUTH_REJECTED"|"CONNECT_UPSTREAM_FAILED"|
         "TLS_FAILED"|"TLS_VERIFIED_HTTP_RESPONSE"|"TLS_HANDSHAKE_OK"|"TLS_CERTIFICATE_ERROR"|"HTTP_TIMEOUT"|"CONNECT_OR_TLS_FAILED"|"REDIRECT_REJECTED"|"BODY_FAILED"|"DECODE_FAILED"|"HTTP_FAILED"|"SERVICE_ACCESS_DENIED"|"PROXY_AUTH_REQUIRED"|"RATE_LIMITED"|"HTTP_RESPONSE"|"HTTP_ERROR"|"BUSINESS_RESPONSE_OK"|"BUSINESS_RESPONSE_DENIED"|
         "IMAGE_READ"|"REPORT_WRITE"|"SYNC_READ"|"SKU"|"AUTH"|"OTHER"){return None}
-    Some(if code.starts_with("DNS_"){"DNS"}else if code.starts_with("TLS_"){"TLS"}else if code=="PROXY_AUTH_REQUIRED"{"PROXY"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
+    Some(if code.starts_with("PAC_"){"POLICY"}else if code.starts_with("DNS_"){"DNS"}else if code.starts_with("TLS_"){"TLS"}else if code=="PROXY_AUTH_REQUIRED"{"PROXY"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
 }
 fn record(stage:&str,code:&str,number:Option<u32>,elapsed:Option<u64>)->Option<Vec<u8>>{
     let group=log_group(stage,code)?;
@@ -252,6 +252,58 @@ fn direct_policy(approved_launcher:bool)->R<()>{
 }
 #[cfg(not(windows))]
 fn direct_policy(_:bool)->R<()>{Err("Windows only".into())}
+
+// Read-only diagnostics for the exact, unauthenticated service probe URL.
+// This never changes the selected route, requests a business endpoint, or
+// interprets a PAC result as permission to bypass policy on other URLs.
+#[cfg(windows)]
+pub fn diagnose_pac(stage:&'static str,url:&reqwest::Url){
+    use std::{ffi::c_void,ptr::null_mut,ptr::null};
+    if url.scheme()!="https"||url.host_str().is_none_or(|h|!allowed(h))||url.query().is_some()||url.fragment().is_some()||!url.username().is_empty()||url.password().is_some(){return}
+    #[repr(C)] struct IeProxy{auto_detect:i32,pac:*mut u16,proxy:*mut u16,bypass:*mut u16}
+    #[repr(C)] struct ProxyInfo{access_type:u32,proxy:*mut u16,bypass:*mut u16}
+    #[repr(C)] struct AutoOptions{flags:u32,detect:u32,pac:*const u16,reserved:*mut c_void,reserved_number:u32,auto_logon:i32}
+    #[link(name="winhttp")]extern "system"{
+        fn WinHttpGetIEProxyConfigForCurrentUser(config:*mut IeProxy)->i32;
+        fn WinHttpOpen(agent:*const u16,access:u32,proxy:*const u16,bypass:*const u16,flags:u32)->*mut c_void;
+        fn WinHttpSetTimeouts(session:*mut c_void,resolve:i32,connect:i32,send:i32,receive:i32)->i32;
+        fn WinHttpGetProxyForUrl(session:*mut c_void,url:*const u16,options:*mut AutoOptions,info:*mut ProxyInfo)->i32;
+        fn WinHttpCloseHandle(handle:*mut c_void)->i32;
+    }
+    #[link(name="kernel32")]extern "system"{fn GlobalFree(p:*mut c_void)->*mut c_void;}
+    struct Config(IeProxy);
+    impl Drop for Config{fn drop(&mut self){for p in [self.0.pac,self.0.proxy,self.0.bypass]{if !p.is_null(){unsafe{GlobalFree(p.cast());}}}}}
+    struct Info(ProxyInfo);
+    impl Drop for Info{fn drop(&mut self){for p in [self.0.proxy,self.0.bypass]{if !p.is_null(){unsafe{GlobalFree(p.cast());}}}}}
+    struct Handle(*mut c_void);
+    impl Drop for Handle{fn drop(&mut self){if !self.0.is_null(){unsafe{WinHttpCloseHandle(self.0);}}}}
+    let start=Instant::now();
+    let mut config=Config(IeProxy{auto_detect:0,pac:null_mut(),proxy:null_mut(),bypass:null_mut()});
+    if unsafe{WinHttpGetIEProxyConfigForCurrentUser(&mut config.0)}==0{
+        event(stage,"PAC_RESOLUTION_FAILED",io::Error::last_os_error().raw_os_error().map(|n|n as u32),None);return
+    }
+    let mut opts=AutoOptions{flags:0,detect:0,pac:config.0.pac,reserved:null_mut(),reserved_number:0,auto_logon:0};
+    if !config.0.pac.is_null(){opts.flags|=2;}
+    if config.0.auto_detect!=0{opts.flags|=1;opts.detect=3;}
+    if opts.flags==0{event(stage,"PAC_NOT_CONFIGURED",None,None);return}
+    event(stage,"PAC_RESOLUTION_STARTED",None,None);
+    let agent:Vec<u16>="PickfaceDamage1291-Rust".encode_utf16().chain(std::iter::once(0)).collect();
+    let session=Handle(unsafe{WinHttpOpen(agent.as_ptr(),1,null(),null(),0)});
+    if session.0.is_null()||unsafe{WinHttpSetTimeouts(session.0,5000,5000,5000,5000)}==0{
+        event(stage,"PAC_RESOLUTION_FAILED",io::Error::last_os_error().raw_os_error().map(|n|n as u32),None);return
+    }
+    let target:Vec<u16>=url.as_str().encode_utf16().chain(std::iter::once(0)).collect();
+    let mut info=Info(ProxyInfo{access_type:0,proxy:null_mut(),bypass:null_mut()});
+    let ok=unsafe{WinHttpGetProxyForUrl(session.0,target.as_ptr(),&mut opts,&mut info.0)}!=0;
+    let elapsed=Some(start.elapsed().as_millis() as u64);
+    if !ok{event(stage,"PAC_RESOLUTION_FAILED",io::Error::last_os_error().raw_os_error().map(|n|n as u32),elapsed);return}
+    let code=match info.0.access_type{1 if info.0.proxy.is_null()=>"PAC_RESULT_DIRECT",3 if !info.0.proxy.is_null()=>"PAC_RESULT_PROXY",_=>"PAC_RESULT_UNKNOWN"};
+    // Never record proxy/PAC address, host, URL or raw error.
+    event(stage,code,None,elapsed);
+}
+#[cfg(not(windows))]
+pub fn diagnose_pac(_:&'static str,_:&reqwest::Url){}
+
 // A launcher-supplied loopback is never implicitly selected by reqwest in
 // system/fallback mode. Select the approved proxy mode explicitly, or restart
 // outside the launcher; do not silently replace the IT system proxy/PAC.
@@ -277,7 +329,12 @@ fn route_now_inner()->R<Route>{
     let ethernet=a.iter().filter(|v|v.kind==6).count();
     event("ADAPTER","WIFI_UP",Some(wifi as u32),None);
     event("ADAPTER","ETHERNET_UP",Some(ethernet as u32),None);
-    if wifi==0&&allow_fallback{let _=direct_policy(false);return system_route("FALLBACK_TO_DEFAULT_ROUTE")}
+    if wifi==0&&allow_fallback{
+        // Automatic fallback must not create a new direct path if PAC/proxy
+        // policy cannot be evaluated by this transport. Keep local work safe.
+        direct_policy(false).map_err(|e|{event("ROUTE","PROXY_POLICY_REJECTED",None,None);e})?;
+        return system_route("FALLBACK_TO_DEFAULT_ROUTE")
+    }
     let route=choose(true,&a).map_err(|e|{event("ROUTE",if e.starts_with("WIFI_AMBIGUOUS"){"WIFI_AMBIGUOUS"}else{"WIFI_UNAVAILABLE"},None,None);e})?;
     if m==2{
         let proxy=launcher_proxy().map_err(|e|{event("PROXY",if e.starts_with("PROXY_NOT_CONFIGURED"){"NOT_CONFIGURED"}else{"POLICY_REJECTED"},None,None);event("ROUTE","PROXY_UNAVAILABLE",None,None);e})?;

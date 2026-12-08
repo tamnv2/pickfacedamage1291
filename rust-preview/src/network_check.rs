@@ -19,6 +19,7 @@ pub fn gateway()->R<Value>{
     let cfg:Value=serde_json::from_str(include_str!("../../runtime-config.json")).map_err(|_|"Cấu hình sai")?;
     let u=reqwest::Url::parse(cfg["google_gateway_url"].as_str().ok_or("Thiếu URL Gateway")?).map_err(|_|"URL Gateway sai")?;
     if u.scheme()!="https"||u.host_str()!=Some("script.google.com")||!u.path().starts_with("/macros/s/")||!u.path().ends_with("/exec")||u.port().is_some()||!u.username().is_empty()||u.password().is_some()||u.query().is_some()||u.fragment().is_some(){return Err("Gateway ngoài phạm vi".into())}
+    crate::network::diagnose_pac("GATEWAY_PAC",&u);
     let route=crate::network::route_now()?;
     let b=builder().redirect(reqwest::redirect::Policy::custom(|a|{
         if a.previous().len()<4&&a.url().scheme()=="https"&&matches!(a.url().host_str(),Some("script.google.com"|"script.googleusercontent.com"))&&a.url().port().is_none()&&a.url().username().is_empty()&&a.url().password().is_none(){a.follow()}else{a.stop()}
@@ -34,10 +35,12 @@ pub fn gateway()->R<Value>{
     Ok(json!({"ok":true,"gateway_version":j["version"].as_str().filter(|v|v.len()<=32&&v.bytes().all(|x|x.is_ascii_alphanumeric()||matches!(x,b'.'|b'-'|b'_'))).unwrap_or("?"),"elapsed_ms":start.elapsed().as_millis() as u64,"capabilities_ok":true,"connection":evidence}))
 }
 pub fn github()->R<Value>{
+    let u=reqwest::Url::parse("https://api.github.com/repos/tamnv2/pickfacedamage1291").map_err(|_|"URL GitHub sai")?;
+    crate::network::diagnose_pac("GITHUB_PAC",&u);
     let route=crate::network::route_now()?;
     let c=crate::network::build_probe(builder().redirect(reqwest::redirect::Policy::none()),&route)?;
     let before=c.verified_dials();let start=Instant::now();
-    let r=c.get("https://api.github.com/repos/tamnv2/pickfacedamage1291").header("Accept","application/vnd.github+json").send().map_err(|e|{crate::network::http_error("GITHUB_PROBE",&e);"GitHub không phản hồi qua HTTPS"})?;crate::network::http_status("GITHUB_PROBE",r.status(),start);
+    let r=c.get(u).header("Accept","application/vnd.github+json").send().map_err(|e|{crate::network::http_error("GITHUB_PROBE",&e);"GitHub không phản hồi qua HTTPS"})?;crate::network::http_status("GITHUB_PROBE",r.status(),start);
     let j=body(r)?;
     if j["full_name"]!="tamnv2/pickfacedamage1291"{return Err("Phản hồi repository không khớp".into())}
     let evidence=c.evidence(before)?;if evidence["route"]=="wifi_ipv4"{crate::network::event("GITHUB_PROBE","WIFI_ROUTE_VERIFIED",None,Some(start.elapsed().as_millis() as u64));}

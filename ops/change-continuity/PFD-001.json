@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E126",
+  "last_checkpoint": "PFD-001-E127",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2386,6 +2386,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ],
       "supersedes": "PFD-001-E125"
+    },
+    {
+      "id": "PFD-001-E127",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 policy-aware read-only PAC diagnostic and automatic fallback safety",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Manual Gateway/GitHub check now queries Windows WinHTTP PAC resolver for exact unauthenticated probe URL, never logs URL or proxy host, never sends credentials, does not change Windows settings or select a route from result. PAC result DIRECT/PROXY/failed is diagnostic only; redirects and business URLs may have distinct policy.",
+        "New automatic fallback on absent Wi-Fi is fail-closed if configured policy cannot be honored/verified; manual default route remains existing behavior and is labeled PAC/card unverified. No intentional policy bypass or cross-interface unauthorized routing. No backend/deploy/permission changes.",
+        "Reqwest proxy callback receives origin only rather than complete target URL; full native per-request PAC-aware transport needs separate implementation and acceptance. Existing v2.2.5 official; PR #31 draft."
+      ],
+      "next_action": "Verify exact CI and candidate artifact, then use PAC-specific log evidence on DC to identify authorized path; no official release before field acceptance.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/ba52a4dae262a77721a2f9a7870fde41d99825da"
+      ],
+      "supersedes": "PFD-001-E126"
     }
   ],
   "resume": {
@@ -2432,16 +2451,16 @@
       "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED."
     ],
     "in_progress": [
-      "PFD-020 E126 compile fix, automatic UI and diagnostic evidence pending exact CI."
+      "PFD-020 E127 candidate CI, policy-aware read-only PAC diagnostic and compile repair pending tests."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "DC PAC/WPAD configured; authorized direct Wi-Fi path not verified. Full PAC-aware default transport not implemented."
+      "DC direct route cannot be forced past IT PAC; full policy-aware business transport not yet implemented, field acceptance failed."
     ],
     "next_actions": [
-      "Exact candidate CI and artifact, maintain draft PR and v2.2.5 official; IT-approved route required for field gate."
+      "Exact candidate CI/artifact; test read-only PAC diagnostics at DC, obtain authorized route for actual service connection."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
