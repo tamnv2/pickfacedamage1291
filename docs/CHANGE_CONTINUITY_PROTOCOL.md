@@ -31,3 +31,7 @@ For B migration, retain rollback, confirm account authority and Drive subtree, p
 Provider metrics and self-reported client metrics are separate. Make Cloud Run CPU allocated billable seconds, RAM GiB-seconds, request count and charges visible only with authorized project scopes. For shared billing free tier, report `UNKNOWN` unless verified billed data is available without accessing another project. Do not infer 100% remaining free tier.
 
 Run structural validation via `python tools/project_memory_guard.py` and enforce in CI.
+
+## 2026-12-09 supersession
+
+B/C migration and PFD-003/PFD-020 networking research are closed as development objectives. Prior B/C gate and usage sections are historical only. Maintain standard network, existing Apps Script and local-first; read docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md. Never publish withdrawn candidates. Cloud resource inventory is read-only until OWNER separately authorizes cleanup. Retain historical journals and branch pointers; current decision overrides them.

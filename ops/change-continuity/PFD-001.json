@@ -5,8 +5,8 @@
   "working_branch": "main",
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
-  "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E118",
+  "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
+  "last_checkpoint": "PFD-001-E151",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2236,18 +2236,44 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47982449871",
         "https://github.com/tamnv2/pickfacedamage1291/pull/30"
       ]
+    },
+    {
+      "id": "PFD-001-E151",
+      "date_vn": "2026-12-09",
+      "topic": "OWNER definitive standard networking and measured local-first optimization",
+      "kind": "OWNER_COMMAND",
+      "status": "APPROVED",
+      "owner_approval": true,
+      "facts": [
+        "Cloud Run B/C and all Network Switch/forced Wi-Fi research superseded; retain Apps Script Gateway and existing Firebase/Sheets/Drive/D173/GitHub architecture. No custom proxy, adapter binding or OS network changes; blocked network means offline.",
+        "Maintain Rust, approved UI/business, device/OWNER authentication, local data, durable queue, delta sync, idempotency, conflict and permission controls. Optimize Usage → stability → speed, with evidence.",
+        "Main v2.2.5 still has optional Wi-Fi/localhost relay; source cleanup pending. PR #31 and #22 superseded; no merge or draft v2.2.6 release. Branch journal E119–E150 remains at PR #31 historical head; E151 intentionally follows that numbering without overwriting prior main E118.",
+        "No direct cloud inventory/billing or physical resource/field evidence in this checkpoint; no production deployment, data deletion, permission change or source fix."
+      ],
+      "supersedes": [
+        "PFD-001 B/C",
+        "PFD-003 Wi-Fi",
+        "PFD-020 v2.2.6",
+        "PR #22",
+        "PR #31"
+      ],
+      "next_action": "Close superseded PRs retaining history, then execute docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md; proposed version v2.2.7, not released.",
+      "evidence": [
+        "OWNER 2026-12-09",
+        "rust-preview/src/network.rs",
+        "rust-preview/src/network_check.rs",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/22",
+        "docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md"
+      ]
     }
   ],
   "resume": {
     "approved": [
       "A repo-first memory and read-only reference",
-      "B Cloud Run full Gateway replacement",
-      "C Cloud Run usage dashboard",
-      "Legacy and Cloud Run coexist; retire legacy only after an explicit future Owner command",
       "OWNER explicitly approved V2 read-only legacy history and V2 separate own writes (old PCs see legacy only)",
       "2026-12-04: Rust desktop rewrite, new UI, existing Google backend only, standard Internet, multi-user concurrent entry",
       "2026-12-04 OWNER clarification: original v1.4.33 UI and business workflows are mandatory; no arbitrary redesign, Rust and normal Internet/usage optimizations only; multi-user retained.",
-      "2026-12-05 OWNER: keep original UI and business, Rust, optional Wi-Fi preference when both adapters are connected, normal approved Internet, official release only.",
       "2026-12-05: OWNER requests v1.4.33 exact GUI except approved account removal/additions, relevant icon, hide to tray on X, device-based automatic access, concurrent creation and cross-device report edits with audit.",
       "PFD-004 owner approved 8 choices plus automatic device ID and per-session OWNER elevation.",
       "2026-12-07 OWNER approved v2.1.9 dark/light/auto UI and quick header selection",
@@ -2256,7 +2282,8 @@
       "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release.",
       "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes.",
       "PFD-018 OWNER requests six enhancements and official v2.2.4 release.",
-      "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation."
+      "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
+      "2026-12-09 definitive standard OS networking, existing Gateway, local-first, no Network Switch/Cloud Run; earlier contradictory approvals superseded."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2278,16 +2305,22 @@
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified.",
       "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-021 governance and audit; source implementation pending"
+    ],
     "pending_approval": [
-      "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
+      "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
     ],
     "blocked": [
-      "Actual field acceptance and resource measurements not yet verified."
+      "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
+      "Physical Windows field acceptance and before/after resource measurements unverified.",
+      "Main still contains optional Wi-Fi and localhost relay code; removal not implemented."
     ],
     "next_actions": [
-      "OWNER may install v2.2.5; physical offline/reconnect field acceptance remains unverified. No outstanding release gate."
+      "Close superseded PR #31 and #22, preserve branches/artifacts; verify status separately.",
+      "Read docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md; implement clean standard-network path from main; inspect legacy #15/#23 separately.",
+      "Perform scoped read-only cloud inventory with OWNER; no cleanup without explicit approval."
     ],
-    "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
+    "release_boundary": "Do not merge or publish v2.2.6/PR31/PR22. New clean candidate only after exact CI, business/security regressions and evidence; no new release in governance checkpoint."
   }
 }

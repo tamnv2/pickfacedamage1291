@@ -3,7 +3,7 @@
   "project_key": "pickface-damage-1291",
   "timezone": "Asia/Ho_Chi_Minh",
   "repository": "tamnv2/pickfacedamage1291",
-  "updated_vn": "2026-12-08",
+  "updated_vn": "2026-12-09",
   "current_change": "PFD-001",
   "accepted_base": {
     "version": "v1.4.33",
@@ -14,8 +14,8 @@
     "branch": "main",
     "pr": 30,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
-    "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
-    "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
+    "cloud_run_b": "CANCELLED_OWNER_2026_12_09_HISTORY_RETAINED",
+    "usage_dashboard_c": "CANCELLED_CLOUD_RUN_DASHBOARD",
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
     "ci": "V225_CANDIDATE_AND_PUBLISH_PASS",
     "runtime": "V225_WINDOWS_NATIVE_DOM_TRAY_SELFTEST_AND_GATEWAY_READONLY_PASS",
@@ -35,7 +35,7 @@
       "zip_bytes": 7246133,
       "zip_digest": "sha256:12f2d143c896bd596c3ff172e3c35f84cd8fb5b89cf692e0fda4ba65500f004c"
     },
-    "next_change": "NONE_RELEASE_COMPLETE",
+    "next_change": "PFD-021_STANDARD_NETWORK_OPTIMIZATION",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -65,8 +65,8 @@
       "source-readback": "success",
       "publish-v214": "success"
     },
-    "candidate_version": "2.2.5",
-    "candidate_ci": "PASS",
+    "candidate_version": "2.2.6_WITHDRAWN_DO_NOT_PUBLISH",
+    "candidate_ci": "HISTORICAL_ONLY_NOT_APPROVED",
     "candidate_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "candidate_run": 47981408063,
     "previous_rust_release": {
@@ -130,21 +130,38 @@
       "gateway": "unchanged_v38",
       "live_readonly": "PASS",
       "publish": "success"
-    }
+    },
+    "network_research": "SUPERSEDED_OWNER_2026_12_09",
+    "candidate_review": {
+      "pr": 31,
+      "head": "8b021facf5f5a8586b1561e36ede114215d8a969",
+      "draft_release": "v2.2.6",
+      "status": "WITHDRAWN_DO_NOT_MERGE_OR_PUBLISH",
+      "historical_checkpoint": "PFD-001-E150"
+    },
+    "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
+    "proposed_next_version": "2.2.7",
+    "governance_checkpoint": "PFD-001-E151"
   },
   "change_control": {
     "serial_order": [
       "A_PROJECT_MEMORY_DONE",
-      "RUST_REWRITE_STANDARD_INTERNET_MULTIUSER"
+      "PFD-021_STANDARD_NETWORK_CLEANUP",
+      "MEASURED_RUST_GATEWAY_OPTIMIZATION",
+      "EXACT_CI_AND_FIELD_EVIDENCE"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E118"
+    "release_boundary": "Do not merge or publish v2.2.6/PR31/PR22. New clean candidate only after exact CI, business/security regressions and evidence; no new release in governance checkpoint.",
+    "last_checkpoint": "PFD-001-E151"
   },
   "blockers": [
-    "Actual field acceptance and resource measurements not yet verified."
+    "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
+    "Physical Windows field acceptance and before/after resource measurements unverified.",
+    "Main still contains optional Wi-Fi and localhost relay code; removal not implemented."
   ],
   "next_actions": [
-    "OWNER may install v2.2.5; physical offline/reconnect field acceptance remains unverified. No outstanding release gate."
+    "Close superseded PR #31 and #22, preserve branches/artifacts; verify status separately.",
+    "Read docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md; implement clean standard-network path from main; inspect legacy #15/#23 separately.",
+    "Perform scoped read-only cloud inventory with OWNER; no cleanup without explicit approval."
   ]
 }

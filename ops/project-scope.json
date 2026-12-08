@@ -16,7 +16,7 @@
   "google_cloud": {
     "project_id": "pickface-damage-1291",
     "region_proposed": "asia-southeast1",
-    "cloud_run_status": "NOT_DEPLOYED_OR_VERIFIED"
+    "cloud_run_status": "RESEARCH_CANCELLED_OWNER_2026_12_09_INVENTORY_NOT_VERIFIED"
   },
   "security": "Only OWNER-approved resource mutation; public repo cannot hold credentials; no other project accounts or datasets.",
   "d173_sku_read_only": {
@@ -35,5 +35,6 @@
     ],
     "consumer": "Pickface backend only",
     "source_write": false
-  }
+  },
+  "network_policy": "OS normal network only; no Network Switch access, custom proxy, forced routes, adapter binding, or OS configuration changes. Offline if blocked."
 }

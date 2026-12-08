@@ -161,3 +161,18 @@ OWNER requests v2.2.4: Delete in entry and edit (not input fields), persistent d
 ## 2026-12-08 — PFD-019 (approved)
 
 OWNER approves v2.2.5: approved ordinary machines may launch and enter/edit local business data indefinitely without Internet. Existing DPAPI/hardware identity required, no new approval offline, no automatic expiry of ordinary approval. Verify server permission before replay, deny revoked machines, retain local queue and photos. OWNER online verification, 15-minute elevation, owner-only offline access controls and legacy Firebase session rules unchanged. No backend migration or scope expansion.
+
+
+## 2026-12-09 — OWNER: definitive standard-network direction (PFD-021)
+
+Effective immediately; supersedes all conflicting Cloud Run B/C, PFD-003 Wi-Fi and PFD-020 network research decisions, including any permission previously given to inspect Network Switch. Retain history, not authority.
+
+- Stop Cloud Run migration, probes, new resources and deployment; Google Apps Script Gateway remains authoritative. Inventory experimental resources only within project pickface-damage-1291; OWNER decides any deletion or permission changes. No new infrastructure. Cloud inventory and billing not verified.
+- Never use Network Switch, shared/private/localhost proxy, adapter selection, socket/interface binding, forced Wi-Fi or equivalent network bypass. Use ordinary OS-provided network respecting existing policy. No changes to DNS, routes, registry, firewall, PAC or system proxy. If blocked or unavailable, go offline; reconnect only through permitted normal networking. No further access to Network Switch repository.
+- Review main and unpublished branches; remove obsolete network code, UI, dependencies, workers and redundant probes while retaining TLS, authentication, authorization and data protection. Do not rewrite unnecessarily; preserve approved UI, all business operations, local data and backwards compatibility.
+- Optimize standard HTTPS clients/pools, bounded timeouts/retry, deduplication, batching, payload sizes, polling, recovery and error categories. Do not blindly retry uncertain writes; retain operation identity and reconciliation. Assess existing Apps Script performance, quotas and concurrency; keep Firebase, Sheets, Drive, GitHub-only binary updates and approved D173 read-only SKU source.
+- Rust remains primary. Priority Usage → stability → speed. Measure baseline and after on equivalent workload: idle CPU/RAM, workers, disk I/O, startup, response, image handling, EXE/storage size and multi-device sync. Preserve local-first/offline-first, delta sync, validated image reuse, durable offline queue, conflict/integrity controls, permission recheck before replay, no offline privilege expansion. Preserve device/OWNER policy and existing business behavior including Excel/BBBG.
+- Block old v2.2.6 draft and PFD-020/Cloud Run candidates from merge/publication. Retain old branch/PR/artifact history, do not delete resources. Future version requires exact CI, regression, security and performance evidence plus disclosed field/OWNER status. No release authorized by this governance-only checkpoint.
+- Scope unchanged: Pickface repo, fixed Drive subtree and exact GCP project; D173 and governance-only reference exceptions unchanged. Public repository must not contain secrets.
+
+Implementation and acceptance plan: docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md.

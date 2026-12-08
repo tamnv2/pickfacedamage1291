@@ -12,6 +12,7 @@
     "ops/change-continuity/PFD-001.json",
     "docs/OWNER_DECISIONS.md",
     "docs/handovers/HANDOVER_CURRENT.md",
+    "docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md",
     "recent_commits_and_ci",
     "relevant_live_source"
   ],
@@ -21,7 +22,8 @@
     "decisions": "docs/OWNER_DECISIONS.md",
     "state": "ops/project-state.json",
     "active_journal": "ops/change-continuity/PFD-001.json",
-    "protocol": "docs/CHANGE_CONTINUITY_PROTOCOL.md"
+    "protocol": "docs/CHANGE_CONTINUITY_PROTOCOL.md",
+    "current_optimization_plan": "docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md"
   },
   "authority_order": [
     "current_explicit_OWNER_instruction",
