@@ -17,13 +17,13 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
-    "ci": "E143_PASS_E144_PENDING",
-    "runtime": "E141_NATIVE_WEBVIEW_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
+    "ci": "PFD020_E144_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
+    "runtime": "E144_WEBVIEW_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
     "field": "BLOCKED_E144_PHYSICAL_WIFI_AND_PAC_PROXY",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_E144_WIFI_ONLY_PREFERENCE_NO_ETHERNET_FALLBACK",
+    "rewrite": "V226_E144_CI_PASS_FIELD_BLOCKED",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "E144_SOURCE_PENDING_CI",
-    "candidate_sha": "20e7f88f21bdfc1ce248c515e7c2c63770538e81",
-    "candidate_run": 48041464889,
+    "candidate_ci": "PASS_E144_EXACT_SOURCE",
+    "candidate_sha": "992040e2b524d4dabac7c320e2c1406390d378fd",
+    "candidate_run": 48052507244,
     "previous_rust_release": {
       "tag": "v2.2.4",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
@@ -132,6 +132,49 @@
       "publish": "success"
     },
     "pfd020_candidate": {
+      "source_commit": "992040e2b524d4dabac7c320e2c1406390d378fd",
+      "ci_run": 48052507244,
+      "guard_run": 48052517639,
+      "rust_tests": 76,
+      "gateway_tests": 71,
+      "artifact_id": 16164846399,
+      "artifact_zip_bytes": 7562732,
+      "artifact_zip_sha256": "67d13d1311084b5629255828b8eb16c0109a0c50691333261d0fbadee497b291",
+      "exe_bytes": 16959488,
+      "exe_sha256": "b1ef06ce15f2f1385be15786561d7b4f6fe7e268f34fe4469961d228ed4defae",
+      "artifact_readback": "PASS",
+      "field": "BLOCKED_E144_PHYSICAL_WIFI_AND_PAC_PROXY",
+      "published": false,
+      "pr_merged": false,
+      "draft_release": {
+        "id": 473524557,
+        "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/untagged-fcfb12cd69d00d45033f",
+        "workflow_run": 48034200285,
+        "target": "3cebcd7392592779dc0deba47159a10deac7825e",
+        "assets": [
+          {
+            "name": "PickfaceDamage1291-win-x64-v2.2.6.zip",
+            "size": 7329240,
+            "digest": "sha256:33db86fc9386369b49d1671411fd768c45022ee434f4e78d10bf2fb2385e5d9a"
+          },
+          {
+            "name": "PickfaceDamage1291.exe",
+            "size": 16970752,
+            "digest": "sha256:7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20"
+          },
+          {
+            "name": "SHA256SUMS.txt",
+            "size": 193,
+            "digest": "sha256:b0c62a39064a994b2f64fb49839879ab5424dd631e58444a5e81de9ba57460d3"
+          }
+        ],
+        "readback": "PASS",
+        "published": false,
+        "stale_for_current_candidate": true
+      }
+    },
+    "desktop_support": "RUST_ONLY_OWNER_DECISION_CSHARP_EOL_BACKEND_COMPAT_PRESERVED",
+    "pfd020_previous_candidate": {
       "source_commit": "20e7f88f21bdfc1ce248c515e7c2c63770538e81",
       "ci_run": 48041464889,
       "guard_run": 48041476889,
@@ -172,48 +215,6 @@
         "published": false,
         "stale_for_current_candidate": true
       }
-    },
-    "desktop_support": "RUST_ONLY_OWNER_DECISION_CSHARP_EOL_BACKEND_COMPAT_PRESERVED",
-    "pfd020_previous_candidate": {
-      "source_commit": "3cebcd7392592779dc0deba47159a10deac7825e",
-      "ci_run": 48031895011,
-      "guard_run": 48031904159,
-      "rust_tests": 71,
-      "gateway_tests": 71,
-      "artifact_id": 16155191116,
-      "artifact_zip_bytes": 7563942,
-      "artifact_zip_sha256": "cfbe90e631d68e7baf14cb0a75cce3461ed49408b593cad9af538c049cc2bc76",
-      "exe_bytes": 16970752,
-      "exe_sha256": "7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20",
-      "artifact_readback": "PASS",
-      "field": "FAILED_INTERMITTENT_DNS_PROXY_OWNER_UNVERIFIED",
-      "published": false,
-      "pr_merged": false,
-      "draft_release": {
-        "id": 473524557,
-        "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/untagged-fcfb12cd69d00d45033f",
-        "workflow_run": 48034200285,
-        "target": "3cebcd7392592779dc0deba47159a10deac7825e",
-        "assets": [
-          {
-            "name": "PickfaceDamage1291-win-x64-v2.2.6.zip",
-            "size": 7329240,
-            "digest": "sha256:33db86fc9386369b49d1671411fd768c45022ee434f4e78d10bf2fb2385e5d9a"
-          },
-          {
-            "name": "PickfaceDamage1291.exe",
-            "size": 16970752,
-            "digest": "sha256:7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20"
-          },
-          {
-            "name": "SHA256SUMS.txt",
-            "size": 193,
-            "digest": "sha256:b0c62a39064a994b2f64fb49839879ab5424dd631e58444a5e81de9ba57460d3"
-          }
-        ],
-        "readback": "PASS",
-        "published": false
-      }
     }
   },
   "change_control": {
@@ -223,12 +224,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E144"
+    "last_checkpoint": "PFD-001-E145"
   },
   "blockers": [
-    "E143 CI PASS; E144 owner requests default-enabled Wi-Fi and no Ethernet fallback. DIRECT Wi-Fi socket binding exists. PAC-selected native proxy cannot be guaranteed Wi-Fi-bound on dual interfaces; E144 blocks unbound native proxy on dual interfaces (single Wi-Fi topology retains native proxy with unverified interface). No policy bypass, physical acceptance not available. Exact proxy binding and PAC failure remain unresolved; do not publish."
+    "E144 CI and exact artifact PASS. Actual dual-interface all-hop Wi-Fi transport, OWNER and authorized queue/reconnect acceptance not yet established. Native PAC proxy on dual interfaces is fail-closed, not a proven Wi-Fi-bound proxy path. Do not publish."
   ],
   "next_actions": [
-    "Run E144 exact candidate CI; obtain field logs on Wi-Fi only and both networks. Mandatory PAC proxy may block dual-network online operation; implement approved verified Wi-Fi proxy transport or IT-approved routing before release. No bypass, no forced release."
+    "Owner runs exact E144 artifact read-only probe matrix: Wi-Fi only, dual, Ethernet only, dual restored. Verify all service hops and TLS receipts, then actual OWNER and authorized business/local queue acceptance; if mandatory native proxy is blocked, investigate policy-preserving path with IT. Do not publish until gate satisfied."
   ]
 }

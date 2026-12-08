@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E144",
+  "last_checkpoint": "PFD-001-E145",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2748,6 +2748,28 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48047358996"
       ],
       "supersedes": "PFD-001-E143"
+    },
+    {
+      "id": "PFD-001-E145",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 E144 exact CI, readback and field test package",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": false,
+      "facts": [
+        "Exact E144 source 992040e2b524d4dabac7c320e2c1406390d378fd workflow 48052507244 SUCCESS; Windows 147429550967 and Gateway 147429551219 complete. Rust 76 (3+73) and Gateway 71 tests PASS, guard 48052517639 PASS, WebView DOM, tray and EXE selftest PASS. New Wi-Fi native proxy guard unit test passed.",
+        "Artifact 16164846399 independently downloaded; ZIP CRC and SHA256 67d13d1311084b5629255828b8eb16c0109a0c50691333261d0fbadee497b291 (7562732 bytes); EXE MZ, size 16959488 and SHA256 b1ef06ce15f2f1385be15786561d7b4f6fe7e268f34fe4469961d228ed4defae match CI. All three receipts ok=true, live_writes=false.",
+        "Prepared external local field bundle with exact EXE and PowerShell read-only matrix invoking existing --network-check. Wrapper has not been executed on Windows; verifies hash and topology, requires all service hop receipts wifi_ipv4/TLS for positive test, expects no service success on Ethernet-only; does not modify network settings, test OWNER or business writes. Package SHA256 dcb8ec4b96275f335c086b6b2026158c5bebd0687fa74e895c97ba42e19f5589. Actual in-flight hotplug and proxy-interface verification not established.",
+        "Release gate remains blocked; no source/backend/permission/main/release changes. E134 draft not valid for E144."
+      ],
+      "next_action": "Owner runs exact E144 artifact read-only probe matrix: Wi-Fi only, dual, Ethernet only, dual restored. Verify all service hops and TLS receipts, then actual OWNER and authorized business/local queue acceptance; if mandatory native proxy is blocked, investigate policy-preserving path with IT. Do not publish until gate satisfied.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48052507244",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48052507244/artifacts/16164846399",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48052517639",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/992040e2b524d4dabac7c320e2c1406390d378fd"
+      ],
+      "supersedes": "PFD-001-E144"
     }
   ],
   "resume": {
@@ -2796,19 +2818,20 @@
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance.",
       "E134 exact source CI and independent artifact hash readback PASS; E135 draft staging workflow only.",
       "E136 release draft and three exact verified assets staged; no publication.",
-      "PFD-020 E141 exact source CI PASS (74 Rust/71 Gateway) and independently downloaded artifact ZIP/EXE readback verified; not released."
+      "PFD-020 E141 exact source CI PASS (74 Rust/71 Gateway) and independently downloaded artifact ZIP/EXE readback verified; not released.",
+      "E144 exact source CI PASS (76 Rust/71 Gateway) and independent artifact readback verified; read-only field bundle prepared, not executed on physical Windows."
     ],
     "in_progress": [
-      "E144 strict Wi-Fi preference candidate and physical PAC proxy verification"
+      "Physical E144 Wi-Fi/PAC transport and OWNER/queue acceptance"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "E143 CI PASS; E144 owner requests default-enabled Wi-Fi and no Ethernet fallback. DIRECT Wi-Fi socket binding exists. PAC-selected native proxy cannot be guaranteed Wi-Fi-bound on dual interfaces; E144 blocks unbound native proxy on dual interfaces (single Wi-Fi topology retains native proxy with unverified interface). No policy bypass, physical acceptance not available. Exact proxy binding and PAC failure remain unresolved; do not publish."
+      "E144 CI and exact artifact PASS. Actual dual-interface all-hop Wi-Fi transport, OWNER and authorized queue/reconnect acceptance not yet established. Native PAC proxy on dual interfaces is fail-closed, not a proven Wi-Fi-bound proxy path. Do not publish."
     ],
     "next_actions": [
-      "Run E144 exact candidate CI; obtain field logs on Wi-Fi only and both networks. Mandatory PAC proxy may block dual-network online operation; implement approved verified Wi-Fi proxy transport or IT-approved routing before release. No bypass, no forced release."
+      "Owner runs exact E144 artifact read-only probe matrix: Wi-Fi only, dual, Ethernet only, dual restored. Verify all service hops and TLS receipts, then actual OWNER and authorized business/local queue acceptance; if mandatory native proxy is blocked, investigate policy-preserving path with IT. Do not publish until gate satisfied."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
