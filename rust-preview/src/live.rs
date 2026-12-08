@@ -814,7 +814,7 @@ impl LiveUi{
   let answer=self.read_worker.as_ref().map(|(_,rx)|rx.try_recv());
   match answer{
    Some(Ok((req,result)))=>{
-    self.read_inflight=false;
+    self.read_inflight=false;self.web_revision=self.web_revision.wrapping_add(1);
     if !self.profile.as_ref().is_some_and(|p|p.username==req.uid){return}
     match result{
      Ok(mut u)=>{

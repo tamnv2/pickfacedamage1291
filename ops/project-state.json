@@ -12,7 +12,7 @@
   },
   "working": {
     "branch": "pfd017-v223-local-first",
-    "pr": 27,
+    "pr": 28,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.3",
-    "candidate_ci": "NOT_RUN",
-    "candidate_sha": "8c25e1a2cc58350080d95e457cce3ae4c1237de7",
-    "candidate_run": 47803182415
+    "candidate_ci": "INITIAL_GATEWAY_FAIL_CORRECTION_COMMITTED",
+    "candidate_sha": "dcf0d9f74126050ff44ea20f021b8fa4f838251b",
+    "candidate_run": 47971797203
   },
   "change_control": {
     "serial_order": [
@@ -77,12 +77,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E106"
+    "last_checkpoint": "PFD-001-E107"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "Complete range, transfer status, SKU receipts, image naming and CI."
+    "Verify corrected candidate CI; fix all failures, review scope/legacy coexistence, deploy scoped gateway only after passing, publish exact verified binary."
   ]
 }

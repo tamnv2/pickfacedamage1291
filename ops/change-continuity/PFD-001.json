@@ -6,7 +6,7 @@
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E106",
+  "last_checkpoint": "PFD-001-E107",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2018,6 +2018,24 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/commit/c11fba81b2c5d9a848e66645e211229d1e4fc17b"
       ]
+    },
+    {
+      "id": "PFD-001-E107",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 v2.2.3 candidate PR #28",
+      "kind": "IMPLEMENTATION",
+      "status": "CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "Source candidate includes all requested categories: per-device created_at range defaults all, atomic cursor reset and retained old data, scoped preflight and independent online export; split actual SKU receipts; committed photo names from legacy builder; gateway HTTP payload transfer display and last sync timestamp.",
+        "Draft PR 28 opened, branch pfd017-v223-local-first. Initial CI run 47971797203 gateway failed; isolated full-sync fixture lacked newly required LocalSyncV218 helper. Fixture now loads actual dependency; added tests for range, receipts and names. Windows checks not yet confirmed.",
+        "No deployment, no release, no field acceptance. Retained old images and no bulk rename. Transfer rate measures HTTP payload rather than link speed; unknown content length displays dash."
+      ],
+      "next_action": "Verify corrected candidate CI; fix all failures, review scope/legacy coexistence, deploy scoped gateway only after passing, publish exact verified binary.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/28",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47971797203"
+      ]
     }
   ],
   "resume": {
@@ -2056,7 +2074,7 @@
       "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS."
     ],
     "in_progress": [
-      "PFD-017 v2.2.3 partial source; remaining implementation and CI not complete"
+      "PFD-017 candidate PR #28, all requested categories implemented in source, pending exact CI and production verification"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -2065,7 +2083,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Complete range, transfer status, SKU receipts, image naming and CI."
+      "Verify corrected candidate CI; fix all failures, review scope/legacy coexistence, deploy scoped gateway only after passing, publish exact verified binary."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
