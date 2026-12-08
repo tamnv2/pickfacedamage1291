@@ -1025,7 +1025,7 @@ impl LiveUi{
        ui.label("SKU *");if crate::design::field(ui,&mut self.input.sku,field,true).changed(){self.input.base_override=None;}ui.end_row();
        ui.label("Tên sản phẩm");let mut text=name.clone();crate::design::field(ui,&mut text,field,false);ui.end_row();
        ui.label("Base Units");let mut text=self.input.base_override.as_ref().filter(|x|!x.is_empty()).cloned().unwrap_or_else(||base.clone());crate::design::field(ui,&mut text,field,false);ui.end_row();
-       ui.label("Điều chỉnh Base Units");let mut on=self.input.base_override.is_some();if ui.checkbox(&mut on,"Thay đổi Base Units thực tế hư hỏng").changed(){self.input.base_override=if on{Some(String::new())}else{None};}ui.end_row();
+       ui.label("Điều chỉnh Base Units");let mut on=self.input.base_override.is_some();if ui.checkbox(&mut on,"Thay đổi Base Units nếu thực tế không giống hệ thống").changed(){self.input.base_override=if on{Some(String::new())}else{None};}ui.end_row();
        if let Some(v)=self.input.base_override.as_mut(){ui.label("Base Units thực tế");egui::ComboBox::from_id_salt("actual_base").selected_text(if v.is_empty(){"Chọn Base Units"}else{v.as_str()}).show_ui(ui,|ui|{for unit in &units{ui.selectable_value(v,unit.clone(),unit);}});ui.end_row();}
       });
       if !self.input.sku.is_empty()&&name.is_empty(){ui.colored_label(egui::Color32::from_rgb(160,35,35),"Sản phẩm không có trong cơ sở dữ liệu, hãy kiểm tra lại.");}

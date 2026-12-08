@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "main",
+  "working_branch": "pfd018-v224-sync-control",
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E111",
+  "last_checkpoint": "PFD-001-E112",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2109,6 +2109,22 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47974084030",
         "https://github.com/tamnv2/pickfacedamage1291/pull/28"
       ]
+    },
+    {
+      "id": "PFD-001-E112",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-018 v2.2.4 OWNER requirements and UI source",
+      "kind": "OWNER_COMMAND",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER requests Delete in both entry/edit with input protection, persistent default-on auto-sync control and delta/cooldown/backoff, structured light/dark bottom status, machine name and ID labels, single/range dates and exact Base Units text. Exact CI then scoped deploy and official release.",
+        "Initial source updates UI, dates, key shortcut, footer, labels and candidate version. Native scheduling, quota guards, regression CI still required. Actual deployed backend is Google Apps Script, not Cloudflare Worker; no additional scope authorized."
+      ],
+      "next_action": "Implement persistent pause and bounded scheduling/backoff; add native and Gateway tests, then release only exact verified candidate.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.3"
+      ]
     }
   ],
   "resume": {
@@ -2127,7 +2143,8 @@
       "2026-12-07 OWNER approves EXE-only end-user package, grouped storage size and individual/all relocation for v2.2.0.",
       "PFD-015 OWNER approves managed WebView2 storage/cache and transparent software information tab v2.2.1.",
       "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release.",
-      "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes."
+      "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes.",
+      "PFD-018 OWNER requests six enhancements and official v2.2.4 release."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2147,7 +2164,9 @@
       "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS.",
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-018 v2.2.4 initial UI source; native scheduler/backend pending"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -2155,7 +2174,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "OWNER may install v2.2.3 via Rust updater; field verification only when reported or explicitly requested. No outstanding release gate."
+      "Implement persistent pause and bounded scheduling/backoff; add native and Gateway tests, then release only exact verified candidate."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
