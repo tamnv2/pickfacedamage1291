@@ -19,11 +19,11 @@
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
     "ci": "PFD020_E144_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
     "runtime": "E144_WEBVIEW_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
-    "field": "BLOCKED_E144_PHYSICAL_WIFI_AND_PAC_PROXY",
+    "field": "FAILED_E144_FIELD_NAME_RESOLUTION_12007_AND_UNBOUND_PAC_PROXY",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_E144_CI_PASS_FIELD_BLOCKED",
+    "rewrite": "V226_E144_CI_PASS_FIELD_FAIL",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -143,7 +143,7 @@
       "exe_bytes": 16959488,
       "exe_sha256": "b1ef06ce15f2f1385be15786561d7b4f6fe7e268f34fe4469961d228ed4defae",
       "artifact_readback": "PASS",
-      "field": "BLOCKED_E144_PHYSICAL_WIFI_AND_PAC_PROXY",
+      "field": "FAILED_E144_FIELD_NAME_RESOLUTION_12007_AND_UNBOUND_PAC_PROXY",
       "published": false,
       "pr_merged": false,
       "draft_release": {
@@ -171,6 +171,24 @@
         "readback": "PASS",
         "published": false,
         "stale_for_current_candidate": true
+      },
+      "field_receipt": {
+        "source_commit": "992040e2b524d4dabac7c320e2c1406390d378fd",
+        "exe_sha256": "b1ef06ce15f2f1385be15786561d7b4f6fe7e268f34fe4469961d228ed4defae",
+        "receipt_source": "Owner-supplied PFD-E144-WIFI-c9d12b10a95c49859743f8eb9b037667.zip (summary and 7 per-round JSON/JSONL; CRC valid)",
+        "started_utc": "2026-12-08T11:59:06.2793595Z",
+        "finished_utc": "2026-12-08T12:11:57.3051172Z",
+        "rounds": 7,
+        "events": 285,
+        "positive_rounds_passed": 0,
+        "positive_rounds_total": 6,
+        "ethernet_only_expected_offline_pass": true,
+        "pac_proxy_successes": 18,
+        "winhttp_name_resolution_errors": 6,
+        "unbound_proxy_blocks": 12,
+        "owner_tested": false,
+        "live_business_writes": false,
+        "field_acceptance": "FAIL"
       }
     },
     "desktop_support": "RUST_ONLY_OWNER_DECISION_CSHARP_EOL_BACKEND_COMPAT_PRESERVED",
@@ -224,12 +242,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E145"
+    "last_checkpoint": "PFD-001-E146"
   },
   "blockers": [
-    "E144 CI and exact artifact PASS. Actual dual-interface all-hop Wi-Fi transport, OWNER and authorized queue/reconnect acceptance not yet established. Native PAC proxy on dual interfaces is fail-closed, not a proven Wi-Fi-bound proxy path. Do not publish."
+    "E144 physical field matrix: Wi-Fi only 0/2; dual 0/2; Ethernet only 1/1 expected offline; dual restored 0/2. All 18 PAC lookups succeed and return PROXY. Six Wi-Fi-only WinHTTP requests fail with 12007 ERROR_WINHTTP_NAME_NOT_RESOLVED; 12 dual-interface service probes blocked by WIFI_PROXY_UNBOUND. Exact unresolved hostname not identified. Need IT-approved PAC/proxy reachability and Wi-Fi route; no bypass. OWNER/queue not tested."
   ],
   "next_actions": [
-    "Owner runs exact E144 artifact read-only probe matrix: Wi-Fi only, dual, Ethernet only, dual restored. Verify all service hops and TLS receipts, then actual OWNER and authorized business/local queue acceptance; if mandatory native proxy is blocked, investigate policy-preserving path with IT. Do not publish until gate satisfied."
+    "Confirm which hostname fails resolution (PAC-selected proxy vs origin) with approved IT diagnostics; verify approved PAC-selected proxy reachable from Wi-Fi or IT-approved DIRECT policy for required endpoints. If mandatory proxy, verify Wi-Fi-bound compliant transport before build/retest. Keep E144 as candidate, no release until physical all-hop and OWNER/queue acceptance."
   ]
 }
