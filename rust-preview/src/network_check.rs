@@ -32,7 +32,7 @@ pub fn gateway()->R<Value>{
     if !CAPS.iter().all(|x|caps.iter().any(|v|v.as_str()==Some(*x))){return Err("Gateway thiếu capability Rust v2".into())}
     Ok(json!({"ok":true,"gateway_version":j["version"].as_str().filter(|v|v.len()<=32&&v.bytes().all(|x|x.is_ascii_alphanumeric()||matches!(x,b'.'|b'-'|b'_'))).unwrap_or("?"),"elapsed_ms":start.elapsed().as_millis() as u64,"capabilities_ok":true,"connection":c.evidence(before)?}))
 }
-fn github()->R<Value>{
+pub fn github()->R<Value>{
     let route=crate::network::route_now()?;
     let c=crate::network::build_probe(builder().redirect(reqwest::redirect::Policy::none()),&route)?;
     let before=c.verified_dials();let start=Instant::now();
@@ -49,8 +49,10 @@ pub fn run(dir:&Path)->R<bool>{
     let same=before==after;
     let dual=before["ethernet_up"].as_u64().unwrap_or(0)>0&&before["wifi_up"].as_u64().unwrap_or(0)>0;
     let wifi=dual&&pref&&same&&g["connection"]["route"]=="wifi_ipv4"&&h["connection"]["route"]=="wifi_ipv4"&&g["ok"]==true&&h["ok"]==true;
-    let ok=g["ok"]==true&&h["ok"]==true&&same&&before["enumeration_ok"]==true&&(!dual||!pref||wifi);
-    let out=json!({"ok":ok,"version":env!("CARGO_PKG_VERSION"),"timestamp_utc":chrono::Utc::now().to_rfc3339(),"prefer_wifi":pref,"network_mode":crate::network::mode(),"fallback_when_wifi_absent":crate::network::fallback(),"adapters_before":before,"adapters_after":after,"gateway":g,"github":h,"dual_interface_wifi_evidence":wifi,"live_business_writes":false,"windows_network_changes":false,"field_acceptance":"NOT_ASSESSED","working_set_bytes":crate::diagnostics::ram()});
+    let services_ok=g["ok"]==true&&h["ok"]==true;
+    let proxy_ok=crate::network::mode()==2&&g["connection"]["route"]=="approved_proxy"&&h["connection"]["route"]=="approved_proxy";
+    let ok=services_ok&&same&&before["enumeration_ok"]==true&&(!dual||!pref||wifi||proxy_ok);
+    let out=json!({"ok":ok,"version":env!("CARGO_PKG_VERSION"),"timestamp_utc":chrono::Utc::now().to_rfc3339(),"prefer_wifi":pref,"network_mode":crate::network::mode(),"fallback_when_wifi_absent":crate::network::fallback(),"adapters_before":before,"adapters_after":after,"gateway":g,"github":h,"dual_interface_wifi_evidence":wifi,"services_ok":services_ok,"external_proxy_interface_verified":false,"live_business_writes":false,"windows_network_changes":false,"field_acceptance":"NOT_ASSESSED","working_set_bytes":crate::diagnostics::ram()});
     let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(dir.join("network-result.json")).map_err(|_|"Không tạo được file kết quả")?;
     f.write_all(&serde_json::to_vec_pretty(&out).map_err(|_|"Không tạo được JSON")?).map_err(|_|"Không ghi được kết quả")?;
     f.sync_all().map_err(|_|"Không lưu được kết quả")?;

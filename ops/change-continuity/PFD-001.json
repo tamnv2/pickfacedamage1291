@@ -3,10 +3,10 @@
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
   "working_branch": "pfd020-v226-network",
-  "pr": null,
+  "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E119",
+  "last_checkpoint": "PFD-001-E120",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2252,6 +2252,24 @@
       "next_action": "Run exact Windows/Gateway/JS candidate checks; inspect real dual-network test before official publication.",
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.5"
+      ]
+    },
+    {
+      "id": "PFD-001-E120",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 source follow-up and draft PR #31",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Initial candidate fdb3623 committed/read back; first CI gateway and JS/continuity PASS, Windows still building at observation.",
+        "Separate network diagnostic folder avoids opening business/OWNER logs; service alias and DNS/TCP/policy codes only, bounded local retention; UI probe checks both Gateway and GitHub and labels external proxy interface unverified.",
+        "Physical Wi-Fi, Firebase authentication, write replay and resource measurements not assessed; no backend changes or official publication."
+      ],
+      "next_action": "Exact new HEAD CI and real dual-network acceptance; verify before release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48015529297"
       ]
     }
   ],

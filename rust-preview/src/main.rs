@@ -78,10 +78,10 @@ fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::de
 }
 #[cfg(test)]mod ui_evidence;
 fn probe()->Result<String,String>{
- let r=network_check::gateway()?;
- let e=&r["connection"];
- let route=if e["route"]=="wifi_ipv4"{format!("Wi-Fi IPv4 | {} kết nối TCP đã xác minh",e["verified_new_tcp_dials"].as_u64().unwrap_or(0))}else{"Mạng mặc định".into()};
- Ok(format!("Gateway {} | {} ms | {}",r["gateway_version"].as_str().unwrap_or("?"),r["elapsed_ms"].as_u64().unwrap_or(0),route))
+ let describe=|name:&str,result:Result<serde_json::Value,String>|->String{
+  match result{Ok(r)=>{let e=&r["connection"];let route=match e["route"].as_str(){Some("wifi_ipv4")=>"Wi-Fi IPv4 đã xác minh socket",Some("approved_proxy")=>"Proxy loopback (chưa xác minh card vật lý)",_=>"Mạng mặc định (chưa xác minh card)"};format!("{name}: OK · {} ms · {route}",r["elapsed_ms"].as_u64().unwrap_or(0))},Err(e)=>format!("{name}: {e}")}
+ };
+ let g=network_check::gateway();let h=network_check::github();let ok=g.is_ok()&&h.is_ok();let message=format!("{} | {}",describe("Gateway",g),describe("GitHub",h));if ok{Ok(message)}else{Err(message)}
 }
 struct App{tray:Option<tray::Tray>,tray_status:String,hidden:bool,allow_close:bool,exit_confirm:bool,autostart:bool,owner:device_admin::Panel,live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String,was_logged_in:bool}
 impl eframe::App for App{

@@ -133,7 +133,11 @@ fn launcher_proxy()->R<String>{
 pub fn log_dir()->R<std::path::PathBuf>{
     let p=crate::storage::path("logs")?;
     std::fs::create_dir_all(&p).map_err(|_|"Không tạo được thư mục log")?;
-    let p=crate::storage::path("logs")?;
+    let p=crate::storage::path("logs")?.join("network-diagnostics");
+    std::fs::create_dir_all(&p).map_err(|_|"Không tạo được thư mục chẩn đoán mạng")?;
+    let m=std::fs::symlink_metadata(&p).map_err(|_|"Không kiểm tra được thư mục chẩn đoán")?;
+    if !m.is_dir()||m.file_type().is_symlink(){return Err("Thư mục chẩn đoán không hợp lệ".into())}
+    #[cfg(windows)] {use std::os::windows::fs::MetadataExt;if m.file_attributes()&0x400!=0{return Err("Thư mục chẩn đoán là reparse point".into())}}
     Ok(p)
 }
 fn safe_log_file(p:&std::path::Path)->bool{
@@ -162,7 +166,9 @@ pub fn event(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Opt
     if writeln!(f,"{}",serde_json::json!({"time":chrono::Utc::now().to_rfc3339(),"version":env!("CARGO_PKG_VERSION"),"stage":stage,"code":code,"number":number,"elapsed_ms":elapsed})).is_ok(){seen.insert(key,now);}
 }
 pub fn http_error(service:&'static str,e:&reqwest::Error){
-    event(service,if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
+    let mut cause=std::error::Error::source(e);let mut tls=false;
+    while let Some(c)=cause{if c.downcast_ref::<rustls::Error>().is_some(){tls=true;break}cause=c.source();}
+    event(service,if tls{"TLS_FAILED"}else if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
 }
 pub fn http_status(service:&'static str,status:reqwest::StatusCode,started:Instant){
     event(service,if status.is_success(){"HTTP_RESPONSE"}else{"HTTP_ERROR"},Some(status.as_u16() as u32),Some(started.elapsed().as_millis() as u64));
@@ -187,10 +193,12 @@ fn direct_policy(approved_launcher:bool)->R<()>{
     let mut ie=IeProxy{auto_detect:0,pac:null_mut(),proxy:null_mut(),bypass:null_mut()};
     let ie_ok=unsafe{WinHttpGetIEProxyConfigForCurrentUser(&mut ie)}!=0;
     let ie_proxy=ie.auto_detect!=0||!ie.pac.is_null()||!ie.proxy.is_null();
+    if ie_ok{event("POLICY","WINDOWS_AUTO_DETECT",Some((ie.auto_detect!=0) as u32),None);event("POLICY","WINDOWS_PAC_CONFIGURED",Some((!ie.pac.is_null()) as u32),None);event("POLICY","WINDOWS_EXPLICIT_PROXY",Some((!ie.proxy.is_null()) as u32),None);}
     for p in [ie.pac,ie.proxy,ie.bypass]{if !p.is_null(){unsafe{GlobalFree(p.cast());}}}
     let mut http=WinHttpProxy{access_type:0,proxy:null_mut(),bypass:null_mut()};
     let http_ok=unsafe{WinHttpGetDefaultProxyConfiguration(&mut http)}!=0;
     let http_proxy=http.access_type!=1||!http.proxy.is_null();
+    if http_ok{event("POLICY","WINHTTP_PROXY_ACCESS_TYPE",Some(http.access_type),None);}
     for p in [http.proxy,http.bypass]{if !p.is_null(){unsafe{GlobalFree(p.cast());}}}
     event("POLICY",if !ie_ok||!http_ok{"WINDOWS_PROXY_UNKNOWN"}else if ie_proxy||http_proxy{"WINDOWS_PROXY_OR_PAC"}else{"DIRECT_POLICY_CLEAR"},None,None);
     if !ie_ok||!http_ok||ie_proxy||http_proxy{
@@ -239,6 +247,13 @@ impl Resolver{
 }
 // Fixed project endpoints only, including the existing approved redirect hosts.
 // No arbitrary URLs, ports, public listener, HTTP forward proxy, or TLS interception.
+fn service(host:&str)->&'static str{match host{
+    "script.google.com"|"script.googleusercontent.com"=>"GATEWAY_TCP",
+    "securetoken.googleapis.com"|"identitytoolkit.googleapis.com"=>"FIREBASE_AUTH_TCP",
+    "pickface-damage-1291-default-rtdb.asia-southeast1.firebasedatabase.app"=>"FIREBASE_RTDB_TCP",
+    "api.github.com"|"github.com"|"release-assets.githubusercontent.com"|"objects.githubusercontent.com"=>"GITHUB_TCP",
+    _=>"UNKNOWN_TCP"
+}}
 fn allowed(host:&str)->bool{
     matches!(host,
         "script.google.com"|"script.googleusercontent.com"|
@@ -313,19 +328,20 @@ async fn bound(_: &Adapter,_:SocketAddrV4)->io::Result<TcpStream>{Err(io::Error:
 async fn connect(a:&Adapter,host:&str)->io::Result<TcpStream>{
     // Revalidate the generation at every actual TCP dial. Never silently route
     // through Ethernet after a Wi-Fi-selected connection fails.
-    if route_now().ok()!=Some(Route::Wifi(a.clone())){return Err(io::Error::other("NETWORK_CHANGED"))}
+    let group=service(host);
+    if route_now().ok()!=Some(Route::Wifi(a.clone())){event(group,"NETWORK_CHANGED_BEFORE_DNS",None,None);return Err(io::Error::other("NETWORK_CHANGED"))}
     let start=Instant::now();
-    let ips=tokio::net::lookup_host((host,443)).await.map_err(|e|{event("DNS","RESOLUTION_FAILED",e.raw_os_error().map(|v|v as u32),Some(start.elapsed().as_millis() as u64));e})?;
+    let ips=tokio::net::lookup_host((host,443)).await.map_err(|e|{event(group,"DNS_RESOLUTION_FAILED",e.raw_os_error().map(|v|v as u32),Some(start.elapsed().as_millis() as u64));e})?;
     let ips:Vec<_>=ips.collect();
     let eligible=ips.iter().filter(|x|matches!(x,SocketAddr::V4(v) if destination(*v.ip()))).count();
-    event("DNS",if eligible==0{"NO_ALLOWED_PUBLIC_IPV4"}else{"ALLOWED_IPV4_COUNT"},Some(eligible as u32),Some(start.elapsed().as_millis() as u64));
-    if route_now().ok()!=Some(Route::Wifi(a.clone())){return Err(io::Error::other("NETWORK_CHANGED"))}
+    event(group,if eligible==0{"DNS_NO_ALLOWED_PUBLIC_IPV4"}else{"DNS_ALLOWED_IPV4_COUNT"},Some(eligible as u32),Some(start.elapsed().as_millis() as u64));
+    if route_now().ok()!=Some(Route::Wifi(a.clone())){event(group,"NETWORK_CHANGED_AFTER_DNS",None,None);return Err(io::Error::other("NETWORK_CHANGED"))}
     let mut last=io::Error::other("DNS_FAILED");
     for addr in ips.into_iter().filter_map(|x|match x{SocketAddr::V4(v) if destination(*v.ip())=>Some(v),_=>None}).take(8){
         match tokio::time::timeout(Duration::from_secs(3),bound(a,addr)).await{
-            Ok(Ok(s))=>{event("TCP","WIFI_INTERFACE_AND_SOURCE_MATCH",None,Some(start.elapsed().as_millis() as u64));return Ok(s)},
-            Ok(Err(e))=>{event("TCP",if e.to_string()=="INTERFACE_MISMATCH"{"INTERFACE_MISMATCH"}else if e.to_string()=="SOURCE_IP_MISMATCH"{"SOURCE_IP_MISMATCH"}else{"DIAL_FAILED"},e.raw_os_error().map(|v|v as u32),None);last=e},
-            Err(_)=>{event("TCP","DIAL_TIMEOUT",None,None);last=io::Error::new(io::ErrorKind::TimedOut,"TCP_TIMEOUT")},
+            Ok(Ok(s))=>{event(group,"WIFI_INTERFACE_AND_SOURCE_MATCH",None,Some(start.elapsed().as_millis() as u64));return Ok(s)},
+            Ok(Err(e))=>{event(group,if e.to_string()=="INTERFACE_MISMATCH"{"INTERFACE_MISMATCH"}else if e.to_string()=="SOURCE_IP_MISMATCH"{"SOURCE_IP_MISMATCH"}else{"DIAL_FAILED"},e.raw_os_error().map(|v|v as u32),None);last=e},
+            Err(_)=>{event(group,"DIAL_TIMEOUT",None,None);last=io::Error::new(io::ErrorKind::TimedOut,"TCP_TIMEOUT")},
         }
     }
     Err(last)
@@ -345,7 +361,7 @@ async fn tunnel(mut downstream:TcpStream,a:Adapter,auth:Arc<str>,verified:Arc<At
     };
     let mut upstream=match tokio::time::timeout(Duration::from_secs(7),connect(&a,&host)).await{
         Ok(Ok(s))=>s,
-        _=>{event("CONNECT","UPSTREAM_FAILED",None,None);downstream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;return Ok(())}
+        _=>{event(service(&host),"CONNECT_UPSTREAM_FAILED",None,None);downstream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;return Ok(())}
     };
     verified.fetch_add(1,Ordering::Relaxed);
     downstream.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n").await?;
