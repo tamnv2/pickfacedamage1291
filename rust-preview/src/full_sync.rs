@@ -24,7 +24,7 @@ fn valid_file(p:&Path,sha:&str,size:Option<u64>)->bool{
  loop{match f.read(&mut buf){Ok(0)=>break,Ok(n)=>h.update(&buf[..n]),Err(_)=>return false}}
  format!("{:x}",h.finalize())==sha.to_lowercase()
 }
-fn atomic(p:&Path,bytes:&[u8])->R<()>{if p.exists(){checked_meta(p)?;}let tmp=p.with_extension(format!("tmp-{}",uuid::Uuid::new_v4().simple()));let result=(||{let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(err)?;f.write_all(bytes).map_err(err)?;f.sync_all().map_err(err)?;drop(f);fs::rename(&tmp,p).map_err(err)})();if result.is_err(){let _=fs::remove_file(&tmp);}result}
+fn atomic(p:&Path,bytes:&[u8])->R<()>{if p.exists(){checked_meta(p)?;}let tmp=p.with_extension(format!("tmp-{}",uuid::Uuid::new_v4().simple()));let result=(||{let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(err)?;f.write_all(bytes).map_err(err)?;f.sync_all().map_err(err)?;drop(f);crate::secure::replace(&tmp,p)})();if result.is_err(){let _=fs::remove_file(&tmp);}result}
 pub fn enabled(uid:&str)->bool{root(uid).ok().and_then(|p|checked_meta(&p.join("full-sync.enabled")).ok()).is_some_and(|m|m.is_file())}
 pub fn pin(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.pinned"),b"full-sync-v222")}
 pub fn enable(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.enabled"),b"full-sync-v222")}

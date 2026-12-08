@@ -35,6 +35,7 @@ pub fn ram()->Option<u64>{
 #[cfg(not(windows))]pub fn ram()->Option<u64>{None}
 pub fn human(n:u64)->String{if n>=1024*1024{format!("{:.2} MB",n as f64/1048576.)}else if n>=1024{format!("{:.2} KB",n as f64/1024.)}else{format!("{n} B")}}
 pub fn resources()->R<Value>{let inv=crate::storage::inventory()?;let mut database=0u64;let mut images=0u64;let mut logs=0u64;for row in inv["groups"].as_array().into_iter().flatten(){let n=row["bytes"].as_u64().unwrap_or(0);match row["id"].as_str().unwrap_or(""){"queue"|"cache"|"archive"=>database=database.saturating_add(n),"originals"|"drafts"|"image-cache"=>images=images.saturating_add(n),"logs"=>logs=n,_=>{}}}Ok(json!({"total":inv["total"],"database":database,"images":images,"logs":logs,"ram":ram()}))}
+pub fn storage_snapshot()->R<Value>{let mut v=crate::storage::inventory()?;v["ram_bytes"]=json!(ram());v["measured_at"]=json!(chrono::Utc::now().to_rfc3339());Ok(v)}
 pub fn open_dir(p:&Path)->R<()>{std::fs::create_dir_all(p).map_err(err)?;std::process::Command::new("explorer.exe").arg(p).spawn().map_err(err)?;Ok(())}
 pub fn open_url(url:&str)->R<()>{if !matches!(url,"https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC"|"https://drive.google.com/drive/folders/1Z19VgAAmCN1u7z_xSSztx9IVuq3kFSlK"|"https://github.com/tamnv2/pickfacedamage1291/releases"){return Err("URL ngoài phạm vi".into())}std::process::Command::new("explorer.exe").arg(url).spawn().map_err(err)?;Ok(())}
 struct Meter{v:Value,last:std::time::Instant,persist:bool}
