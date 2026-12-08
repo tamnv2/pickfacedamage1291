@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E122",
+  "last_checkpoint": "PFD-001-E123",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2304,6 +2304,25 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ]
+    },
+    {
+      "id": "PFD-001-E123",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 audit follow-up to E122; candidate-only gate",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER requests exact CI PASS, whole PR audit, candidate artifact and SHA256; no merge/release before field acceptance.",
+        "Reviewed diff scope: no backend, Firebase, Google Drive/Cloud, permission or existing release modifications. Added closed diagnostic vocabulary and explicit group, exact pre-write 512 KiB segment bound, rotation/secret rejection tests, explicit proxy rejection in system/fallback if launcher loopback would be inherited, and CI prints EXE hash/source SHA/size.",
+        "Windows PAC or auto-discovery remains fail-closed for custom Wi-Fi routes; field test must distinguish policy rejection from physical Wi-Fi success. No forced workaround or unverified field claim."
+      ],
+      "next_action": "Exact HEAD Windows/Gateway/JS/continuity tests and artifact SHA; keep PR draft pending DC field evidence.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/d49f5a504a84b4457e30a40c9dda5f63b82c602c"
+      ],
+      "supersedes": "PFD-001-E122"
     }
   ],
   "resume": {

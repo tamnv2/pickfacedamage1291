@@ -158,26 +158,50 @@ fn update_summary(stage:&'static str,code:&'static str,number:Option<u32>,elapse
     let key=match stage{"ROUTE"=>"route","GATEWAY"|"GATEWAY_PROBE"=>"gateway","FIREBASE_AUTH"|"FIREBASE_RTDB"=>"firebase","GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"=>"github",_=>return};
     if let Ok(mut m)=summary_cell().lock(){m.insert(key,serde_json::json!({"code":code,"number":number,"elapsed_ms":elapsed,"time":chrono::Utc::now().to_rfc3339()}));}
 }
-static LOG_LOCK:OnceLock<Mutex<std::collections::BTreeMap<(&'static str,&'static str,Option<u32>),Instant>>>=OnceLock::new();
-pub fn event(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Option<u64>){
+// Closed vocabulary: even a future caller cannot accidentally write an arbitrary
+// string (URL, raw error, credential, IP or record) to this diagnostic stream.
+fn log_group(stage:&str,code:&str)->Option<&'static str>{
+    if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"){return None}
+    if !matches!(code,
+        "SYSTEM"|"WIFI_DIRECT"|"WIFI_PROXY"|"ENV_PROXY_PRESENT"|"WINDOWS_AUTO_DETECT"|"WINDOWS_PAC_CONFIGURED"|"WINDOWS_EXPLICIT_PROXY"|"WINHTTP_PROXY_ACCESS_TYPE"|"WINDOWS_PROXY_UNKNOWN"|"WINDOWS_PROXY_OR_PAC"|"DIRECT_POLICY_CLEAR"|
+        "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"CLIENT_BUILD_FAILED"|
+        "NETWORK_CHANGED_BEFORE_DNS"|"DNS_RESOLUTION_FAILED"|"DNS_NO_ALLOWED_PUBLIC_IPV4"|"DNS_ALLOWED_IPV4_COUNT"|"NETWORK_CHANGED_AFTER_DNS"|"WIFI_INTERFACE_AND_SOURCE_MATCH"|"INTERFACE_MISMATCH"|"SOURCE_IP_MISMATCH"|"DIAL_FAILED"|"DIAL_TIMEOUT"|"DESTINATION_OR_AUTH_REJECTED"|"CONNECT_UPSTREAM_FAILED"|
+        "TLS_FAILED"|"TLS_VERIFIED_HTTP_RESPONSE"|"HTTP_TIMEOUT"|"CONNECT_OR_TLS_FAILED"|"REDIRECT_REJECTED"|"BODY_FAILED"|"DECODE_FAILED"|"HTTP_FAILED"|"SERVICE_ACCESS_DENIED"|"PROXY_AUTH_REQUIRED"|"RATE_LIMITED"|"HTTP_RESPONSE"|"HTTP_ERROR"|"BUSINESS_RESPONSE_OK"|"BUSINESS_RESPONSE_DENIED"|
+        "IMAGE_READ"|"REPORT_WRITE"|"SYNC_READ"|"SKU"|"AUTH"|"OTHER"){return None}
+    Some(if code.starts_with("DNS_"){"DNS"}else if code=="TLS_FAILED"||code=="TLS_VERIFIED_HTTP_RESPONSE"{"TLS"}else if code=="PROXY_AUTH_REQUIRED"{"PROXY"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
+}
+fn record(stage:&str,code:&str,number:Option<u32>,elapsed:Option<u64>)->Option<Vec<u8>>{
+    let group=log_group(stage,code)?;
+    let mut bytes=serde_json::to_vec(&serde_json::json!({"time":chrono::Utc::now().to_rfc3339(),"version":env!("CARGO_PKG_VERSION"),"group":group,"stage":stage,"code":code,"number":number,"elapsed_ms":elapsed})).ok()?;
+    bytes.push(b'\n');Some(bytes)
+}
+const LOG_SEGMENT:u64=512*1024;
+fn append_record(dir:&std::path::Path,bytes:&[u8])->io::Result<()>{
     use std::io::Write;
     use fs2::FileExt;
+    let file=dir.join("network-current.jsonl");let previous=dir.join("network-previous.jsonl");let lock=dir.join("network.lock");
+    if ![&file,&previous,&lock].iter().all(|p|safe_log_file(p)){return Err(io::Error::other("unsafe diagnostic path"))}
+    if bytes.len() as u64>LOG_SEGMENT{return Err(io::Error::other("record too large"))}
+    let l=std::fs::OpenOptions::new().create(true).read(true).write(true).truncate(false).open(lock)?;
+    l.try_lock_exclusive()?;
+    if file.metadata().is_ok_and(|m|m.len().saturating_add(bytes.len() as u64)>LOG_SEGMENT){
+        crate::secure::replace(&file,&previous).map_err(io::Error::other)?;
+    }
+    let mut f=std::fs::OpenOptions::new().create(true).append(true).open(file)?;
+    f.write_all(bytes)
+}
+static LOG_LOCK:OnceLock<Mutex<std::collections::BTreeMap<(&'static str,&'static str,Option<u32>),Instant>>>=OnceLock::new();
+pub fn event(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Option<u64>){
+    if log_group(stage,code).is_none(){return}
     let Ok(mut seen)=LOG_LOCK.get_or_init(||Mutex::new(std::collections::BTreeMap::new())).lock()else{return};
     let now=Instant::now();let key=(stage,code,number);
-    if seen.get(&key).is_some_and(|t|now.duration_since(*t)<Duration::from_secs(10)){
-        // A later different result must never leave a stale status in the UI.
-        update_summary(stage,code,number,elapsed);return
-    }
+    // Deduplicate only consecutive results for a stage; preserve transitions.
+    let latest=seen.iter().filter(|((s,_,_),_)|*s==stage).max_by_key(|(_,t)|*t).map(|(k,t)|(*k,*t));
+    if let Some((last,t))=latest{if last==key&&now.duration_since(t)<Duration::from_secs(10){update_summary(stage,code,number,elapsed);return}}
     update_summary(stage,code,number,elapsed);
     if seen.len()>256{seen.retain(|_,t|now.duration_since(*t)<Duration::from_secs(10));if seen.len()>256{seen.clear();}}
-    let Ok(dir)=log_dir()else{return};
-    let file=dir.join("network-current.jsonl");let previous=dir.join("network-previous.jsonl");let lock=dir.join("network.lock");
-    if ![&file,&previous,&lock].iter().all(|p|safe_log_file(p)){return}
-    let Ok(l)=std::fs::OpenOptions::new().create(true).read(true).write(true).truncate(false).open(lock)else{return};
-    if l.try_lock_exclusive().is_err(){return}
-    if file.metadata().is_ok_and(|m|m.len()>=512*1024)&&crate::secure::replace(&file,&previous).is_err(){return}
-    let Ok(mut f)=std::fs::OpenOptions::new().create(true).append(true).open(file)else{return};
-    if writeln!(f,"{}",serde_json::json!({"time":chrono::Utc::now().to_rfc3339(),"version":env!("CARGO_PKG_VERSION"),"stage":stage,"code":code,"number":number,"elapsed_ms":elapsed})).is_ok(){seen.insert(key,now);}
+    let (Ok(dir),Some(bytes))=(log_dir(),record(stage,code,number,elapsed))else{return};
+    if append_record(&dir,&bytes).is_ok(){seen.insert(key,now);}
 }
 pub fn http_error(service:&'static str,e:&reqwest::Error){
     let mut cause=std::error::Error::source(e);let mut tls=false;
@@ -185,6 +209,8 @@ pub fn http_error(service:&'static str,e:&reqwest::Error){
     event(service,if tls{"TLS_FAILED"}else if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
 }
 pub fn http_status(service:&'static str,status:reqwest::StatusCode,started:Instant){
+    // HTTP status is obtained only after reqwest validated the HTTPS connection.
+    event(service,"TLS_VERIFIED_HTTP_RESPONSE",None,None);
     event(service,match status.as_u16(){401|403=>"SERVICE_ACCESS_DENIED",407=>"PROXY_AUTH_REQUIRED",429=>"RATE_LIMITED",_ if status.is_success()=>"HTTP_RESPONSE",_=>"HTTP_ERROR"},Some(status.as_u16() as u32),Some(started.elapsed().as_millis() as u64));
 }
 // Respect configured corporate proxies rather than replacing them with the
@@ -222,21 +248,32 @@ fn direct_policy(approved_launcher:bool)->R<()>{
 }
 #[cfg(not(windows))]
 fn direct_policy(_:bool)->R<()>{Err("Windows only".into())}
+// A launcher-supplied loopback is never implicitly selected by reqwest in
+// system/fallback mode. Select the approved proxy mode explicitly, or restart
+// outside the launcher; do not silently replace the IT system proxy/PAC.
+fn system_route(code:&'static str)->R<Route>{
+    if PROXY_ENV.iter().any(|k|std::env::var(k).ok().as_deref().and_then(parse_proxy).is_some()){
+        event("PROXY","POLICY_REJECTED",None,None);event("ROUTE","PROXY_POLICY_REJECTED",None,None);
+        return Err("PROXY_POLICY: Mở EXE trực tiếp để sử dụng mạng mặc định; proxy loopback cần chọn chế độ rõ ràng".into())
+    }
+    event("ROUTE",code,None,None);Ok(Route::SystemDefault)
+}
 fn route_error(e:String)->String{format!("NETWORK_UNAVAILABLE: {e}")}
 pub fn route_now()->R<Route>{route_now_inner().map_err(route_error)}
 fn route_now_inner()->R<Route>{
     let cfg=options().load(Ordering::Acquire);let m=cfg&3;let allow_fallback=cfg&4!=0;
-    if m==0{event("ROUTE","SYSTEM_DEFAULT",None,None);return Ok(Route::SystemDefault)}
+    if m==0{return system_route("SYSTEM_DEFAULT")}
     let a=interfaces().map_err(|e|{event("ADAPTER","ENUM_FAILED",None,None);event("ROUTE","ADAPTER_ENUM_FAILED",None,None);e})?;
     let wifi=a.iter().filter(|v|v.kind==71).count();
     let ethernet=a.iter().filter(|v|v.kind==6).count();
     event("ADAPTER","WIFI_UP",Some(wifi as u32),None);
     event("ADAPTER","ETHERNET_UP",Some(ethernet as u32),None);
-    if wifi==0&&allow_fallback{event("ROUTE","SYSTEM_FALLBACK_WIFI_ABSENT",None,None);return Ok(Route::SystemDefault)}
+    if wifi==0&&allow_fallback{return system_route("SYSTEM_FALLBACK_WIFI_ABSENT")}
     let route=choose(true,&a).map_err(|e|{event("ROUTE",if e.starts_with("WIFI_AMBIGUOUS"){"WIFI_AMBIGUOUS"}else{"WIFI_UNAVAILABLE"},None,None);e})?;
     if m==2{
         let proxy=launcher_proxy().map_err(|e|{event("PROXY",if e.starts_with("PROXY_NOT_CONFIGURED"){"NOT_CONFIGURED"}else{"POLICY_REJECTED"},None,None);event("ROUTE","PROXY_UNAVAILABLE",None,None);e})?;
         direct_policy(true).map_err(|e|{event("ROUTE","PROXY_POLICY_REJECTED",None,None);e})?;
+        event("PROXY","LOOPBACK_PROXY_SELECTED",None,None);
         event("ROUTE","APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE",None,None);
         return Ok(Route::ApprovedProxy(proxy));
     }
@@ -476,6 +513,28 @@ mod tests{
         assert!(choose(true,&[wifi.clone(),wifi,eth.clone()]).is_err());
         assert!(choose(true,&[iface(71,&[]),eth.clone()]).is_err());
         assert!(choose(true,&[iface(71,&[Ipv4Addr::new(192,168,1,1),Ipv4Addr::new(192,168,1,2)]),eth]).is_err());
+    }
+    #[test]fn diagnostic_schema_and_closed_vocabulary(){
+        for (stage,code,group) in [("ADAPTER","WIFI_UP","ADAPTER"),("ROUTE","WIFI_DIRECT_SELECTED","ROUTE"),("POLICY","WINDOWS_PAC_CONFIGURED","POLICY"),("PROXY","LOOPBACK_PROXY_SELECTED","PROXY"),("GATEWAY_TCP","DNS_ALLOWED_IPV4_COUNT","DNS"),("GATEWAY_TCP","WIFI_INTERFACE_AND_SOURCE_MATCH","TCP"),("GITHUB_API","TLS_VERIFIED_HTTP_RESPONSE","TLS"),("GATEWAY","BUSINESS_RESPONSE_OK","GATEWAY"),("FIREBASE_AUTH","HTTP_RESPONSE","FIREBASE"),("GITHUB_API","HTTP_RESPONSE","GITHUB")]{
+            let bytes=record(stage,code,Some(1),Some(12)).unwrap();let v:serde_json::Value=serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(v["group"],group);assert_eq!(v["stage"],stage);assert_eq!(v["code"],code);
+            assert_eq!(v.as_object().unwrap().len(),7);
+        }
+        for bad in ["https://example.invalid/?token=synthetic","192.0.2.1","password=synthetic","REPORT_1234"]{assert!(record("GATEWAY",bad,None,None).is_none());assert!(record(bad,"HTTP_RESPONSE",None,None).is_none());}
+    }
+    #[cfg(windows)]
+    #[test]fn diagnostic_rotation_exact_limit(){
+        let d=tempfile::tempdir().unwrap();let p=d.path();let a=p.join("network-current.jsonl");let b=p.join("network-previous.jsonl");
+        let bytes=record("GATEWAY","HTTP_RESPONSE",Some(200),Some(10)).unwrap();
+        std::fs::write(&a,vec![b'x';LOG_SEGMENT as usize-1]).unwrap();
+        std::fs::write(&b,vec![b'y';17]).unwrap();
+        append_record(p,&bytes).unwrap();
+        assert_eq!(std::fs::metadata(&b).unwrap().len(),LOG_SEGMENT-1);
+        assert_eq!(std::fs::read(&a).unwrap(),bytes);
+        assert!(std::fs::metadata(&a).unwrap().len()+std::fs::metadata(&b).unwrap().len()<=2*LOG_SEGMENT);
+        std::fs::write(&a,vec![b'z';LOG_SEGMENT as usize]).unwrap();append_record(p,&bytes).unwrap();
+        assert_eq!(std::fs::metadata(&b).unwrap().len(),LOG_SEGMENT);assert_eq!(std::fs::read(&a).unwrap(),bytes);
+        assert_eq!(std::fs::read_dir(p).unwrap().filter_map(Result::ok).filter(|e|e.path().extension().and_then(|x|x.to_str())==Some("jsonl")).count(),2);
     }
     #[test]fn route_errors_keep_business_offline_contract(){
         for code in ["WIFI_UNAVAILABLE","PROXY_POLICY","PROXY_NOT_CONFIGURED","ADAPTER_ENUM_FAILED"]{let e=route_error(code.into());assert!(e.starts_with("NETWORK_UNAVAILABLE: "));assert!(e.ends_with(code));}

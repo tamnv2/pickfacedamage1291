@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PENDING",
+    "candidate_ci": "PENDING_AUDIT_CANDIDATE",
     "candidate_sha": null,
     "candidate_run": null,
     "previous_rust_release": {
@@ -139,7 +139,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E122"
+    "last_checkpoint": "PFD-001-E123"
   },
   "blockers": [
     "Physical dual-network and actual IT policy not verified."

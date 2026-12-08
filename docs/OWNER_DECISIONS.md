@@ -165,3 +165,5 @@ OWNER approves v2.2.5: approved ordinary machines may launch and enter/edit loca
 ## 2026-12-08 — PFD-020 (approved)
 
 OWNER approves v2.2.6 app-scoped Wi-Fi routing and detailed local network logs. Preserve IT proxy/PAC, TLS, offline queue and existing backend; explicit proxy selection only, explicit fallback only on absent Wi-Fi. No automatic log upload or credentials in public repository. Candidate CI and actual dual-interface field evidence required before official release.
+
+- PFD-020 follow-up: OWNER requests candidate-only 100% CI, diff/security audit, EXE artifact SHA-256 and a single DC field script; no merge or publication before field evidence. Do not bypass IT proxy/PAC or claim physical Wi-Fi from an external proxy.

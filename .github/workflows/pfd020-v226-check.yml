@@ -77,6 +77,11 @@ jobs:
           Copy-Item Cargo.lock (Join-Path $out 'Cargo.lock')
           $hash=(Get-FileHash (Join-Path $out 'PickfaceDamage1291.exe') -Algorithm SHA256).Hash.ToLower()
           "$hash  PickfaceDamage1291.exe" | Set-Content -Encoding ascii (Join-Path $out 'SHA256.txt')
+          Write-Output "PFD226_EXE_SHA256=$hash"
+          Write-Output "PFD226_SOURCE_SHA=$env:GITHUB_SHA"
+          Write-Output "PFD226_EXE_BYTES=$((Get-Item (Join-Path $out 'PickfaceDamage1291.exe')).Length)"
+          Get-Content (Join-Path $out 'selftest.json')
+          Get-Content (Join-Path $out 'tray-result.json')
       - uses: actions/upload-artifact@v4
         with:
           name: pfd-v226-verified-exe
