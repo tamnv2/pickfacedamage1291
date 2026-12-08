@@ -208,9 +208,9 @@ pub fn event(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Opt
     if append_record(&dir,&bytes).is_ok(){seen.insert(key,now);}
 }
 pub fn http_error(service:&'static str,e:&reqwest::Error){
-    let mut cause=std::error::Error::source(e);let mut tls=false;let mut cert=false;
-    while let Some(c)=cause{if let Some(err)=c.downcast_ref::<rustls::Error>(){tls=true;cert=matches!(err,rustls::Error::InvalidCertificate(_));break}cause=c.source();}
-    event(service,if cert{"TLS_CERTIFICATE_ERROR"}else if tls{"TLS_FAILED"}else if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
+    let mut cause=std::error::Error::source(e);let mut tls=false;let mut cert=false;let mut proxy_auth=e.status().is_some_and(|s|s.as_u16()==407);
+    while let Some(c)=cause{let msg=c.to_string().to_ascii_lowercase();if msg.contains("proxy authentication required")||msg.contains("407 proxy"){proxy_auth=true;}if let Some(err)=c.downcast_ref::<rustls::Error>(){tls=true;cert=matches!(err,rustls::Error::InvalidCertificate(_));break}cause=c.source();}
+    event(service,if proxy_auth{"PROXY_AUTH_REQUIRED"}else if cert{"TLS_CERTIFICATE_ERROR"}else if tls{"TLS_FAILED"}else if e.is_timeout(){"HTTP_TIMEOUT"}else if e.is_connect(){"CONNECT_OR_TLS_FAILED"}else if e.is_redirect(){"REDIRECT_REJECTED"}else if e.is_body(){"BODY_FAILED"}else if e.is_decode(){"DECODE_FAILED"}else{"HTTP_FAILED"},e.status().map(|v|v.as_u16() as u32),None);
 }
 pub fn http_status(service:&'static str,status:reqwest::StatusCode,started:Instant){
     // HTTP status is obtained only after reqwest validated the HTTPS connection.

@@ -115,7 +115,7 @@ mod os{
         let rc=unsafe{WinHttpGetProxyForUrlEx(resolver.0,url.as_ptr(),&mut opts,id)};
         let ok=rc==997&&rx.recv_timeout(Duration::from_secs(10)).ok()==Some(true);
         if let Ok(mut m)=waiters().lock(){m.remove(&id);}
-        if !ok{return Err("PAC resolution failed or timed out".into())}
+        if !ok{drop(resolver);return Err("PAC resolution failed or timed out".into())}
         let mut result=List(ResultList{count:0,entries:null_mut()});
         if unsafe{WinHttpGetProxyResult(resolver.0,&mut result.0)}!=0||result.0.count==0||result.0.entries.is_null(){return Err("PAC returned no route".into())}
         // Honor FIRST ordered result only. Never try DIRECT after proxy error.
@@ -135,17 +135,18 @@ mod os{
 enum Path{Direct(Route),Proxy(String)}
 #[derive(Default)]
 struct State{generation:Option<(Vec<Interface>,[u8;32],bool)>,cache:Vec<([u8;32],Instant,R<Decision>)>,clients:Vec<(Path,Arc<Managed>)>}
-pub struct Client{factory:Http,state:Mutex<State>,timeout:Duration}
+pub struct Client{factory:Http,state:Mutex<State>,timeout:Duration,receipt:Mutex<serde_json::Value>}
 impl Client{
     pub fn new(timeout:Duration)->R<Self>{
         let factory=Http::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().map_err(|_|"Không tạo được request builder")?;
-        Ok(Self{factory,state:Mutex::new(State::default()),timeout})
+        Ok(Self{factory,state:Mutex::new(State::default()),timeout,receipt:Mutex::new(serde_json::Value::Null)})
     }
     pub fn get(&self,u:impl IntoUrl)->Builder<'_>{self.request(Method::GET,u)}
     pub fn post(&self,u:impl IntoUrl)->Builder<'_>{self.request(Method::POST,u)}
     pub fn put(&self,u:impl IntoUrl)->Builder<'_>{self.request(Method::PUT,u)}
     fn request(&self,m:Method,u:impl IntoUrl)->Builder<'_>{Builder{owner:self,inner:self.factory.request(m,u)}}
-    fn select(&self,u:&Url,redirect:bool)->R<(Path,Arc<Managed>)>{
+    pub fn evidence(&self)->serde_json::Value{self.receipt.lock().map(|v|v.clone()).unwrap_or_default()}
+    fn select(&self,u:&Url,redirect:bool,fresh:bool)->R<(Path,Arc<Managed>)>{
         if !permitted(u){return Err("URL outside project transport scope".into())}
         let (pac,route,_)=stage(u);
         let result=(||->R<(Path,Arc<Managed>)>{
@@ -154,7 +155,7 @@ impl Client{
             let key:[u8;32]=Sha256::digest(u.as_str().as_bytes()).into();
             let mut state=self.state.lock().map_err(|_|"PAC cache unavailable")?;
             if state.generation.as_ref()!=Some(&generation){state.cache.clear();state.clients.clear();state.generation=Some(generation);}
-            state.cache.retain(|(_,t,v)|t.elapsed()<Duration::from_secs(if v.is_ok(){30}else{5}));
+            state.cache.retain(|(k,t,v)|(!fresh||*k!=key)&&t.elapsed()<Duration::from_secs(if v.is_ok(){30}else{5}));
             let decision=if let Some((_,_,d))=state.cache.iter().find(|(k,_,_)|*k==key){d.clone()}else{
                 network::event(pac,"PAC_RESOLUTION_STARTED",None,None);let now=Instant::now();let d=os::resolve(&cfg,u);
                 network::event(pac,if d.is_ok(){"PAC_RESOLUTION_SUCCESS"}else{"PAC_RESOLUTION_FAILED"},None,Some(now.elapsed().as_millis() as u64));
@@ -178,44 +179,60 @@ impl Client{
         let c=Arc::new(managed);if state.clients.len()>=4{state.clients.remove(0);}state.clients.push((path.clone(),c.clone()));Ok(c)
     }
     fn execute(&self,mut req:Request)->R<Response>{
-        let mut hops=0;
+        if let Ok(mut r)=self.receipt.lock(){*r=serde_json::Value::Null;}
+        let mut hops=Vec::new();
         loop{
             let u=req.url().clone();let (_,route,service)=stage(&u);
-            let (path,c)=self.select(&u,hops>0)?;
-            let start=Instant::now();
-            let before=c.verified_dials();
-            let code=match &path{Path::Proxy(_)=>"PAC_PROXY_ROUTE_SELECTED",Path::Direct(Route::Wifi(_))=>"DIRECT_WIFI_ROUTE_SELECTED",_=>"PAC_DIRECT_DEFAULT_SELECTED"};
+            let (path,c)=self.select(&u,!hops.is_empty(),false)?;
+            let start=Instant::now();let before=c.verified_dials();
+            let mut actual=match &path{Path::Proxy(_)=>"pac_proxy",Path::Direct(Route::Wifi(_))=>"wifi_selected_unverified",_=>"system_default"};
+            let code=match actual{"pac_proxy"=>"PAC_PROXY_ROUTE_SELECTED","wifi_selected_unverified"=>"DIRECT_WIFI_ROUTE_SELECTED",_=>"PAC_DIRECT_DEFAULT_SELECTED"};
             network::event(route,code,None,None);
-            // Do not retry a write, proxy error, certificate failure, or access
-            // denial on any other route. Only GET/HEAD connect errors on DIRECT
-            // are eligible after a fresh per-URL policy check.
-            let retry=if matches!(&path,Path::Direct(Route::Wifi(_)))&&matches!(*req.method(),Method::GET|Method::HEAD){req.try_clone()}else{None};
+            let method=req.method().clone();let accept=req.headers().get(reqwest::header::ACCEPT).cloned();
+            let safe_read=method==Method::GET||method==Method::HEAD;
+            let retry=if actual=="wifi_selected_unverified"&&safe_read{req.try_clone()}else{None};
             let response=match c.execute(req){
                 Ok(r)=>r,
                 Err(err)=>{
                     network::http_error(service,&err);
-                    let mut cause=std::error::Error::source(&err);let mut tls=false;while let Some(x)=cause{if x.downcast_ref::<rustls::Error>().is_some(){tls=true;break}cause=x.source();}
-                    if let Some(r)=retry.filter(|_|err.is_connect()&&!tls){
-                        let (path_now,_)=self.select(&u,false)?;
+                    // No alternate route after TLS/auth/policy denial. The only
+                    // automatic retry is a read-only request with DIRECT rechecked.
+                    let mut cause=std::error::Error::source(&err);let mut denied=false;
+                    while let Some(x)=cause{let msg=x.to_string().to_ascii_lowercase();if x.downcast_ref::<rustls::Error>().is_some()||msg.contains("certificate")||msg.contains("tls")||msg.contains("403")||msg.contains("407")||msg.contains("authentication"){denied=true;break}cause=x.source();}
+                    if let Some(r)=retry.filter(|_|err.is_connect()&&!denied){
+                        let (path_now,_)=self.select(&u,false,true)?;
                         if !matches!(path_now,Path::Direct(_)){return Err("PAC policy changed; no fallback".into())}
                         let c={let mut s=self.state.lock().map_err(|_|"Pool unavailable")?;self.pooled(&mut s,&Path::Direct(Route::SystemDefault))?};
-                        network::event(route,"FALLBACK_TO_DEFAULT_ROUTE",None,None);
+                        actual="system_default";network::event(route,"FALLBACK_TO_DEFAULT_ROUTE",None,None);
                         c.execute(r).map_err(|e|{network::http_error(service,&e);"NETWORK_UNAVAILABLE: Tuyến mặc định chưa phản hồi"})?
                     }else{return Err("NETWORK_UNAVAILABLE: HTTPS không phản hồi".into())}
                 }
             };
-            network::http_status(service,response.status(),start);
-            if response.status().is_success()&&matches!(&path,Path::Direct(Route::Wifi(_)))&&c.evidence(before).is_ok(){network::event(route,"WIFI_ROUTE_VERIFIED",None,Some(start.elapsed().as_millis() as u64));}
-            if !matches!(response.status().as_u16(),301|302|303|307|308){return Ok(response)}
-            if hops>=4{return Err("Redirect limit".into())}
+            let status=response.status().as_u16();network::http_status(service,response.status(),start);
+            if actual=="wifi_selected_unverified"&&status!=407&&c.evidence(before).is_ok(){
+                actual="wifi_ipv4";if response.status().is_success(){network::event(route,"WIFI_ROUTE_VERIFIED",None,Some(start.elapsed().as_millis() as u64));}
+            }
+            hops.push(serde_json::json!({"route":actual,"http_status":status,"tls_verified":status!=407}));
+            if !matches!(status,301|302|303|307|308){
+                if let Ok(mut r)=self.receipt.lock(){*r=receipt(&hops);}
+                return Ok(response)
+            }
+            if hops.len()>=5{return Err("Redirect limit".into())}
             let next=response.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).and_then(|v|u.join(v).ok()).ok_or("Redirect invalid")?;
             if !redirect_ok(&u,&next){return Err("Redirect outside service scope".into())}
-            // Gateway Apps Script returns 302/303 after POST. Never replay
-            // a streamed or non-idempotent write on 307/308.
-            if matches!(response.status().as_u16(),307|308){return Err("Redirect requires replay; refused".into())}
-            drop(response);req=self.factory.get(next).build().map_err(|_|"Redirect request invalid")?;hops+=1;
+            // Only read-only methods or the existing Apps Script POST->GET
+            // response retrieval are allowed. No replays of streamed writes.
+            let next_method=if safe_read{method}else if method==Method::POST&&route=="GATEWAY_ROUTE"&&matches!(status,302|303){Method::GET}else{return Err("Redirect requires unsafe replay; refused".into())};
+            drop(response);let mut b=self.factory.request(next_method,next);
+            if let Some(a)=accept{b=b.header(reqwest::header::ACCEPT,a);}
+            req=b.build().map_err(|_|"Redirect request invalid")?;
         }
     }
+}
+fn receipt(hops:&[serde_json::Value])->serde_json::Value{
+    let first=hops.first().and_then(|x|x["route"].as_str()).unwrap_or("unverified");
+    let route=if hops.iter().all(|x|x["route"]==first){first}else{"mixed"};
+    serde_json::json!({"route":route,"hops":hops,"tls_verified":!hops.is_empty()&&hops.iter().all(|x|x["tls_verified"]==true)})
 }
 pub struct Builder<'a>{owner:&'a Client,inner:RequestBuilder}
 impl<'a> Builder<'a>{
@@ -237,5 +254,6 @@ mod tests{
         assert!(!permitted(&Url::parse("https://user:pass@script.google.com").unwrap()));
         assert!(proxy_uri("proxy.example.invalid",8080,"http").is_ok());assert!(proxy_uri("user@host",80,"http").is_err());assert!(proxy_uri("host/path",80,"http").is_err());
     }
+    #[test]fn mixed_and_unverified_receipts(){use serde_json::json;let w=json!({"route":"wifi_ipv4","tls_verified":true});let p=json!({"route":"pac_proxy","tls_verified":true});assert_eq!(receipt(&[w.clone(),p])["route"],"mixed");assert_eq!(receipt(&[w])["route"],"wifi_ipv4");assert_eq!(receipt(&[json!({"route":"wifi_selected_unverified","tls_verified":false})])["tls_verified"],false);}
     #[test]fn url_cache_not_host_only(){let a=Sha256::digest(b"https://script.google.com/a");let b=Sha256::digest(b"https://script.google.com/b");assert_ne!(a,b);}
 }

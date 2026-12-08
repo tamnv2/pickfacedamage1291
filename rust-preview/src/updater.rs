@@ -48,8 +48,8 @@ fn extract_exe(bytes:&[u8])->R<Vec<u8>>{
 }
 pub(crate) fn check_counts(p:u64,e:u64,a:u64)->R<()>{if p==0&&e==0&&a==0{Ok(())}else{Err(format!("Rust còn chờ đồng bộ: {p} phiếu, {e} chỉnh sửa/xung đột, {a} nhật ký. Dữ liệu được giữ nguyên."))}}
 pub fn check_rust_queue()->R<()>{let q=crate::queue::Queue::open().map_err(|_|"Không đọc được CSDL hàng đợi Rust; giữ nguyên dữ liệu và chưa cập nhật".to_owned())?;let (p,e,a)=q.update_queue_counts().map_err(|_|"Không kiểm tra được hàng đợi Rust; chưa cập nhật".to_owned())?;check_counts(p,e,a)}
-pub fn stage(r:&Release)->R<()>{
- check_rust_queue()?;
+pub struct Prepared{pub tag:String,pub digest:String,exe:Vec<u8>}
+pub fn download(r:&Release)->R<Prepared>{
  let expected=format!("https://github.com/{REPO}/releases/download/{}/PickfaceDamage1291-win-x64-{}.zip",r.tag,r.tag);
  if r.url!=expected{return Err("URL cập nhật không hợp lệ".into())}
  crate::diagnostics::meter("github_download_requests",1);
@@ -59,7 +59,11 @@ pub fn stage(r:&Release)->R<()>{
  let mut bytes=vec![];res.take(r.size+1).read_to_end(&mut bytes).map_err(err)?;
  crate::diagnostics::meter("github_download_bytes",bytes.len() as u64);
  if bytes.len() as u64!=r.size||format!("{:x}",Sha256::digest(&bytes))!=r.digest{return Err("Kích thước hoặc SHA-256 ZIP không khớp; không cập nhật".into())}
- let exe=extract_exe(&bytes)?;
+ let exe=extract_exe(&bytes)?;Ok(Prepared{tag:r.tag.clone(),digest:r.digest.clone(),exe})
+}
+pub fn stage(r:&Release)->R<()>{check_rust_queue()?;stage_prepared(download(r)?)}
+pub fn stage_prepared(prepared:Prepared)->R<()>{
+ check_rust_queue()?;let exe=prepared.exe;
  let target=std::env::current_exe().map_err(err)?;
  let dir=target.parent().ok_or("Thiếu thư mục EXE")?;
  let id=uuid::Uuid::new_v4().simple().to_string();

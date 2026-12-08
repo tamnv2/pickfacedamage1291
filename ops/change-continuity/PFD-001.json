@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E129",
+  "last_checkpoint": "PFD-001-E130",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2448,6 +2448,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48023900375"
       ],
       "supersedes": "PFD-001-E128"
+    },
+    {
+      "id": "PFD-001-E130",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 tighten actual route evidence and separate download from install",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Per-request receipt now records safe route and status for each actual redirect hop, isolated per probe client; mixed routes not claimed as all-Wi-Fi. Fresh PAC resolution on read-only DIRECT fallback; no proxy/TLS/auth/access-denial fallback, no automatic writes replay.",
+        "Firebase Auth and RTDB read-only network checks use scoped URLs without credentials or reading business data; no new Firebase resources. HTTP status does not establish authenticated business operation.",
+        "Update download and SHA-256 validation moved to independent WebView worker; explicit final installation remains exclusive, rechecks local queue and draft safety. No forced restart during entry. Prepared executable held only in memory until install; no new cloud resources."
+      ],
+      "next_action": "Exact CI and artifact verification; DC authorized PAC and real business sync remain mandatory.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/baa89a60fe5f6b5bbf8339d142bce216ce134d8f"
+      ],
+      "supersedes": "PFD-001-E129"
     }
   ],
   "resume": {
@@ -2496,7 +2515,7 @@
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance."
     ],
     "in_progress": [
-      "PFD-020 E129 per-URL policy transport candidate source pending CI."
+      "PFD-020 E130 actual-hop receipt and download/installation separation pending exact CI."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
