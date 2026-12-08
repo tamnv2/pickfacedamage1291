@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E141",
+  "last_checkpoint": "PFD-001-E142",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2685,6 +2685,29 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/0c6755dcc403510b8168d5be6400fe7fc94bdd9d"
       ],
       "supersedes": "PFD-001-E140"
+    },
+    {
+      "id": "PFD-001-E142",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 E141 exact candidate CI and independent artifact readback",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": false,
+      "facts": [
+        "Workflow 48041464889 completed SUCCESS at exact E141 SHA; Windows 147391575169 and Gateway 147391574602 all steps passed. 74 Rust tests (3 lib + 71 bin), 71 Gateway tests, approved HTML/JS, WebView2 DOM, EXE selftest, tray lifecycle, artifact upload and prior memory guard 48041476889 PASS.",
+        "Three new tests passed: owner receipt transport vs credential classification, Gateway error no revoke, retry only verified Gateway redirect CONNECT failure. No live writes in selftest, tray or DOM receipts. No physical device test or independent clippy run. CI reports Node20 action deprecation advisory; no test failure.",
+        "Artifact 16159610692 independently downloaded; ZIP CRC and SHA256 verified (7567715 bytes, 0d585eddfd0b30d29e131a7da2be9d96b7bd6bb0cebfb329fa79780835de5fc9). EXE MZ, size 16976384 and SHA256 a7177591d9b2879114a4b2362bff9e1305c8320aaf9a99bd8524b29a3321b44c match workflow log and SHA256.txt. All three receipt JSON ok=true and live_writes=false.",
+        "Release 473524557 readback draft=true and points to E134, not E141. v2.2.5 official draft=false/prerelease=false; PR 31 remains draft/unmerged. No backend, permissions, release or source change in this checkpoint.",
+        "Physical DC OWNER and dual-network stability, authorized queue/reconnect acceptance still require actual device evidence; user continuation request is not FIELD_PASS or OWNER_PASS."
+      ],
+      "next_action": "Run exact E141 EXE at DC with both Ethernet and Wi-Fi; obtain OWNER success/failure, DNS/proxy diagnostics and authorized local queue/reconnect evidence; field acceptance then OWNER release confirmation. Do not publish E134 draft.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48041464889",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48041464889/artifacts/16159610692",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48041476889",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/20e7f88f21bdfc1ce248c515e7c2c63770538e81"
+      ],
+      "supersedes": "PFD-001-E141"
     }
   ],
   "resume": {
@@ -2732,19 +2755,20 @@
       "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED.",
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance.",
       "E134 exact source CI and independent artifact hash readback PASS; E135 draft staging workflow only.",
-      "E136 release draft and three exact verified assets staged; no publication."
+      "E136 release draft and three exact verified assets staged; no publication.",
+      "PFD-020 E141 exact source CI PASS (74 Rust/71 Gateway) and independently downloaded artifact ZIP/EXE readback verified; not released."
     ],
     "in_progress": [
-      "PFD-020 E141 source patch submitted, exact CI and field pending."
+      "E141 physical OWNER dual-network and queue field verification pending."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Physical dual-network field remains blocked: inconsistent configured resolver, confirmed proxy CONNECT 502 on Gateway response retrieval, OWNER success and queue replay not verified."
+      "E141 exact candidate CI and artifact readback PASS; physical DC network/OWNER/queue acceptance has not been supplied. Existing draft is E134 and must not be published as E141."
     ],
     "next_actions": [
-      "Verify exact candidate CI; inspect real DC OWNER and DNS/proxy evidence, then field and OWNER release gates."
+      "Run exact E141 EXE at DC with both Ethernet and Wi-Fi; obtain OWNER success/failure, DNS/proxy diagnostics and authorized local queue/reconnect evidence; field acceptance then OWNER release confirmation. Do not publish E134 draft."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
