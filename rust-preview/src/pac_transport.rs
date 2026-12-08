@@ -230,10 +230,17 @@ impl Client{
             }?;
             network::event(pac,match &decision{Decision::Direct=>"PAC_RESULT_DIRECT",Decision::Proxy(_)=>"PAC_RESULT_PROXY"},None,None);
             if redirect{network::event(pac,"PAC_REDIRECT_URL_RESOLVED",None,None);}
-            let path=match decision{Decision::Proxy(p)=>Path::Proxy(p),Decision::Direct=>Path::Direct(wifi.unwrap_or(Route::SystemDefault))};
+            // Recheck adapter generation after potentially slow PAC resolution.
+            // Never convert missing Wi-Fi to SystemDefault while mode is on.
+            let (_,current_wifi)=network::adapter_route()?;
+            if wifi!=current_wifi{return Err("NETWORK_UNAVAILABLE: Card Wi-Fi thay đổi trong khi xác định PAC".into())}
+            let path=match decision{
+                Decision::Proxy(p)=>{network::guard_native_proxy(route)?;Path::Proxy(p)},
+                Decision::Direct=>Path::Direct(current_wifi.unwrap_or(Route::SystemDefault))
+            };
             let c=self.pooled(&mut state,&path)?;Ok((path,c))
         })();
-        if result.is_err(){network::event(pac,"PAC_RESOLUTION_FAILED",None,None);network::event(route,"PAC_ROUTE_UNAVAILABLE",None,None);}
+        if let Err(e)=&result{if !e.contains("WIFI_PROXY_UNBOUND"){network::event(route,"PAC_ROUTE_UNAVAILABLE",None,None);}}
         result
     }
     fn pooled(&self,state:&mut State,path:&Path)->R<Arc<Managed>>{
@@ -263,7 +270,6 @@ impl Client{
             network::event(route,code,None,None);
             let method=req.method().clone();let accept=req.headers().get(reqwest::header::ACCEPT).cloned();
             let safe_read=method==Method::GET||method==Method::HEAD;
-            let retry=if actual=="wifi_selected_unverified"&&safe_read{req.try_clone()}else{None};
             // WinHTTP handles all PAC-selected proxy requests (including Auth
             // and report writes). Keep the origin write single-attempt except
             // the explicitly verified pre-origin CONNECT authentication challenge.
@@ -294,17 +300,8 @@ impl Client{
                 Ok(r)=>Response::Http(r),
                 Err(err)=>{
                     network::http_error(service,&err);
-                    // No alternate route after TLS/auth/policy denial. The only
-                    // automatic retry is a read-only request with DIRECT rechecked.
-                    let mut cause=std::error::Error::source(&err);let mut denied=false;
-                    while let Some(x)=cause{let msg=x.to_string().to_ascii_lowercase();if x.downcast_ref::<rustls::Error>().is_some()||msg.contains("certificate")||msg.contains("tls")||msg.contains("403")||msg.contains("407")||msg.contains("authentication"){denied=true;break}cause=x.source();}
-                    if let Some(r)=retry.filter(|_|err.is_connect()&&!denied){
-                        let (path_now,_)=self.select(&u,false,true)?;
-                        if !matches!(path_now,Path::Direct(Route::SystemDefault))||!network::fallback(){return Err("NETWORK_UNAVAILABLE: Tuyến Wi-Fi chưa phản hồi; không đổi tuyến khi chính sách chưa cho phép".into())}
-                        let c={let mut s=self.state.lock().map_err(|_|"Pool unavailable")?;self.pooled(&mut s,&Path::Direct(Route::SystemDefault))?};
-                        actual="system_default";network::event(route,"FALLBACK_TO_DEFAULT_ROUTE",None,None);
-                        Response::Http(c.execute(r).map_err(|e|{network::http_error(service,&e);"NETWORK_UNAVAILABLE: Tuyến mặc định chưa phản hồi"})?)
-                    }else{return Err("NETWORK_UNAVAILABLE: HTTPS không phản hồi".into())}
+                    // Strict Wi-Fi preference: do not replay onto a default or alternate route.
+                    return Err("NETWORK_UNAVAILABLE: HTTPS không phản hồi; không tự chuyển mạng".into())
                 }
             }};
             let status=response.status().as_u16();network::http_status(service,response.status(),start);

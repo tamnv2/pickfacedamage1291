@@ -43,6 +43,8 @@ fn response_retry(r:&crate::pac_transport::Response)->u64{r.headers().get("retry
 #[cfg(test)]mod pfd224_tests{use super::*;#[test]fn quota_exponential_and_retry_after(){let n=Instant::now();let mut b=QuotaBackoff::default();b.hit(n,120);assert_eq!(b.remaining(n),121);b.hit(n,0);assert_eq!(b.strikes,1);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),121);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),241);b.success(n+Duration::from_secs(841));assert_eq!(b.strikes,0);assert!(quota_text("Service invoked too many times for one day"));assert!(quota_text("RESOURCE_EXHAUSTED"));assert!(!quota_text("DEVICE_INVALID"));}#[test]fn budget_is_rolling_and_never_reserves_past_limit(){let n=Instant::now();let mut b=AutoBudget::default();for _ in 0..120{assert!(b.reserve(n))}assert!(!b.reserve(n));assert_eq!(b.wait(n),3600);assert!(b.reserve(n+Duration::from_secs(3600)));assert_eq!(b.calls.len(),1);}}
 
 fn gateway_transport_error(e:&str)->String{
+ if e.contains("WIFI_PROXY_UNBOUND:"){return "NETWORK_UNAVAILABLE: PAC yêu cầu Proxy nhưng không xác minh được tuyến Wi-Fi khi Ethernet đang kết nối. Không tự dùng mạng dây.".into()}
+ if e.contains("WIFI_UNAVAILABLE:")||e.contains("WIFI_AMBIGUOUS:"){return "NETWORK_UNAVAILABLE: Wi-Fi chưa khả dụng hoặc chưa xác định duy nhất card mạng.".into()}
  if e.starts_with("PROXY_CONNECT_TRANSIENT:"){return "NETWORK_UNAVAILABLE: Proxy chưa kết nối được Gateway (502/503/504); chưa xác nhận kết quả nghiệp vụ.".into()}
  if e.starts_with("PROXY_CONNECT_FAILED:"){return "NETWORK_UNAVAILABLE: Proxy không thiết lập được kết nối Gateway; kiểm tra chính sách mạng.".into()}
  if e.starts_with("PROXY_AUTH_REQUIRED:"){return "NETWORK_UNAVAILABLE: Proxy yêu cầu xác thực Windows.".into()}

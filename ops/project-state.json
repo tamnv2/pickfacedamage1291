@@ -17,13 +17,13 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
-    "ci": "PFD020_E141_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
+    "ci": "E143_PASS_E144_PENDING",
     "runtime": "E141_NATIVE_WEBVIEW_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
-    "field": "FAILED_FIELD_PAC_ALL_SERVICES_NO_OWNER",
+    "field": "BLOCKED_E144_PHYSICAL_WIFI_AND_PAC_PROXY",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_E143_PAC_NATIVE_ERROR_RECOVERY",
+    "rewrite": "V226_E144_WIFI_ONLY_PREFERENCE_NO_ETHERNET_FALLBACK",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "E143_SOURCE_PENDING_CI",
+    "candidate_ci": "E144_SOURCE_PENDING_CI",
     "candidate_sha": "20e7f88f21bdfc1ce248c515e7c2c63770538e81",
     "candidate_run": 48041464889,
     "previous_rust_release": {
@@ -223,12 +223,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E143"
+    "last_checkpoint": "PFD-001-E144"
   },
   "blockers": [
-    "Field log after E141 build shows 77 PAC starts and 77 failed resolutions across Gateway/Firebase/GitHub; Wi-Fi UP=1/Ethernet UP=0, no successful PAC route. Exact Windows error absent. E143 captures native return/callback and policy conflict with bounded same-policy pre-request retry only; no field acceptance."
+    "E143 CI PASS; E144 owner requests default-enabled Wi-Fi and no Ethernet fallback. DIRECT Wi-Fi socket binding exists. PAC-selected native proxy cannot be guaranteed Wi-Fi-bound on dual interfaces; E144 blocks unbound native proxy on dual interfaces (single Wi-Fi topology retains native proxy with unverified interface). No policy bypass, physical acceptance not available. Exact proxy binding and PAC failure remain unresolved; do not publish."
   ],
   "next_actions": [
-    "Run exact E143 CI; if PASS obtain physical field log with numeric WinHTTP failure and verify actual recovery before acceptance. If IT PAC is unreachable or policy conflicts, escalate to IT; no bypass."
+    "Run E144 exact candidate CI; obtain field logs on Wi-Fi only and both networks. Mandatory PAC proxy may block dual-network online operation; implement approved verified Wi-Fi proxy transport or IT-approved routing before release. No bypass, no forced release."
   ]
 }

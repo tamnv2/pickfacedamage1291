@@ -82,6 +82,8 @@ impl Session{
         let start=Instant::now();let mut attempted=false;let mut resend_count=0;
         loop{
             if start.elapsed()>self.timeout{return Err(error(stage,12002))}
+            // Recheck before every native send, including the verified proxy-auth retry.
+            network::guard_native_proxy(stage)?;
             let data=if body.is_empty(){null()}else{body.as_ptr().cast()};let len=body.len() as u32;
             let sent=unsafe{WinHttpSendRequest(h.0,hdr.as_ptr(),(hdr.len()-1) as u32,data,len,len,0)};
             if sent==0{let n=code();if safe_read&&n==12032&&resend_count<2{resend_count+=1;continue}return Err(error(stage,n))}

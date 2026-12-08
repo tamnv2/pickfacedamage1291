@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E143",
+  "last_checkpoint": "PFD-001-E144",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2727,6 +2727,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48041464889"
       ],
       "supersedes": "PFD-001-E142"
+    },
+    {
+      "id": "PFD-001-E144",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 OWNER: enabled by default, no Ethernet fallback",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "E143 exact source 4053e95cb7220e32b74d0f72255830d57d2f7810 workflow 48047349241 SUCCESS, memory guard 48047358996 SUCCESS; artifact 16161502397 exists but not independently downloaded in this turn. No field retest evidence.",
+        "OWNER directs app Wi-Fi preference enabled by default and no Ethernet when both networks connected. E144 migrates old automatic fallback to disabled, preserves explicit off/system mode, blocks missing/ambiguous Wi-Fi rather than silently switching to default, removes alternate-route request retry, updates runtime UI.",
+        "PAC DIRECT keeps existing verified IP_UNICAST_IF + source IPv4 relay. PAC proxy remains native WinHTTP in system mode; when Wi-Fi mode enabled and Ethernet up, fail closed before selecting unbound proxy and recheck before each native send. Wi-Fi-only topology permits existing PAC proxy, interface still unverified; cannot guarantee mid-request hotplug or PAC/DNS discovery routing. Mandatory proxy on dual topology may prevent connection; no claim of fix, no scope or security changes. Synthetic tests added, not yet executed.",
+        "Keep existing local-first queue, OWNER security, DNS and private/loopback filters, TLS, proxy auth, no backend mutation, no official release."
+      ],
+      "next_action": "Run E144 exact candidate CI; obtain field logs on Wi-Fi only and both networks. Mandatory PAC proxy may block dual-network online operation; implement approved verified Wi-Fi proxy transport or IT-approved routing before release. No bypass, no forced release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/4053e95cb7220e32b74d0f72255830d57d2f7810",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48047349241",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48047358996"
+      ],
+      "supersedes": "PFD-001-E143"
     }
   ],
   "resume": {
@@ -2778,16 +2799,16 @@
       "PFD-020 E141 exact source CI PASS (74 Rust/71 Gateway) and independently downloaded artifact ZIP/EXE readback verified; not released."
     ],
     "in_progress": [
-      "E143 PAC native diagnostic and bounded pre-request retry: CI pending"
+      "E144 strict Wi-Fi preference candidate and physical PAC proxy verification"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Field log after E141 build shows 77 PAC starts and 77 failed resolutions across Gateway/Firebase/GitHub; Wi-Fi UP=1/Ethernet UP=0, no successful PAC route. Exact Windows error absent. E143 captures native return/callback and policy conflict with bounded same-policy pre-request retry only; no field acceptance."
+      "E143 CI PASS; E144 owner requests default-enabled Wi-Fi and no Ethernet fallback. DIRECT Wi-Fi socket binding exists. PAC-selected native proxy cannot be guaranteed Wi-Fi-bound on dual interfaces; E144 blocks unbound native proxy on dual interfaces (single Wi-Fi topology retains native proxy with unverified interface). No policy bypass, physical acceptance not available. Exact proxy binding and PAC failure remain unresolved; do not publish."
     ],
     "next_actions": [
-      "Run exact E143 CI; if PASS obtain physical field log with numeric WinHTTP failure and verify actual recovery before acceptance. If IT PAC is unreachable or policy conflicts, escalate to IT; no bypass."
+      "Run E144 exact candidate CI; obtain field logs on Wi-Fi only and both networks. Mandatory PAC proxy may block dual-network online operation; implement approved verified Wi-Fi proxy transport or IT-approved routing before release. No bypass, no forced release."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

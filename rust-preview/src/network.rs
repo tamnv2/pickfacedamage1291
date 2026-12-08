@@ -91,17 +91,18 @@ fn decode_options(v:&serde_json::Value)->u8{
     // New UI has one automatic mode. Old launcher mode is migrated to the
     // policy-checked auto preference, not to an implicitly trusted proxy.
     let on=v["auto_route"].as_bool().or_else(||v["prefer_wifi"].as_bool()).unwrap_or(true);
-    if on{5}else{0}
+    if on{1}else{0}
 }
 fn options()->&'static AtomicU8{OPTIONS.get_or_init(||AtomicU8::new(decode_options(&config())))}
 pub fn mode()->u8{options().load(Ordering::Acquire)&3}
 pub fn fallback()->bool{options().load(Ordering::Acquire)&4!=0}
 pub fn preferred()->bool{mode()!=0}
-pub fn set_preferred(on:bool)->R<()>{set_options(if on{1}else{0},on)}
-pub fn set_options(m:u8,fb:bool)->R<()>{
+pub fn set_preferred(on:bool)->R<()>{set_options(if on{1}else{0},false)}
+pub fn set_options(m:u8,_fb:bool)->R<()>{
     use std::io::Write;
     if m>1{return Err("Chế độ mạng không hợp lệ".into())}
-    let fb=m==1&&fb;
+    // E144: legacy clients/config cannot silently re-enable Ethernet fallback.
+    let fb=false;
     let p=crate::storage::path("network-prefs.json")?;
     let tmp=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));
     let value=serde_json::json!({"auto_route":m!=0,"prefer_wifi":m!=0,"mode":"direct","fallback_when_wifi_absent":fb});
@@ -169,7 +170,7 @@ fn log_group(stage:&str,code:&str)->Option<&'static str>{
     if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"OWNER_VERIFY"|"OWNER_ACTIVATE"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"|"GATEWAY_PAC"|"GITHUB_PAC"|"FIREBASE_PAC"|"GATEWAY_ROUTE"|"FIREBASE_ROUTE"|"GITHUB_ROUTE"){return None}
     if !matches!(code,
         "SYSTEM"|"WIFI_DIRECT"|"WIFI_PROXY"|"ENV_PROXY_PRESENT"|"WINDOWS_AUTO_DETECT"|"WINDOWS_PAC_CONFIGURED"|"WINDOWS_EXPLICIT_PROXY"|"WINHTTP_PROXY_ACCESS_TYPE"|"WINDOWS_PROXY_UNKNOWN"|"WINDOWS_PROXY_OR_PAC"|"DIRECT_POLICY_CLEAR"|"PAC_RESOLUTION_STARTED"|"PAC_RESOLUTION_SUCCESS"|"PAC_REDIRECT_URL_RESOLVED"|"PAC_RESULT_DIRECT"|"PAC_RESULT_PROXY"|"PAC_RESOLUTION_FAILED"|"PAC_NOT_CONFIGURED"|"PAC_RESULT_UNKNOWN"|"PAC_POLICY_CONFLICT"|"PAC_SESSION_ERROR"|"PAC_CALLBACK_ERROR"|"PAC_RESOLVER_ERROR"|"PAC_CALLBACK_TIMEOUT"|"PAC_ASYNC_ERROR"|"PAC_START_ERROR"|"PAC_RESULT_ERROR"|"PAC_RESOLUTION_RETRY"|
-        "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"DIRECT_WIFI_ROUTE_SELECTED"|"PAC_PROXY_ROUTE_SELECTED"|"PAC_DIRECT_DEFAULT_SELECTED"|"PAC_ROUTE_UNAVAILABLE"|"FALLBACK_TO_DEFAULT_ROUTE"|"CLIENT_BUILD_FAILED"|
+        "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"DIRECT_WIFI_ROUTE_SELECTED"|"PAC_PROXY_ROUTE_SELECTED"|"PAC_DIRECT_DEFAULT_SELECTED"|"PAC_ROUTE_UNAVAILABLE"|"WIFI_PROXY_UNBOUND"|"FALLBACK_TO_DEFAULT_ROUTE"|"CLIENT_BUILD_FAILED"|
         "NETWORK_CHANGED_BEFORE_DNS"|"DNS_RESOLUTION_FAILED"|"DNS_NO_ALLOWED_PUBLIC_IPV4"|"DNS_ALLOWED_IPV4_COUNT"|"DNS_RESOLVED"|"NETWORK_CHANGED_AFTER_DNS"|"WIFI_INTERFACE_AND_SOURCE_MATCH"|"WIFI_INTERFACE_BOUND"|"WIFI_ROUTE_VERIFIED"|"INTERFACE_MISMATCH"|"SOURCE_IP_MISMATCH"|"DIAL_FAILED"|"DIAL_TIMEOUT"|"DESTINATION_OR_AUTH_REJECTED"|"CONNECT_UPSTREAM_FAILED"|
         "TLS_FAILED"|"TLS_VERIFIED_HTTP_RESPONSE"|"TLS_HANDSHAKE_OK"|"TLS_CERTIFICATE_ERROR"|"HTTP_TIMEOUT"|"CONNECT_OR_TLS_FAILED"|"REDIRECT_REJECTED"|"BODY_FAILED"|"DECODE_FAILED"|"HTTP_FAILED"|"SERVICE_ACCESS_DENIED"|"PROXY_AUTH_REQUIRED"|"PROXY_AUTH_NEGOTIATED"|"FIREBASE_AUTH_VERIFIED"|"FIREBASE_AUTH_NOT_APPLICABLE"|"FIREBASE_AUTH_SESSION_REQUIRED"|"FIREBASE_AUTH_FAILED"|"FIREBASE_RTDB_READ_VERIFIED"|"FIREBASE_RTDB_WRITE_VERIFIED"|"RATE_LIMITED"|"HTTP_RESPONSE"|"HTTP_ERROR"|"BUSINESS_RESPONSE_OK"|"BUSINESS_RESPONSE_DENIED"|
         "PROXY_CONNECT_FAILED"|"PROXY_CONNECT_TRANSIENT"|"PROXY_CONNECT_RETRY"|"HTTP_REDIRECT"|"DNS_LOOPBACK_COUNT"|"DNS_OTHER_IPV4_COUNT"|"DNS_IPV6_COUNT"|"OWNER_REQUEST_STARTED"|"OWNER_SERVER_CONFIRMED"|"OWNER_RESPONSE_INVALID"|"OWNER_TRANSPORT_FAILED"|"OWNER_CREDENTIAL_DENIED"|"OWNER_SESSION_EXPIRED"|"OWNER_DEVICE_REVOKED"|"OWNER_REQUEST_FAILED"|"OWNER_LOCAL_VERIFIED"|"OWNER_LOCAL_SAVE_FAILED"|"OWNER_OFFLINE_BLOCKED"|
@@ -352,7 +353,23 @@ pub(crate) fn adapter_route()->R<(Vec<Interface>,Option<Route>)>{
     let a=interfaces()?;
     event("ADAPTER","WIFI_UP",Some(a.iter().filter(|v|v.kind==71).count() as u32),None);
     event("ADAPTER","ETHERNET_UP",Some(a.iter().filter(|v|v.kind==6).count() as u32),None);
-    let r=if preferred(){choose(true,&a).ok()}else{None};Ok((a,r))
+    let r=if preferred(){Some(choose(true,&a).map_err(route_error)?)}else{None};Ok((a,r))
+}
+// Native WinHTTP can honor PAC and Windows proxy authentication, but
+// does not expose a verified pre-send Wi-Fi socket binding. Never start
+// that unbound transport while Ethernet is also up in Wi-Fi mode.
+fn native_proxy_allowed_for(on:bool,a:&[Interface])->R<()>{
+    if !on{return Ok(())}
+    choose(true,a).map_err(route_error)?;
+    if a.iter().any(|v|v.kind==6){return Err("NETWORK_UNAVAILABLE: WIFI_PROXY_UNBOUND: PAC yêu cầu Proxy nhưng chưa xác minh được tuyến Wi-Fi khi Ethernet đang kết nối.".into())}
+    Ok(())
+}
+pub(crate) fn guard_native_proxy(stage:&'static str)->R<()>{
+    if !preferred(){return Ok(())}
+    let a=interfaces().map_err(route_error)?;
+    let result=native_proxy_allowed_for(true,&a);
+    if result.is_err(){event(stage,"WIFI_PROXY_UNBOUND",None,None);}
+    result
 }
 pub fn snapshot()->serde_json::Value{
     match interfaces(){
@@ -599,10 +616,21 @@ mod tests{
     }
     #[test]fn automatic_pref_migrates_without_launcher(){
         use serde_json::json;
-        assert_eq!(decode_options(&json!({})),5);
-        assert_eq!(decode_options(&json!({"prefer_wifi":true,"mode":"proxy","fallback_when_wifi_absent":false})),5);
+        assert_eq!(decode_options(&json!({})),1);
+        assert_eq!(decode_options(&json!({"prefer_wifi":true,"mode":"proxy","fallback_when_wifi_absent":false})),1);
+        assert_eq!(decode_options(&json!({"auto_route":true,"fallback_when_wifi_absent":true})),1);
         assert_eq!(decode_options(&json!({"prefer_wifi":false})),0);
         assert_eq!(decode_options(&json!({"auto_route":false,"prefer_wifi":true})),0);
+    }
+    #[test]fn wifi_mode_never_selects_unbound_proxy_with_ethernet(){
+        let wifi=iface(71,&[Ipv4Addr::new(192,168,1,5)]);
+        let eth=iface(6,&[Ipv4Addr::new(10,1,2,3)]);
+        assert!(native_proxy_allowed_for(true,&[wifi.clone(),eth.clone()]).unwrap_err().contains("WIFI_PROXY_UNBOUND"));
+        assert!(native_proxy_allowed_for(true,&[eth.clone()]).is_err());
+        assert!(native_proxy_allowed_for(true,&[]).is_err());
+        assert!(native_proxy_allowed_for(true,&[wifi.clone()]).is_ok());
+        assert!(native_proxy_allowed_for(false,&[wifi,eth]).is_ok());
+        assert!(record("GATEWAY_ROUTE","WIFI_PROXY_UNBOUND",None,None).is_some());
     }
     #[test]fn diagnostic_schema_and_closed_vocabulary(){
         for (stage,code,group) in [("ADAPTER","WIFI_UP","ADAPTER"),("ROUTE","WIFI_DIRECT_SELECTED","ROUTE"),("POLICY","WINDOWS_PAC_CONFIGURED","POLICY"),("PROXY","LOOPBACK_PROXY_SELECTED","PROXY"),("GATEWAY_TCP","DNS_ALLOWED_IPV4_COUNT","DNS"),("GATEWAY_TCP","WIFI_INTERFACE_AND_SOURCE_MATCH","TCP"),("GITHUB_API","TLS_VERIFIED_HTTP_RESPONSE","TLS"),("GATEWAY","BUSINESS_RESPONSE_OK","GATEWAY"),("FIREBASE_AUTH","HTTP_RESPONSE","FIREBASE"),("GITHUB_API","HTTP_RESPONSE","GITHUB"),("ROUTE","DIRECT_WIFI_ROUTE_SELECTED","ROUTE"),("ROUTE","FALLBACK_TO_DEFAULT_ROUTE","ROUTE"),("GATEWAY_TCP","WIFI_INTERFACE_BOUND","TCP"),("GATEWAY_TCP","DNS_RESOLVED","DNS"),("GITHUB_PROBE","WIFI_ROUTE_VERIFIED","GITHUB"),("GITHUB_API","TLS_HANDSHAKE_OK","TLS"),("GITHUB_API","PROXY_AUTH_REQUIRED","PROXY"),("GITHUB_API","PROXY_AUTH_NEGOTIATED","PROXY"),("FIREBASE_AUTH","FIREBASE_AUTH_VERIFIED","FIREBASE"),("FIREBASE_RTDB","FIREBASE_RTDB_READ_VERIFIED","FIREBASE"),("GATEWAY","TLS_CERTIFICATE_ERROR","TLS")]{
