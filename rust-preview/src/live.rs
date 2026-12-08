@@ -899,6 +899,7 @@ impl LiveUi{
   if self.offline||quota_wait()>0||Instant::now()<self.next_read{return}
   if let Some(kind)=self.full_request.take(){self.launch_read(kind,ctx);return}
   if !auto_enabled()&&!self.manual_read{return}
+  if self.manual_read&&(self.manual_edits||self.busy){return}
   if !self.manual_read&&auto_wait()>0{return}
   let now=Instant::now();let due=auto_enabled()&&now>=self.next_refresh;
   if auto_enabled()&&now>=self.next_catalog_check{self.next_catalog_check=now+Duration::from_secs(3600);self.catalog_refresh=true;}

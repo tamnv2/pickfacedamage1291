@@ -84,4 +84,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs tools/local-sync-v218.test.mjs tools/full-sync-v222.test.mjs tools/pfd017-v223.test.mjs
+      - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs tools/local-sync-v218.test.mjs tools/full-sync-v222.test.mjs tools/pfd017-v223.test.mjs tools/pfd018-v224.test.mjs
