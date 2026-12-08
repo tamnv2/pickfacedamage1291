@@ -6,7 +6,7 @@
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E107",
+  "last_checkpoint": "PFD-001-E108",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2036,6 +2036,23 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/28",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47971797203"
       ]
+    },
+    {
+      "id": "PFD-001-E108",
+      "date_vn": "2026-12-08",
+      "topic": "OWNER release order and scope deduplication",
+      "kind": "OWNER_COMMAND",
+      "status": "CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "OWNER requires exact green PR #28 before merge, scoped Gateway deploy with live checks, official Rust v2.2.3 release replacing v2.2.2 in Rust channel; maintain four data and transfer principles.",
+        "Prior gateway run 47972042840 PASS; Windows still running when review began. Fixed unnecessary metadata replay on narrowing; on expansion send bounded ranges of previously received change sequences and preserve all-through baseline from full scope. Known sequence markers still advance cursor; unseen changes and tombstones are applied. Automatic changed preflight rechecks without manual confirmation; source missing images do not cause repeated full preflight loop. Added capability markers and regression tests."
+      ],
+      "next_action": "Verify exact candidate CI, merge then deploy and publish with immutable verified artifact and scoped live capability checks.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/28",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47972042840"
+      ]
     }
   ],
   "resume": {
@@ -2083,7 +2100,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Verify corrected candidate CI; fix all failures, review scope/legacy coexistence, deploy scoped gateway only after passing, publish exact verified binary."
+      "Verify exact candidate CI, merge then deploy and publish with immutable verified artifact and scoped live capability checks."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

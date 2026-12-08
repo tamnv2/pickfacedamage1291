@@ -18,7 +18,7 @@ function pfd222FolderMeta_(folderId){
 function pfd222Rows_(sheet,width){const n=sheet?sheet.getLastRow():0;return n>1?sheet.getRange(2,1,n-1,width).getValues():[];}
 function pfd222Preflight_(d,p){
  const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);verifyFixedResources_();
- const reportDays=pfd223ReportDays_(p.report_days),now=Date.now();
+ const reportDays=pfd223ReportDays_(p.report_days),now=Date.now(),known=pfd223Known_(p.report_known);
  const pc=Number(p.products_after),rc=Number(p.reports_after);
  if(!Number.isSafeInteger(pc)||pc<0||!Number.isSafeInteger(rc)||rc<0)throw Error('FULL_SYNC_CURSOR_INVALID');
  const snapshot=withGatewayLockV2_(()=>{
@@ -27,7 +27,7 @@ function pfd222Preflight_(d,p){
   const book=SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
   const reports=pfd222Rows_(getDataSheet_(),REPORT_HEADERS_V140.length).filter(r=>String(r[0]||'').trim()).map(rowToChangeV140_);
   const products=pfd222Rows_(book.getSheetByName('SKU_Catalog'),PRODUCT_HEADERS_V140.length).filter(r=>String(r[0]||'').trim()&&Number(r[6]||0)>pc).map(r=>({sku:String(r[0]||''),product_name:String(r[1]||''),base_unit:String(r[2]||''),first_seen_at:asIsoV140_(r[3]),last_seen_at:asIsoV140_(r[4]),source_file:String(r[5]||''),change_seq:Number(r[6]||0)}));
-  const changes=reports.filter(r=>r.change_seq>rc).concat(hardDeleteAuditChangesV1410_(rc)).map(c=>pfd223ScopeChange_(c,reportDays,now));
+  const changes=reports.filter(r=>r.change_seq>rc).concat(hardDeleteAuditChangesV1410_(rc)).map(c=>pfd223ScopeChange_(c,reportDays,now,known));
   const props=PropertiesService.getScriptProperties(),seq=props.getProperty('REPORT_CHANGE_SEQ_V140'),days=pfd214RetentionDays_(),rev=props.getProperty('PFD217_TRASH_PURGE_REV')||'0';
   const version=seq===null?null:String(seq)+':'+days+':'+rev;
   const trash=version!==null&&p.trash_version===version?[]:reports.filter(r=>r.deleted&&r.report.sku!=='__DELETED__');

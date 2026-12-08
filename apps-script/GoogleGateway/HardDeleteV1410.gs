@@ -2,7 +2,7 @@ const GATEWAY_VERSION_V1410 = '1.4.12';
 const GATEWAY_CAPABILITIES_V1410 = Object.freeze([
   'pull_changes','push_products','pull_products','append_audit','list_audit','delete_audit_range',
   'upload_log','sync_report','hard_delete_reports','get_image','rtdb_proxy',
-  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210','device_webview_v213','legacy_soft_delete_v213','pfd214_sku_source_metadata','pfd214_trash_retention','pfd217_cached_views','pfd217_persistent_owner','pfd217_required_image','pfd218_local_sync','pfd218_log_archive','pfd218_usage_snapshot','pfd222_full_sync_preflight'
+  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210','device_webview_v213','legacy_soft_delete_v213','pfd214_sku_source_metadata','pfd214_trash_retention','pfd217_cached_views','pfd217_persistent_owner','pfd217_required_image','pfd218_local_sync','pfd218_log_archive','pfd218_usage_snapshot','pfd222_full_sync_preflight','pfd223_scoped_sync','pfd223_sku_receipts','pfd223_legacy_image_names'
 ]);
 
 // v1.4.10 wrapper. Legacy doPost in Code.gs is renamed to doPostLegacy_ during verified promotion.

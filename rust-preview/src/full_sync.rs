@@ -76,7 +76,7 @@ impl Plan{
 }
 pub fn preflight(c:&Client,id:&crate::device::Identity,uid:&str)->R<Plan>{
  let cache=crate::cache::Cache::open()?;let days=cache.report_days(uid)?;let a=crate::local_store::Archive::open()?;
- let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"include_owner":crate::device::ever_owner(),"report_days":days,"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
+ let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"include_owner":crate::device::ever_owner(),"report_days":days,"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"report_known":cache.report_known(uid,cache.position(uid,1)?.0)?,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
  if days!=0&&v["report_days"].as_u64()!=Some(u64::from(days)){return Err("Gateway chưa hỗ trợ phạm vi đồng bộ".into())}
  let known=if v["ever_owner"]==true{a.log_versions(uid)?}else{BTreeMap::new()};Plan::build(&root(uid)?,&v,&known)
 }

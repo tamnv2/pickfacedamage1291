@@ -201,7 +201,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    let rc=if *reports{Some(cache.position(uid,1)?.0)}else{None};
    let old_audit=if *audit&&request.owner{Some(archive.audit_cursor(uid)?)}else{None};
    let old_trash=if *trash{archive.trash(uid)?}else{None};let usage=if old_audit.is_some(){archive.usage(uid)?}else{None};
-   let v=post(c,id.envelope("local_sync_v218",json!({"products_after":pc,"reports_after":rc,"report_days":days,"trash":if *trash{Some(json!({"if_version":old_trash.as_ref().and_then(|x|x["version"].as_str())}))}else{None},"audit":old_audit,"usage":{"if_version":usage.as_ref().and_then(|x|x["version"].as_str())}})))?;
+   let v=post(c,id.envelope("local_sync_v218",json!({"products_after":pc,"reports_after":rc,"report_days":days,"report_known":if let Some(after)=rc{cache.report_known(uid,after)?}else{Value::Null},"trash":if *trash{Some(json!({"if_version":old_trash.as_ref().and_then(|x|x["version"].as_str())}))}else{None},"audit":old_audit,"usage":{"if_version":usage.as_ref().and_then(|x|x["version"].as_str())}})))?;
    if days!=0&&v["report_days"].as_u64()!=Some(u64::from(days)){return Err("Gateway chưa hỗ trợ phạm vi đồng bộ".into())}
    let owner=v["ever_owner"].as_bool().ok_or("Gateway chưa hỗ trợ local-first")?;out.owner=Some(owner);
    if id.cached_age().map_or(true,|n|n>=300){id.remember_approved()?;}
@@ -258,7 +258,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    for im in &plan.missing{check()?;if crate::full_sync::download(c,&id,uid,im)?{downloaded+=1}progress.fetch_add(1,Ordering::Relaxed);}
    check()?;
    let remote_missing=plan.meta["missing_remote"].as_u64().unwrap_or(0);
-   if remote_missing==0{crate::full_sync::enable(uid)?;}
+   crate::full_sync::enable(uid)?;
    out.snapshot=Some(crate::cache::Cache::open()?.snapshot(uid,true)?);
    out.trash=crate::local_store::Archive::open()?.trash(uid)?;
    out.audit_changed|=owner;out.log_changed|=owner;out.full_finished=Some(json!({"downloaded":downloaded,"missing_remote":remote_missing,"total":plan.meta["images_total"]}));
@@ -802,7 +802,7 @@ impl LiveUi{
   let Some(p)=self.profile.as_ref()else{return};if p.role!="device"{return}
   if self.read_worker.is_none(){let(a,b)=mpsc::channel();let(c,d)=mpsc::channel();let context=ctx.clone();std::thread::spawn(move||read_worker(b,c,context));self.read_worker=Some((a,d));}
   let req=ReadRequest{uid:p.username.clone(),owner:crate::device::ever_owner(),kind};
-  if self.read_worker.as_ref().unwrap().0.send(req).is_ok(){self.read_inflight=true;}else{self.read_worker=None;self.next_read=Instant::now()+Duration::from_secs(30);}
+  if self.read_worker.as_ref().unwrap().0.send(req).is_ok(){self.read_inflight=true;self.web_revision=self.web_revision.wrapping_add(1);}else{self.read_worker=None;self.next_read=Instant::now()+Duration::from_secs(30);}
  }
  fn sync_period(&self)->u64{if !self.background{60}else if self.hidden_since.elapsed()<Duration::from_secs(1800){300}else{900}}
  fn request_read(&mut self,products:bool,reports:bool,trash:bool,audit:bool,logs:bool){
@@ -822,8 +822,8 @@ impl LiveUi{
       if matches!(&req.kind,ReadKind::FullPlan|ReadKind::FullExecute(..)){
        self.full_running=false;dirty=true;
        if self.full_cancel.load(std::sync::atomic::Ordering::Relaxed){self.full_plan=None;self.full_auto_bootstrap=false;self.full_auto_due=false;self.next_image_read=Instant::now()+Duration::from_secs(300);self.full_status="Đã dừng đồng bộ; giữ dữ liệu đã tải".into();}
-       else if let Some(p)=u.full_plan.take(){if self.full_auto_bootstrap&&matches!(&req.kind,ReadKind::FullPlan){self.full_auto_bootstrap=false;self.full_status="Đang tự động đồng bộ toàn bộ".into();self.full_running=true;self.full_request=Some(ReadKind::FullExecute(p,self.full_cancel.clone(),self.full_progress.clone()));}else{self.full_auto_bootstrap=false;self.full_status=if matches!(&req.kind,ReadKind::FullExecute(..)){"Dung lượng hoặc quyền đã thay đổi; xác nhận lại".into()}else{"Đã kiểm tra dung lượng".into()};self.full_plan=Some(p);}}
-       if let Some(v)=u.full_finished.take(){self.full_plan=None;self.full_status=if v["missing_remote"].as_u64().unwrap_or(0)>0{format!("Đã tải dữ liệu còn khả dụng; {} ảnh nguồn thiếu, chưa hoàn tất",v["missing_remote"])}else{format!("Đã đồng bộ theo kế hoạch; tải mới {} ảnh. Tự đồng bộ thay đổi đã bật.",v["downloaded"])};self.full_auto_due=true;}
+       else if let Some(p)=u.full_plan.take(){if self.full_auto_bootstrap{self.full_status="Đang tự động đồng bộ theo phạm vi".into();self.full_running=true;self.full_request=Some(ReadKind::FullExecute(p,self.full_cancel.clone(),self.full_progress.clone()));}else{self.full_auto_bootstrap=false;self.full_status=if matches!(&req.kind,ReadKind::FullExecute(..)){"Dung lượng hoặc quyền đã thay đổi; xác nhận lại".into()}else{"Đã kiểm tra dung lượng".into()};self.full_plan=Some(p);}}
+       if let Some(v)=u.full_finished.take(){self.full_auto_bootstrap=false;self.full_plan=None;self.full_status=if v["missing_remote"].as_u64().unwrap_or(0)>0{format!("Đã tải dữ liệu còn khả dụng; {} ảnh nguồn thiếu, chưa hoàn tất",v["missing_remote"])}else{format!("Đã đồng bộ theo kế hoạch; tải mới {} ảnh. Tự đồng bộ thay đổi đã bật.",v["downloaded"])};self.full_auto_due=true;}
       }
       if matches!(&req.kind,ReadKind::FullAuto){self.full_auto_due=u.image_more;self.next_image_read=Instant::now()+Duration::from_secs(if u.image_more{2}else{60});}
       if matches!(&req.kind,ReadKind::Local)||u.reports.as_ref().is_some_and(|(_,p)|!p.changes.is_empty())||u.trash.is_some(){self.full_auto_due=true;}
@@ -1466,7 +1466,7 @@ impl LiveUi{
    "refresh_reports"=>{read()?;online()?;if p.role=="device"{self.request_read(false,true,false,false,false);return Ok(())}self.report_loaded=false;self.report_refresh=true;Job::Pull(false,self.report_cursor)}
    "refresh_sku"=>{online()?;if p.role=="device"{self.request_read(true,false,false,false,false);return Ok(())}self.catalog_refresh=true;Job::Pull(true,self.product_cursor)}
    "refresh_sku_source"=>{online()?;self.catalog_refresh=true;Job::RefreshSource(self.product_cursor)}
-   "sync_range"=>{read()?;if p.role!="device"||self.read_inflight||self.full_running||self.busy||self.local_save.is_some(){return Err("Chờ đồng bộ hiện tại kết thúc".into())}let days=v["days"].as_u64().filter(|d|matches!(d,0|30|60|90)).ok_or("Phạm vi không hợp lệ")? as u32;if days==self.report_days{return Ok(())}let _guard=CACHE_WRITE_LOCK.lock().map_err(|_|"Khóa cache lỗi")?;let mut cache=crate::cache::Cache::open()?;cache.set_report_days(&p.username,days)?;let snap=cache.snapshot(&p.username,true)?;self.report_days=days;self.reports=snap.reports;self.report_cursor=snap.report_cursor;self.report_loaded=false;self.report_more=true;self.report_refresh=true;self.full_plan=None;self.full_auto_due=true;self.next_image_read=Instant::now();self.next_read=Instant::now();self.full_status="Đã đổi phạm vi đồng bộ".into();self.web_revision=self.web_revision.wrapping_add(1);return Ok(())}
+   "sync_range"=>{read()?;if p.role!="device"||self.read_inflight||self.full_running||self.busy||self.local_save.is_some(){return Err("Chờ đồng bộ hiện tại kết thúc".into())}let days=v["days"].as_u64().filter(|d|matches!(d,0|30|60|90)).ok_or("Phạm vi không hợp lệ")? as u32;if days==self.report_days{return Ok(())}let _guard=CACHE_WRITE_LOCK.lock().map_err(|_|"Khóa cache lỗi")?;let mut cache=crate::cache::Cache::open()?;cache.set_report_days(&p.username,days)?;let snap=cache.snapshot(&p.username,true)?;self.report_days=days;self.reports=snap.reports;self.report_cursor=snap.report_cursor;self.report_loaded=snap.reports_complete;self.report_more=!snap.reports_complete;self.report_refresh=true;self.full_plan=None;self.full_auto_due=true;self.next_image_read=Instant::now();self.next_read=Instant::now();self.full_status="Đã đổi phạm vi đồng bộ".into();self.web_revision=self.web_revision.wrapping_add(1);return Ok(())}
    "full_sync_plan"=>{read()?;online()?;if p.role!="device"{return Err("Chỉ hỗ trợ máy đã duyệt".into())}if self.full_running{return Err("Đang kiểm tra đồng bộ toàn bộ".into())}self.full_plan=None;self.full_auto_bootstrap=false;self.full_status="Đang đối chiếu dữ liệu và ảnh local".into();self.full_running=true;self.full_cancel=Default::default();self.full_progress=Default::default();self.full_seen=0;self.full_request=Some(ReadKind::FullPlan);self.next_read=Instant::now();self.web_revision=self.web_revision.wrapping_add(1);return Ok(())}
     "full_sync_confirm"=>{read()?;online()?;confirmed()?;if p.role!="device"||self.full_running{return Err("Chưa sẵn sàng đồng bộ toàn bộ".into())}let plan=self.full_plan.as_ref().filter(|p|v["id"]==p.id).cloned().ok_or("Kiểm tra lại dung lượng trước khi tải")?;self.full_plan=None;self.full_running=true;self.full_status="Đang kiểm tra lại dung lượng và đồng bộ".into();self.full_cancel=Default::default();self.full_progress=Default::default();self.full_seen=0;self.full_request=Some(ReadKind::FullExecute(plan,self.full_cancel.clone(),self.full_progress.clone()));self.next_read=Instant::now();self.web_revision=self.web_revision.wrapping_add(1);return Ok(())}
     "sync"=>{online()?;self.catalog_refresh=true;self.report_refresh=p.read;self.next_sync=Instant::now();self.next_edit=Instant::now();Job::SyncPending}
