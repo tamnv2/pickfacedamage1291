@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E149",
+  "last_checkpoint": "PFD-001-E150",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2851,6 +2851,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48092103088"
       ],
       "supersedes": "PFD-001-E148"
+    },
+    {
+      "id": "PFD-001-E150",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 exact E149 diagnostic candidate CI and independent artifact readback",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Exact source 4823b9385addd2207d9824ed9ec843df6271bb70 Windows 78 Rust tests and Gateway 71 tests PASS; Memory Guard PASS; native WebView2 and tray/self-test, contradictory launcher contract single JSON fail-closed PASS.",
+        "Artifact 16182971347 downloaded; ZIP CRC, exact ZIP and EXE SHA256 and byte counts independently verified. EXE SHA256 b00c554a008d661832bcd86301c44f0fe23bc9ace7bacc82927fbaaa1bcf69e7.",
+        "Shared proxy field, external interface, Gateway recovery, Firebase business, and resource comparison not assessed. No policy or production data mutation, no PR merge or release. Previous E144 candidate and stale draft retained."
+      ],
+      "next_action": "Run one consolidated diagnostic on physical Windows launched via the approved Switch v1.1.4 Shared Proxy, obtain network-result.json; compare with separate mode only if needed, no network policy changes. Do not activate runtime proxy or release until field gates and OWNER acceptance pass.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/4823b9385addd2207d9824ed9ec843df6271bb70",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48092794047",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48092811184",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48092794047/artifacts/16182971347"
+      ],
+      "supersedes": "PFD-001-E149"
     }
   ],
   "resume": {
@@ -2901,10 +2922,11 @@
       "E134 exact source CI and independent artifact hash readback PASS; E135 draft staging workflow only.",
       "E136 release draft and three exact verified assets staged; no publication.",
       "PFD-020 E141 exact source CI PASS (74 Rust/71 Gateway) and independently downloaded artifact ZIP/EXE readback verified; not released.",
-      "E144 exact source CI PASS (76 Rust/71 Gateway) and independent artifact readback verified; read-only field bundle prepared, not executed on physical Windows."
+      "E144 exact source CI PASS (76 Rust/71 Gateway) and independent artifact readback verified; read-only field bundle prepared, not executed on physical Windows.",
+      "E149 exact source CI (78 Rust/71 Gateway), native single-JSON fail-closed test and independent ZIP/EXE readback PASS; diagnostic candidate only, not field accepted or released."
     ],
     "in_progress": [
-      "Exact candidate CI including native synthetic launcher report; field A/B pending"
+      "Physical Shared Proxy field diagnostic and acceptance pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -2913,7 +2935,7 @@
       "Switch v1.1.4 CI PASS is not field evidence; upstream still uses Windows DNS/public IPv4 filtering and direct Wi-Fi sockets. E150–E152: 33 Gateway failures (29 confirmed CONNECT 502), GitHub 12/12 identity, Firebase reachability only. No approved upstream path or field A/B result; runtime external proxy remains blocked."
     ],
     "next_actions": [
-      "Build exact diagnostic-only candidate; run existing connection check once per explicitly approved Switch mode on physical Windows. Compare sanitized JSON with E150–E152; do not claim external interface, Firebase business, or Gateway recovery without receipts. No official release until physical and OWNER gates."
+      "Run one consolidated diagnostic on physical Windows launched via the approved Switch v1.1.4 Shared Proxy, obtain network-result.json; compare with separate mode only if needed, no network policy changes. Do not activate runtime proxy or release until field gates and OWNER acceptance pass."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

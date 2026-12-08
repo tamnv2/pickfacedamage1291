@@ -17,13 +17,13 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
-    "ci": "E149_EXACT_CANDIDATE_PENDING_CI",
-    "runtime": "E144_WEBVIEW_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
+    "ci": "E149_EXACT_CANDIDATE_CI_PASS",
+    "runtime": "E149_WEBVIEW_TRAY_EXE_SINGLE_JSON_FAIL_CLOSED_SYNTHETIC_PASS_NO_LIVE_WRITES",
     "field": "SHARED_PROXY_NOT_ASSESSED_E152_GATEWAY_FAIL",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_SHARED_PROXY_DIAGNOSTIC_SOURCE_PENDING_CI_FIELD_BLOCKED",
+    "rewrite": "V226_SHARED_PROXY_DIAGNOSTIC_CI_PASS_FIELD_BLOCKED",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PASS_E144_EXACT_SOURCE",
-    "candidate_sha": "992040e2b524d4dabac7c320e2c1406390d378fd",
-    "candidate_run": 48052507244,
+    "candidate_ci": "PASS_E149_EXACT_SOURCE",
+    "candidate_sha": "4823b9385addd2207d9824ed9ec843df6271bb70",
+    "candidate_run": 48092794047,
     "previous_rust_release": {
       "tag": "v2.2.4",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
@@ -255,6 +255,24 @@
         "published": false,
         "stale_for_current_candidate": true
       }
+    },
+    "pfd020_shared_proxy_diagnostic": {
+      "source_commit": "4823b9385addd2207d9824ed9ec843df6271bb70",
+      "ci_run": 48092794047,
+      "guard_run": 48092811184,
+      "rust_tests": 78,
+      "gateway_tests": 71,
+      "native_single_json_fail_closed": "PASS",
+      "artifact_id": 16182971347,
+      "artifact_zip_bytes": 7577536,
+      "artifact_zip_sha256": "01e6cab2119d29d3b989e51c168f1286aceb0e7da6fb7df9656e21f831628637",
+      "exe_bytes": 17024000,
+      "exe_sha256": "b00c554a008d661832bcd86301c44f0fe23bc9ace7bacc82927fbaaa1bcf69e7",
+      "artifact_readback": "PASS",
+      "field": "NOT_ASSESSED",
+      "business_transport_enabled": false,
+      "published": false,
+      "pr_merged": false
     }
   },
   "change_control": {
@@ -264,12 +282,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E149"
+    "last_checkpoint": "PFD-001-E150"
   },
   "blockers": [
     "Switch v1.1.4 CI PASS is not field evidence; upstream still uses Windows DNS/public IPv4 filtering and direct Wi-Fi sockets. E150–E152: 33 Gateway failures (29 confirmed CONNECT 502), GitHub 12/12 identity, Firebase reachability only. No approved upstream path or field A/B result; runtime external proxy remains blocked."
   ],
   "next_actions": [
-    "Build exact diagnostic-only candidate; run existing connection check once per explicitly approved Switch mode on physical Windows. Compare sanitized JSON with E150–E152; do not claim external interface, Firebase business, or Gateway recovery without receipts. No official release until physical and OWNER gates."
+    "Run one consolidated diagnostic on physical Windows launched via the approved Switch v1.1.4 Shared Proxy, obtain network-result.json; compare with separate mode only if needed, no network policy changes. Do not activate runtime proxy or release until field gates and OWNER acceptance pass."
   ]
 }
