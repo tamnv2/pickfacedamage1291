@@ -151,3 +151,8 @@ OWNER requests the 12 v2.2.2 follow-up items: icon-only edit/photo, newest-first
 ## 2026-12-08 — PFD-017 release order
 
 OWNER requires exact JavaScript, Gateway and Windows CI PASS, cross-check all 12 requirements and four local retention/export/naming/HTTP principles, then merge PR #28, verify scoped live Gateway deployment and publish official Rust v2.2.3. Preserve C# channel and previous releases for safe rollback; no destructive bulk renaming or unauthorized scope expansion.
+
+
+## 2026-12-08 — PFD-018 (approved)
+
+OWNER requests v2.2.4: Delete in entry and edit (not input fields), persistent default-enabled auto-sync toggle with manual-only when off, incremental cursor sync and cooldown/batch/quota backoff, redesigned bottom status, explicit machine name/ID, single/range input-date mode, exact Base Units wording. Keep C# and data safety; no new infrastructure or permission changes. Exact CI PASS before merge/deploy/release. Existing production Gateway is Apps Script; no absolute quota guarantees without account-wide metering.

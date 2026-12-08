@@ -2,7 +2,7 @@ const GATEWAY_VERSION_V1410 = '1.4.12';
 const GATEWAY_CAPABILITIES_V1410 = Object.freeze([
   'pull_changes','push_products','pull_products','append_audit','list_audit','delete_audit_range',
   'upload_log','sync_report','hard_delete_reports','get_image','rtdb_proxy',
-  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210','device_webview_v213','legacy_soft_delete_v213','pfd214_sku_source_metadata','pfd214_trash_retention','pfd217_cached_views','pfd217_persistent_owner','pfd217_required_image','pfd218_local_sync','pfd218_log_archive','pfd218_usage_snapshot','pfd222_full_sync_preflight','pfd223_scoped_sync','pfd223_sku_receipts','pfd223_legacy_image_names'
+  'firebase_refresh_session','firebase_admin_create_user','adaptive_office_route_v1412','release_metadata','rust_create_report_v2','rust_commit_catalog_v2','rust_edit_report_v2','rust_delete_report_v2','rust_image_fallback_v2','rust_created_at_v2','rust_edit_retry_v2','rust_consistent_pull_v2','rust_base_override_v2','rust_sync_pages_v2','device_v210','device_webview_v213','legacy_soft_delete_v213','pfd214_sku_source_metadata','pfd214_trash_retention','pfd217_cached_views','pfd217_persistent_owner','pfd217_required_image','pfd218_local_sync','pfd218_log_archive','pfd218_usage_snapshot','pfd222_full_sync_preflight','pfd223_scoped_sync','pfd223_sku_receipts','pfd223_legacy_image_names','pfd224_idle_delta'
 ]);
 
 // v1.4.10 wrapper. Legacy doPost in Code.gs is renamed to doPostLegacy_ during verified promotion.
@@ -260,6 +260,17 @@ function permanentlyDeleteImageV1410_(fileId) {
   throw new Error('Không xoá vĩnh viễn được ảnh Drive (HTTP ' + lastCode + '). ' + safeTextV140_(lastBody, 250));
 }
 
+// v2.2.4 delta reads only metadata columns first; contiguous changed rows are read in bounded batches.
+function pfd224RowsAt_(sheet,indices,width){
+ if(!indices.length)return [];
+ const spans=[];for(const i of indices){const last=spans[spans.length-1];if(last&&i<=last.end+4)last.end=i;else spans.push({start:i,end:i});}
+ const ranges=spans.length<=24?spans:[{start:indices[0],end:indices[indices.length-1]}];
+ const wanted=new Set(indices),out=[];for(const s of ranges){const rows=sheet.getRange(s.start,1,s.end-s.start+1,width).getValues();rows.forEach((row,i)=>{if(wanted.has(s.start+i))out.push(row);});}return out;
+}
+function pfd224ProjectedRows_(sheet,col,width,select){
+ const n=sheet.getLastRow()-1;if(n<=0)return [];const vals=sheet.getRange(2,col,n,1).getValues(),indices=[];
+ vals.forEach((r,i)=>{if(select(r[0]))indices.push(i+2);});return pfd224RowsAt_(sheet,indices,width);
+}
 function pullReportChangesV1410_(payload) {
   ensureReportHeadersV140_();
   const sheet = getDataSheet_();
@@ -269,7 +280,7 @@ function pullReportChangesV1410_(payload) {
 
   const last = sheet.getLastRow();
   if (last >= 2) {
-    const rows = sheet.getRange(2, 1, last - 1, REPORT_HEADERS_V140.length).getValues();
+    const rows = payload.delta_v224===true&&after>0?pfd224ProjectedRows_(sheet,21,REPORT_HEADERS_V140.length,x=>Number(x||0)>after):sheet.getRange(2, 1, last - 1, REPORT_HEADERS_V140.length).getValues();
     rows.forEach(values => {
       const seq = Number(values[20] || 0);
       if (!String(values[0] || '').trim() || seq <= after) return;
@@ -277,7 +288,7 @@ function pullReportChangesV1410_(payload) {
     });
   }
 
-  hardDeleteAuditChangesV1410_(after).forEach(change => {
+  hardDeleteAuditChangesV1410_(after,payload.delta_v224===true&&after>0).forEach(change => {
     const seq = Number(change.change_seq || 0);
     if (seq > after) matches.push({ seq:seq, change:change });
   });
@@ -290,11 +301,11 @@ function pullReportChangesV1410_(payload) {
   };
 }
 
-function hardDeleteAuditChangesV1410_(afterSeq) {
+function hardDeleteAuditChangesV1410_(afterSeq,projected) {
   const sheet = getOrCreateSheetV140_('AuditHistory', AUDIT_HEADERS_V140);
   const last = sheet.getLastRow();
   if (last < 2) return [];
-  const rows = sheet.getRange(2, 1, last - 1, AUDIT_HEADERS_V140.length).getValues();
+  const rows = projected?pfd224ProjectedRows_(sheet,8,AUDIT_HEADERS_V140.length,x=>String(x||"")==="DAMAGE_REPORT_HARD_DELETED"):sheet.getRange(2, 1, last - 1, AUDIT_HEADERS_V140.length).getValues();
   const out = [];
   rows.forEach(row => {
     if (String(row[7] || '') !== 'DAMAGE_REPORT_HARD_DELETED') return;
@@ -376,7 +387,7 @@ function rustSyncPagesV2_(auth,payload){
   if(after==null)return null;
   const raw=props.getProperty(key);
   if(after>0&&raw!==null&&Number(raw)===after)return {changes:[],latest_seq:after,has_more:false};
-  return load({after_seq:after,limit:1000});
+  return load({after_seq:after,limit:1000,delta_v224:payload.delta_v224===true});
  }
  return {products:page(p,'PRODUCT_CHANGE_SEQ_V140',pullProductsV140_),reports:page(r,'REPORT_CHANGE_SEQ_V140',pullReportChangesV1410_),sku_source:p==null?null:{...pfd214SkuMeta_(),receipts:typeof pfd223SkuReceipts_==='function'?pfd223SkuReceipts_():{}}};
 }

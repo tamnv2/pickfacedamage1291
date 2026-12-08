@@ -34,7 +34,9 @@ function pfd218TrashAll_(p){
  throw Error('TRASH_TOO_LARGE');
 }
 function pfd218LocalSync_(d,p){
- const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);verifyFixedResources_();
+ const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);
+ if(p.delta_v224===true&&p.products_after==null&&p.trash==null&&p.audit==null&&Number.isSafeInteger(p.reports_after)&&p.reports_after>=0){const quick=withGatewayLockV2_(()=>{deviceV210AssertApproved_(auth);requireReportReadPermissionV140_(auth.profile);const raw=PropertiesService.getScriptProperties().getProperty("REPORT_CHANGE_SEQ_V140");if(raw===null||Number(raw)!==p.reports_after)return null;const current=deviceV210Read_(d.device_id);return {products:null,reports:{changes:[],latest_seq:p.reports_after,has_more:false},sku_source:null,report_days:pfd223ReportDays_(p.report_days),ever_owner:current.ever_owner===true};});if(quick)return quick;}
+ verifyFixedResources_();
  // Maintenance is source-scoped and internally rate-limited, never called for a report-only request.
  if(p.products_after!=null){try{pfdV214SkuMaintenance(false);}catch(_){}try{pfd214TrashIfDue_();}catch(_){}}
  return withGatewayLockV2_(()=>{
