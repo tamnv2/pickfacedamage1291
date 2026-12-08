@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E137",
+  "last_checkpoint": "PFD-001-E138",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2605,6 +2605,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/3cebcd7392592779dc0deba47159a10deac7825e"
       ],
       "supersedes": "PFD-001-E136"
+    },
+    {
+      "id": "PFD-001-E138",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 Windows resolver returns loopback for Gateway hostname",
+      "kind": "TECHNICAL_FINDING",
+      "status": "BLOCKED",
+      "owner_approval": false,
+      "facts": [
+        "OWNER supplied system resolver output: two IPv4 loopback results in the combined Google Gateway hostname check; PowerShell formatting does not reliably associate each result with one of the two hostnames. Distinct configured DNS servers on Ethernet and Wi-Fi. No private resolver addresses retained in public repo.",
+        "Existing transport correctly excludes loopback destinations. This explains ineligible IPv4 result class; actual source of resolution (hosts, cached DNS, resolver/policy or endpoint protection) is not established. PAC DIRECT alone does not establish DNS permission or approved access.",
+        "Read-only, scoped local hosts/cache/DNS policy inspection recommended; use approved IT connectivity and keep TLS, destination restrictions and local-first intact. No hardcoded IP, alternate resolver override, security-policy changes or publishing failed candidate.",
+        "No application or infrastructure changes. Draft 473524557 remains unpublished; official v2.2.5."
+      ],
+      "next_action": "Determine origin of loopback result via local read-only checks and IT-approved correction; repeat exact E134 field test. Do not claim field PASS until verified.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/b12f6fa0527a5e14260e3146916e2dd883dc7e94",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31"
+      ],
+      "supersedes": "PFD-001-E137"
     }
   ],
   "resume": {
@@ -2655,16 +2675,16 @@
       "E136 release draft and three exact verified assets staged; no publication."
     ],
     "in_progress": [
-      "PFD-020 field DNS/address-class investigation; existing draft not eligible to publish."
+      "PFD-020 investigate Windows loopback DNS response; no release until approved connectivity validated."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "DC Gateway failure: DNS_NO_ALLOWED_PUBLIC_IPV4. Physical field acceptance not achieved; Firebase business verification not applicable to device token."
+      "DC Gateway DNS returns loopback in combined hostname check; origin unknown. Physical field acceptance failed."
     ],
     "next_actions": [
-      "Collect sanitized Windows resolver IPv4/IPv6/class counts; determine authorized fix; rerun candidate CI and DC test."
+      "Inspect scoped hosts/cache/resolver policy locally; obtain approved correction; retest E134 and verify business sync."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
