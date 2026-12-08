@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E136",
+  "last_checkpoint": "PFD-001-E137",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2585,6 +2585,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ],
       "supersedes": "PFD-001-E135"
+    },
+    {
+      "id": "PFD-001-E137",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 DC field test failed at eligible IPv4 DNS selection; PAC proxy HTTPS works",
+      "kind": "TECHNICAL_FINDING",
+      "status": "BLOCKED",
+      "owner_approval": false,
+      "facts": [
+        "Owner supplied diagnostic log; latest events 10:10:15–10:10:46 UTC (17:10:15–17:10:46 VN), both adapters up, PAC Gateway DIRECT, three DNS_NO_ALLOWED_PUBLIC_IPV4 with count 0 and CONNECT_UPSTREAM_FAILED. No verified Wi-Fi dial or business success. Actual executable hash was not supplied.",
+        "GitHub PAC PROXY and HTTP 200 confirmed; Firebase PAC PROXY with TLS and unauthenticated HTTP 404/403; Firebase Auth NOT_APPLICABLE for device session. Neither Firebase business success nor integrated proxy credential negotiation proven.",
+        "network.rs filters resolved destinations to eligible public IPv4. Log does not distinguish IPv6-only results from filtered nonpublic IPv4; actual DNS root cause not proven. Need sanitized DNS address-class counts using configured Windows resolver, without bypassing DNS/PAC/security or relaxing destination restrictions.",
+        "Draft release 473524557 remains unpublished; PR 31 unmerged; official Rust v2.2.5. No source, backend, data or permission change."
+      ],
+      "next_action": "Obtain Windows configured-resolver A/AAAA address-class evidence; determine authorized transport fix, verify exact candidate CI and real DC business operations before publication.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/3cebcd7392592779dc0deba47159a10deac7825e"
+      ],
+      "supersedes": "PFD-001-E136"
     }
   ],
   "resume": {
@@ -2635,16 +2655,16 @@
       "E136 release draft and three exact verified assets staged; no publication."
     ],
     "in_progress": [
-      "Await physical DC acceptance and OWNER final publication confirmation; draft ready."
+      "PFD-020 field DNS/address-class investigation; existing draft not eligible to publish."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Physical DC field acceptance not supplied; actual integrated domain authentication and live Firebase user session not yet verified."
+      "DC Gateway failure: DNS_NO_ALLOWED_PUBLIC_IPV4. Physical field acceptance not achieved; Firebase business verification not applicable to device token."
     ],
     "next_actions": [
-      "Verify E134 Gateway/redirect and real authorized session at DC, confirm publication."
+      "Collect sanitized Windows resolver IPv4/IPv6/class counts; determine authorized fix; rerun candidate CI and DC test."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

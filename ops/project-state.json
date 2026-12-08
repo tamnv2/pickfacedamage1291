@@ -19,11 +19,11 @@
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
     "ci": "PFD020_E134_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
     "runtime": "V226_NATIVE_DOM_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
-    "field": "PENDING_DC_FIELD_ACCEPTANCE",
+    "field": "FAILED_DC_GATEWAY_DNS_NO_ELIGIBLE_PUBLIC_IPV4",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_DRAFT_ASSETS_VERIFIED_FIELD_PENDING",
+    "rewrite": "V226_E134_FIELD_FAILED_DNS_SELECTION_DRAFT_BLOCKED",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -143,7 +143,7 @@
       "exe_bytes": 16970752,
       "exe_sha256": "7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20",
       "artifact_readback": "PASS",
-      "field": "PENDING_DC_FIELD_ACCEPTANCE",
+      "field": "FAILED_DC_GATEWAY_DNS_NO_ELIGIBLE_PUBLIC_IPV4",
       "published": false,
       "pr_merged": false,
       "draft_release": {
@@ -181,12 +181,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E136"
+    "last_checkpoint": "PFD-001-E137"
   },
   "blockers": [
-    "Physical DC field acceptance not supplied; actual integrated domain authentication and live Firebase user session not yet verified."
+    "DC Gateway failure: DNS_NO_ALLOWED_PUBLIC_IPV4. Physical field acceptance not achieved; Firebase business verification not applicable to device token."
   ],
   "next_actions": [
-    "Verify E134 Gateway/redirect and real authorized session at DC, confirm publication."
+    "Collect sanitized Windows resolver IPv4/IPv6/class counts; determine authorized fix; rerun candidate CI and DC test."
   ]
 }
