@@ -31,19 +31,25 @@ fn automatic_job()->bool{AUTO_JOB.with(|v|v.get())}
 fn auto_pref_load()->bool{crate::storage::path("auto-sync-v224.json").ok().and_then(|p|std::fs::read(p).ok()).and_then(|v|serde_json::from_slice::<bool>(&v).ok()).unwrap_or(true)}
 fn auto_pref_save(on:bool)->R<()>{use std::io::Write;let p=crate::storage::path("auto-sync-v224.json")?;let tmp=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));let result=(||->R<()>{let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(|e|e.to_string())?;f.write_all(if on{b"true"}else{b"false"}).map_err(|e|e.to_string())?;f.sync_all().map_err(|e|e.to_string())?;drop(f);crate::secure::replace(&tmp,&p)})();if result.is_err(){let _=std::fs::remove_file(&tmp);}result}
 #[derive(Default)]struct QuotaBackoff{until:Option<Instant>,strikes:u32}
-impl QuotaBackoff{fn remaining(&self,now:Instant)->u64{self.until.map(|t|t.saturating_duration_since(now).as_secs().saturating_add(1)).filter(|_|self.until.is_some_and(|t|t>now)).unwrap_or(0)}fn hit(&mut self,now:Instant,retry:u64){if self.remaining(now)>0{return}self.strikes=self.strikes.saturating_add(1).min(8);let base=60u64.saturating_mul(1u64<<self.strikes.saturating_sub(1)).min(3600);self.until=Some(now+Duration::from_secs(base.max(retry.min(86400))));}fn success(&mut self,now:Instant){if self.remaining(now)==0{self.strikes=0;self.until=None;}}}
+impl QuotaBackoff{fn remaining(&self,now:Instant)->u64{self.until.map(|t|t.saturating_duration_since(now).as_secs().saturating_add(1)).filter(|_|self.until.is_some_and(|t|t>now)).unwrap_or(0)}fn hit(&mut self,now:Instant,retry:u64){if self.remaining(now)>0{return}self.strikes=self.strikes.saturating_add(1).min(8);let base=60u64.saturating_mul(1u64<<self.strikes.saturating_sub(1)).min(3600);self.until=Some(now+Duration::from_secs(base.max(retry.min(86400))));}fn success(&mut self,now:Instant){if self.until.is_some_and(|t|now.saturating_duration_since(t)>=Duration::from_secs(600)){self.strikes=0;self.until=None;}}}
 static QUOTA:OnceLock<Mutex<QuotaBackoff>>=OnceLock::new();
 fn quota()->&'static Mutex<QuotaBackoff>{QUOTA.get_or_init(||Mutex::new(QuotaBackoff::default()))}
 fn quota_wait()->u64{quota().lock().map(|q|q.remaining(Instant::now())).unwrap_or(60)}
 fn quota_text(s:&str)->bool{let s=s.to_ascii_lowercase();["quota","rate limit","rate_limit","ratelimit","too many requests","too_many_requests","resource_exhausted","service invoked too many","limit exceeded","daily limit","too many times","429"].iter().any(|v|s.contains(v))}
-fn network_gate()->R<()>{if automatic_job()&&!auto_enabled(){return Err("SYNC_PAUSED: Tự đồng bộ đã tắt".into())}let sec=quota_wait();if sec>0{return Err(format!("QUOTA_BACKOFF: Thử lại sau {sec} giây"))}Ok(())}
+#[derive(Default)]struct AutoBudget{calls:std::collections::VecDeque<Instant>}
+impl AutoBudget{fn wait(&mut self,now:Instant)->u64{while self.calls.front().is_some_and(|t|now.saturating_duration_since(*t)>=Duration::from_secs(3600)){self.calls.pop_front();}if self.calls.len()>=120{3600u64.saturating_sub(now.saturating_duration_since(*self.calls.front().unwrap()).as_secs()).max(1)}else{0}}fn reserve(&mut self,now:Instant)->bool{if self.wait(now)>0{return false}self.calls.push_back(now);true}}
+static AUTO_BUDGET:OnceLock<Mutex<AutoBudget>>=OnceLock::new();
+fn auto_budget()->&'static Mutex<AutoBudget>{AUTO_BUDGET.get_or_init(||Mutex::new(AutoBudget::default()))}
+fn auto_wait()->u64{auto_budget().lock().map(|mut b|b.wait(Instant::now())).unwrap_or(60)}
+fn network_gate()->R<()>{if automatic_job()&&!auto_enabled(){return Err("SYNC_PAUSED: Tự đồng bộ đã tắt".into())}let sec=quota_wait();if sec>0{return Err(format!("QUOTA_BACKOFF: Thử lại sau {sec} giây"))}if automatic_job(){let wait=auto_wait();if wait>0{return Err(format!("AUTO_COOLDOWN: Thử lại sau {wait} giây"))}}Ok(())}
+fn request_gate()->R<()>{network_gate()?;if automatic_job(){loop{network_gate()?;let wait={let mut b=auto_budget().lock().map_err(|_|"Khóa hạn mức lỗi")?;let now=Instant::now();if b.calls.back().is_none_or(|t|now.saturating_duration_since(*t)>=Duration::from_secs(1)){if !b.reserve(now){return Err("AUTO_COOLDOWN: Đã đạt giới hạn đồng bộ tự động".into())}Duration::ZERO}else{Duration::from_millis(100)}};if wait.is_zero(){break}std::thread::sleep(wait);}}Ok(())}
 fn quota_hit(retry:u64)->String{if let Ok(mut q)=quota().lock(){q.hit(Instant::now(),retry);}format!("QUOTA_BACKOFF: Tạm dừng yêu cầu {} giây",quota_wait())}
 fn quota_success(){if let Ok(mut q)=quota().lock(){q.success(Instant::now());}}
 fn response_retry(r:&reqwest::blocking::Response)->u64{r.headers().get("retry-after").and_then(|x|x.to_str().ok()).and_then(|s|s.parse::<u64>().ok().or_else(||chrono::DateTime::parse_from_rfc2822(s).ok().map(|d|(d.timestamp()-chrono::Utc::now().timestamp()).max(0) as u64))).unwrap_or(0)}
-#[cfg(test)]mod pfd224_tests{use super::*;#[test]fn quota_exponential_and_retry_after(){let n=Instant::now();let mut b=QuotaBackoff::default();b.hit(n,120);assert_eq!(b.remaining(n),121);b.hit(n,0);assert_eq!(b.strikes,1);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),121);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),241);b.success(n+Duration::from_secs(241));assert_eq!(b.strikes,0);assert!(quota_text("Service invoked too many times for one day"));assert!(quota_text("RESOURCE_EXHAUSTED"));assert!(!quota_text("DEVICE_INVALID"));}}
+#[cfg(test)]mod pfd224_tests{use super::*;#[test]fn quota_exponential_and_retry_after(){let n=Instant::now();let mut b=QuotaBackoff::default();b.hit(n,120);assert_eq!(b.remaining(n),121);b.hit(n,0);assert_eq!(b.strikes,1);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),121);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),241);b.success(n+Duration::from_secs(841));assert_eq!(b.strikes,0);assert!(quota_text("Service invoked too many times for one day"));assert!(quota_text("RESOURCE_EXHAUSTED"));assert!(!quota_text("DEVICE_INVALID"));}#[test]fn budget_is_rolling_and_never_reserves_past_limit(){let n=Instant::now();let mut b=AutoBudget::default();for _ in 0..120{assert!(b.reserve(n))}assert!(!b.reserve(n));assert_eq!(b.wait(n),3600);assert!(b.reserve(n+Duration::from_secs(3600)));assert_eq!(b.calls.len(),1);}}
 
 pub(crate) fn post(c:&Client,body:Value)->R<Value>{
- network_gate()?;
+ request_gate()?;
  let body=crate::device::wrap(body)?;
  let limit=if body["action"]=="get_image"||body["operation"]=="get_image"{80*1024*1024u64}else{16*1024*1024u64};
  let raw=serde_json::to_vec(&body).map_err(|_|"Không tạo được request")?;
@@ -70,7 +76,7 @@ fn device_profile(id:&str)->Profile{Profile{username:id.into(),role:"device".int
 fn business(p:&Profile)->bool{p.role.eq_ignore_ascii_case("admin")||p.role=="device"}
 fn visible(s:&Session)->Profile{let mut p=s.profile.clone();if s.offline{p.import=false;}p}
 fn direct_profile(c:&Client,uid:&str,token:&str,user:&str)->R<Profile>{
- network_gate()?;
+ request_gate()?;
  if uid.is_empty()||!uid.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'||c==b'_'){return Err("UID không hợp lệ".into());}
  crate::diagnostics::meter("firebase_rtdb_reads",1);
  let r=c.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",token)]).send().map_err(|_|"Không đọc được Firebase trực tiếp")?;
@@ -95,7 +101,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
   return Ok(())
  }
  if s.offline||s.expires.saturating_duration_since(now)<=Duration::from_secs(90){
-  network_gate()?;crate::diagnostics::meter("firebase_auth_requests",1);
+  request_gate()?;crate::diagnostics::meter("firebase_auth_requests",1);
   let response=c.post("https://securetoken.googleapis.com/v1/token").query(&[("key",firebase_key()?)])
    .form(&[("grant_type","refresh_token"),("refresh_token",s.refresh.as_str())]).send().map_err(|_|"Không làm mới được phiên Firebase")?;
   if !response.status().is_success(){if response.status().as_u16()==429||response.status().as_u16()==503||response_retry(&response)>0{return Err(quota_hit(response_retry(&response)))}return Err(if matches!(response.status().as_u16(),400|401|403){"AUTH_REVOKED: Phiên đã hết hạn hoặc bị thu hồi"}else{"Firebase chưa làm mới được phiên"}.into());}
@@ -401,7 +407,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      Ok(r) if r["device_id"]==id.id&&r["status"]=="approved"=>{id.remember_approved()?;(false,0)},
      Ok(r) if r["device_id"]==id.id&&r["status"]=="pending"=>{id.forget_approval();session=None;return Ok(Event::DevicePending(format!("{} — chờ OWNER duyệt một lần",id.id)))},
      Ok(_)=>{id.forget_approval();return Err("AUTH_REVOKED: Máy không được duyệt".into())},
-     Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")=>{let age=id.cached_age().map_err(|_|e)?;crate::device::set_ever_owner(crate::device::load_owner_lease().ok().flatten().is_some());(true,age)},
+     Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("QUOTA_BACKOFF:")=>{let age=id.cached_age().map_err(|_|e)?;crate::device::set_ever_owner(crate::device::load_owner_lease().ok().flatten().is_some());(true,age)},
      Err(e)=>{if e.starts_with("AUTH_REVOKED:"){id.forget_approval();}return Err(e)}
     };
     let p=device_profile(&id.id);let snapshot=crate::cache::Cache::open()?.snapshot(&id.id,true)?;
@@ -472,14 +478,14 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    }
    Job::Send(id)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Kết nối lại trước khi gửi Google".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;if !s.profile.entry{return Err("Không có quyền nhập".into());}
-    let q=Queue::open()?;let msg=match sync_one(gas.as_ref().map_err(Clone::clone)?,s,&q,&id){Ok(m)=>m,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("SYNC_PAUSED:")=>return Err(e),Err(e)=>e};Ok(Event::Queue(q.list(&s.uid)?,msg))
+    let q=Queue::open()?;let msg=match sync_one(gas.as_ref().map_err(Clone::clone)?,s,&q,&id){Ok(m)=>m,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("SYNC_PAUSED:")||e.starts_with("AUTO_COOLDOWN:")=>return Err(e),Err(e)=>e};Ok(Event::Queue(q.list(&s.uid)?,msg))
    }
    Job::SyncPending=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Kết nối lại trước khi đồng bộ".into())}if !s.profile.entry{return Err("Không có quyền nhập".into());}let q=Queue::open()?;let ids=q.pending_ids(&s.uid)?;
     if ids.is_empty(){return Ok(Event::Queue(q.list(&s.uid)?,"Không còn phiếu chờ".into()));}
     fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;if !s.profile.entry{return Err("Quyền nhập đã thay đổi".into());}
     let c=gas.as_ref().map_err(Clone::clone)?;let mut done=0;
-    for id in ids.into_iter().take(if automatic_job(){8}else{usize::MAX}){network_gate()?;match sync_one(c,s,&q,&id){Ok(_)=>done+=1,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("SYNC_PAUSED:")=>return Err(e),Err(e)=>return Ok(Event::Queue(q.list(&s.uid)?,format!("Đã xử lý {done} phiếu. Dừng retry: {e}")))}}
+    for id in ids.into_iter().take(if automatic_job(){8}else{usize::MAX}){network_gate()?;match sync_one(c,s,&q,&id){Ok(_)=>done+=1,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("SYNC_PAUSED:")||e.starts_with("AUTO_COOLDOWN:")=>return Err(e),Err(e)=>return Ok(Event::Queue(q.list(&s.uid)?,format!("Đã xử lý {done} phiếu. Dừng retry: {e}")))}}
     Ok(Event::Queue(q.list(&s.uid)?,format!("Đã xử lý {done} phiếu chờ")))
    }
    Job::ResetPassword(user)=>{
@@ -685,7 +691,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if s.offline{return Err("Cần online".into())}fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     if !s.profile.read{return Err("Không có quyền sửa lịch sử".into())}
     let q=Queue::open()?;let c=gas.as_ref().map_err(Clone::clone)?;let mut done=0;
-    for op in q.pending_edit_ids(&s.uid)?.into_iter().take(if automatic_job(){8}else{usize::MAX}){network_gate()?;match sync_edit(c,s,&q,&op){Ok(_)=>done+=1,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("SYNC_PAUSED:")=>return Err(e),Err(e)=>return Ok(Event::EditQueue(q.edits(&s.uid)?,format!("Đã xử lý {done} chỉnh sửa; còn chờ: {e}"),false))}}
+    for op in q.pending_edit_ids(&s.uid)?.into_iter().take(if automatic_job(){8}else{usize::MAX}){network_gate()?;match sync_edit(c,s,&q,&op){Ok(_)=>done+=1,Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("AUTH_REVOKED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("SYNC_PAUSED:")||e.starts_with("AUTO_COOLDOWN:")=>return Err(e),Err(e)=>return Ok(Event::EditQueue(q.edits(&s.uid)?,format!("Đã xử lý {done} chỉnh sửa; còn chờ: {e}"),false))}}
     Ok(Event::EditQueue(q.edits(&s.uid)?,format!("Đã xử lý {done} chỉnh sửa"),false))
    }
    Job::EditList=>{let s=session.as_ref().ok_or("Chưa đăng nhập")?;Ok(Event::EditQueue(Queue::open()?.edits(&s.uid)?,"Đã tải chỉnh sửa chờ".into(),false))}
@@ -831,7 +837,7 @@ impl LiveUi{
  }
  fn sync_period(&self)->u64{let base=if !self.background{120}else if self.hidden_since.elapsed()<Duration::from_secs(1800){300}else{900};(base*(1+u64::from(self.idle_cycles.min(4)))).min(1800)}
  fn request_read(&mut self,products:bool,reports:bool,trash:bool,audit:bool,logs:bool){
-  self.manual_read=true;self.catalog_refresh|=products;self.report_refresh|=reports;self.read_trash_due|=trash;self.read_audit_due|=audit;
+  if !auto_enabled()&&!self.manual_read{self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;self.next_log_read=Instant::now()+Duration::from_secs(3600);}self.manual_read=true;self.catalog_refresh|=products;self.report_refresh|=reports;self.read_trash_due|=trash;self.read_audit_due|=audit;
   if logs{self.next_log_read=Instant::now();}self.next_read=Instant::now();
  }
  fn tick_reads(&mut self,ctx:&egui::Context){
@@ -881,7 +887,7 @@ impl LiveUi{
       else if e.contains("OWNER_HISTORY_REQUIRED"){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();self.audit_more=false;self.log_more=false;}
       else if e.starts_with("NETWORK_UNAVAILABLE:")&&!matches!(&req.kind,ReadKind::Logs){self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();}
       if let ReadKind::Data{products,reports,trash,audit}=&req.kind{self.catalog_refresh|=*products;self.report_refresh|=*reports;self.read_trash_due|=*trash;self.read_audit_due|=*audit;}
-      self.sync_status=format!("Giữ dữ liệu local: {e}");self.next_read=Instant::now()+Duration::from_secs(quota_wait().max(30));self.next_log_read=Instant::now()+Duration::from_secs(60);self.web_revision=self.web_revision.wrapping_add(1);
+      self.sync_status=format!("Giữ dữ liệu local: {e}");self.next_read=Instant::now()+Duration::from_secs(quota_wait().max(if req.automatic{auto_wait()}else{0}).max(30));if !auto_enabled(){self.manual_read=false;self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;}self.next_log_read=Instant::now()+Duration::from_secs(60);self.web_revision=self.web_revision.wrapping_add(1);
      }
     }
    }
@@ -893,6 +899,7 @@ impl LiveUi{
   if self.offline||quota_wait()>0||Instant::now()<self.next_read{return}
   if let Some(kind)=self.full_request.take(){self.launch_read(kind,ctx);return}
   if !auto_enabled()&&!self.manual_read{return}
+  if !self.manual_read&&auto_wait()>0{return}
   let now=Instant::now();let due=auto_enabled()&&now>=self.next_refresh;
   if auto_enabled()&&now>=self.next_catalog_check{self.next_catalog_check=now+Duration::from_secs(3600);self.catalog_refresh=true;}
   if due{self.next_refresh=now+Duration::from_secs(self.sync_period());self.report_refresh=true;}
@@ -914,7 +921,7 @@ impl LiveUi{
  fn tick_local_save(&mut self){
   let result=self.local_save.as_ref().map(|r|r.try_recv());
   match result{
-   Some(Ok(r))=>{self.local_save=None;self.web_revision=self.web_revision.wrapping_add(1);match r{Ok((rows,msg))=>{if self.profile.is_some(){self.pending=rows;self.reload_queue=true;self.web_save_counter=self.web_save_counter.wrapping_add(1);self.next_sync=Instant::now();let shift=self.input.shift.clone();self.input=Input::default();self.input.shift=shift;self.status=msg;}},Err(e)=>self.status=e}},
+   Some(Ok(r))=>{self.local_save=None;self.web_revision=self.web_revision.wrapping_add(1);match r{Ok((rows,msg))=>{if self.profile.is_some(){self.pending=rows;self.reload_queue=true;self.web_save_counter=self.web_save_counter.wrapping_add(1);self.next_sync=Instant::now()+Duration::from_secs(5);let shift=self.input.shift.clone();self.input=Input::default();self.input.shift=shift;self.status=msg;}},Err(e)=>self.status=e}},
    Some(Err(mpsc::TryRecvError::Disconnected))=>{self.local_save=None;self.status="Luồng lưu local đã dừng".into();self.web_revision=self.web_revision.wrapping_add(1);}
    _=>{}
   }
@@ -934,7 +941,7 @@ impl LiveUi{
     Event::Reconnected(p,cached)=>{self.report_days=crate::cache::Cache::open().and_then(|c|c.report_days(&p.username)).unwrap_or(0);self.offline=false;self.next_sync=Instant::now();self.next_edit=Instant::now();self.auto_sync=true;self.catalog_refresh=true;self.report_refresh=p.read;self.load_edits=p.read;self.audit_due=true;self.usage_due=true;self.logs_due=true;self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=cached.reports_complete;self.read_local_needed=true;self.next_refresh=Instant::now();self.next_catalog_check=Instant::now();self.profile=Some(p);self.status="Đã xác minh lại ID máy online".into();self.send(Job::QueueList,ctx);},
     Event::SessionInvalid(msg)=>{crate::device::set_ever_owner(false);let draft=self.input.clone();self.clear();self.input=draft;self.status=msg;self.next_device=Instant::now()+crate::device::retry_interval();},
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
-    Event::Error(e)=>{if !background{self.audit_due=false;}self.status=e;},
+    Event::Error(e)=>{if !background{self.audit_due=false;}if e.starts_with("SYNC_PAUSED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("AUTO_COOLDOWN:"){self.reload_queue=true;self.load_edits=true;}self.status=e;},
     Event::LogStatus(msg)=>self.logs_status=msg,
     Event::UsageReady(v,msg)=>{if !v.is_null(){self.usage_aggregate=v;}self.usage_status=msg;},
     Event::ExportPrepared(plan,cursor)=>{if let Some(c)=cursor.filter(|c|*c>=self.report_cursor){self.reports=plan.rows.iter().map(|r|(string(r,"report_id"),r.clone())).collect();self.report_cursor=c;self.report_loaded=true;self.report_more=false;self.report_refresh=false;self.next_report_check=Instant::now()+Duration::from_secs(60);}self.export_dates.clear();let today=chrono::Local::now().format("%Y-%m-%d").to_string();let default=plan.choices.iter().find(|x|x["date"]==today).or_else(||plan.choices.first());if let Some(d)=default{self.export_dates.insert(string(d,"date"));}self.export_picker_shift="Tất cả".into();self.export_local_confirm=false;self.status=if plan.local{plan.warning.clone()}else{"Đã nhận dữ liệu mới nhất; chọn ngày và ca xuất".into()};self.export_plan=Some(plan);},
@@ -1250,9 +1257,9 @@ impl LiveUi{
   if self.busy||self.profile.is_none(){return;}
   if self.reload_queue{self.reload_queue=false;self.send_background(Job::QueueList,ctx);return;}
   if self.load_edits{self.load_edits=false;self.send_background(Job::EditList,ctx);return;}
-  if self.offline{if auto_enabled()&&quota_wait()==0&&Instant::now()>=self.next_device{self.next_device=Instant::now()+crate::device::retry_interval();self.send(Job::Reconnect,ctx);}ctx.request_repaint_after(crate::device::retry_interval());return;}
+  if self.offline{if auto_enabled()&&quota_wait()==0&&auto_wait()==0&&Instant::now()>=self.next_device{self.next_device=Instant::now()+crate::device::retry_interval();self.send_background(Job::Reconnect,ctx);}ctx.request_repaint_after(crate::device::retry_interval());return;}
   if quota_wait()>0{return}if self.manual_edits{self.manual_edits=false;if self.edit_queue.iter().any(|(_,_,s,_)|matches!(s.as_str(),"PENDING"|"ERROR")){self.send(Job::SyncEdits,ctx);return;}}
-  if !auto_enabled(){return}
+  if !auto_enabled()||auto_wait()>0{return}
   let now=Instant::now();if now>=self.next_telemetry{self.next_telemetry=now+Duration::from_secs(3600);self.usage_due=true;self.logs_due=true;}
   let device=self.profile.as_ref().is_some_and(|p|p.role=="device");
   if !device&&now>=self.next_catalog_check{self.next_catalog_check=now+Duration::from_secs(3600);self.catalog_refresh=true;}if !device&&now>=self.next_refresh{self.next_refresh=now+Duration::from_secs(self.sync_period());self.report_refresh=self.profile.as_ref().is_some_and(|p|p.read);self.audit_due=true;}ctx.request_repaint_after(self.next_refresh.saturating_duration_since(now));
@@ -1465,7 +1472,7 @@ impl LiveUi{
   let pending=self.pending.iter().filter(|x|x.status!="SYNCED").map(|x|json!({"id":x.id,"sku":x.sku,"status":x.status,"message":x.message})).collect::<Vec<_>>();
   let edits=self.edit_queue.iter().filter(|(_,_,s,_)|s!="SYNCED").map(|(id,desired,status,msg)|json!({"id":id,"desired":desired["report"],"remote":self.reports.get(&string(&desired["report"],"report_id")),"status":status,"message":msg})).collect::<Vec<_>>();
   let import=self.import_preview.as_ref().map(|x|json!({"file":x.file,"total":x.total,"new":x.new,"unchanged":x.unchanged,"duplicates":x.duplicates,"invalid":x.invalid,"conflicts":x.conflicts,"source_conflicts":x.source_conflicts,"hash":x.hash}));
-  json!({"ready":p.is_some(),"entry_allowed":p.is_some_and(|p|p.entry),"read_allowed":p.is_some_and(|p|p.read),"import_allowed":p.is_some_and(|p|p.import),"offline":self.offline,"busy":self.busy&&!self.worker_background||self.queued_foreground.is_some(),"saving":self.saving||self.local_save.is_some(),"auto_sync_enabled":auto_enabled(),"sync_status":self.sync_status,"last_sync_at":self.last_sync_at,"full_sync":{"days":self.report_days,"range_locked":self.read_inflight||self.busy||self.local_save.is_some(),"running":self.full_running,"status":self.full_status,"progress":self.full_seen,"plan":self.full_plan.as_ref().map(|p|&p.meta)},"archive_revision":self.archive_revision,"log_revision":self.log_revision,"status":self.status,"ever_owner":ever,"machine_name":crate::device::machine_name(),"device_id":p.map(|p|p.username.clone()).unwrap_or_default(),"reports":reports,"reports_loaded":self.report_loaded,"export_plan":self.export_plan.as_ref().map(ExportPlan::meta),"products":self.products.values().collect::<Vec<_>>(),"catalog_loaded":!self.product_more&&self.product_cursor>0,"sku_source":self.sku_source,"pending":pending,"edits":edits,"trash":self.trash_rows.iter().map(|row|{let mut r=row["report"].clone();r["deleted_by"]=row["deleted_by"].clone();r["deleted_at"]=row["deleted_at"].clone();r["purge_after"]=row["purge_after"].clone();r["purge_started"]=row["purge_started"].clone();r}).collect::<Vec<_>>(),"trash_next":self.trash_next,"trash_retention":self.trash_retention,"history":if ever{self.admin_rows.clone()}else{vec![]},"history_next":if ever{self.audit_next}else{None},"usage":if ever{self.usage_aggregate.clone()}else{Value::Null},"usage_status":self.usage_status,"logs_status":self.logs_status,"import":import,"save_counter":self.web_save_counter,"edit_counter":self.web_edit_counter})
+  json!({"ready":p.is_some(),"entry_allowed":p.is_some_and(|p|p.entry),"read_allowed":p.is_some_and(|p|p.read),"import_allowed":p.is_some_and(|p|p.import),"offline":self.offline,"busy":self.busy&&!self.worker_background||self.queued_foreground.is_some(),"saving":self.saving||self.local_save.is_some(),"auto_sync_enabled":auto_enabled(),"quota_wait_s":quota_wait(),"auto_wait_s":auto_wait(),"sync_status":self.sync_status,"last_sync_at":self.last_sync_at,"full_sync":{"days":self.report_days,"range_locked":self.read_inflight||self.busy||self.local_save.is_some(),"running":self.full_running,"status":self.full_status,"progress":self.full_seen,"plan":self.full_plan.as_ref().map(|p|&p.meta)},"archive_revision":self.archive_revision,"log_revision":self.log_revision,"status":self.status,"ever_owner":ever,"machine_name":crate::device::machine_name(),"device_id":p.map(|p|p.username.clone()).unwrap_or_default(),"reports":reports,"reports_loaded":self.report_loaded,"export_plan":self.export_plan.as_ref().map(ExportPlan::meta),"products":self.products.values().collect::<Vec<_>>(),"catalog_loaded":!self.product_more&&self.product_cursor>0,"sku_source":self.sku_source,"pending":pending,"edits":edits,"trash":self.trash_rows.iter().map(|row|{let mut r=row["report"].clone();r["deleted_by"]=row["deleted_by"].clone();r["deleted_at"]=row["deleted_at"].clone();r["purge_after"]=row["purge_after"].clone();r["purge_started"]=row["purge_started"].clone();r}).collect::<Vec<_>>(),"trash_next":self.trash_next,"trash_retention":self.trash_retention,"history":if ever{self.admin_rows.clone()}else{vec![]},"history_next":if ever{self.audit_next}else{None},"usage":if ever{self.usage_aggregate.clone()}else{Value::Null},"usage_status":self.usage_status,"logs_status":self.logs_status,"import":import,"save_counter":self.web_save_counter,"edit_counter":self.web_edit_counter})
  }
  fn web_input(&self,v:&Value,paths:Vec<std::path::PathBuf>)->R<Input>{
   let txt=|k:&str|->R<String>{v[k].as_str().filter(|s|s.len()<=250).map(str::to_owned).ok_or_else(||format!("Thiếu hoặc sai trường {k}"))};
@@ -1478,7 +1485,7 @@ impl LiveUi{
   Ok(input)
  }
  pub fn web_action(&mut self,ctx:&egui::Context,op:&str,v:&Value,paths:Vec<std::path::PathBuf>)->R<()>{
-  if op=="auto_sync_toggle"{let on=v["enabled"].as_bool().ok_or("Trạng thái đồng bộ không hợp lệ")?;auto_pref_save(on)?;AUTO_DOWNLOAD.store(on,Ordering::Release);self.manual_read=false;self.manual_edits=false;if !on{self.full_cancel.store(true,Ordering::Relaxed);if self.full_request.take().is_some(){self.full_running=false;}self.full_auto_bootstrap=false;self.full_plan=None;self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;self.full_status="Đã tắt tự đồng bộ".into();self.sync_status="Chỉ đồng bộ thủ công".into();}else{self.full_auto_due=true;self.next_image_read=Instant::now();self.next_refresh=Instant::now();self.next_archive_read=Instant::now();self.next_read=Instant::now();self.next_sync=Instant::now();self.next_edit=Instant::now();self.sync_status="Đã bật tự đồng bộ".into();}self.web_revision=self.web_revision.wrapping_add(1);return Ok(())}
+  if op=="auto_sync_toggle"{let on=v["enabled"].as_bool().ok_or("Trạng thái đồng bộ không hợp lệ")?;auto_pref_save(on)?;AUTO_DOWNLOAD.store(on,Ordering::Release);self.manual_read=false;self.manual_edits=false;if !on{self.full_cancel.store(true,Ordering::Relaxed);if self.full_request.take().is_some(){self.full_running=false;}self.full_auto_bootstrap=false;self.full_plan=None;self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;self.full_status="Đã tắt tự đồng bộ".into();self.sync_status="Chỉ đồng bộ thủ công".into();}else{self.full_auto_due=true;self.next_image_read=Instant::now();self.next_refresh=Instant::now();self.next_archive_read=Instant::now();self.next_read=Instant::now();self.next_sync=Instant::now();self.next_edit=Instant::now();self.auto_sync=!self.offline;self.sync_status="Đã bật tự đồng bộ".into();}self.web_revision=self.web_revision.wrapping_add(1);return Ok(())}
   if op=="full_sync_cancel"{if self.full_running{self.full_cancel.store(true,std::sync::atomic::Ordering::Relaxed);if self.full_request.take().is_some(){self.full_running=false;self.full_auto_bootstrap=false;self.full_auto_due=false;self.next_image_read=Instant::now()+Duration::from_secs(300);self.full_status="Đã dừng đồng bộ".into();}self.web_revision=self.web_revision.wrapping_add(1);}return Ok(())}
    if op=="export_cancel"{if self.export_plan.as_ref().is_some_and(|p|v["id"]==p.id){self.export_plan=None;self.web_revision=self.web_revision.wrapping_add(1);}return Ok(())}
   if op=="verify_device"{if self.busy{return Err("Đang xử lý".into())}if self.profile.is_none(){self.send(Job::DeviceConnect,ctx);}else{self.send(Job::Reconnect,ctx);}return Ok(())}

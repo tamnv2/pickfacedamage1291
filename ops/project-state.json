@@ -12,7 +12,7 @@
   },
   "working": {
     "branch": "pfd018-v224-sync-control",
-    "pr": null,
+    "pr": 29,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.4",
-    "candidate_ci": "NOT_RUN",
+    "candidate_ci": "PENDING",
     "candidate_sha": "ffc409d712e1256f0c278d8d0585b5b287b7cf56",
     "candidate_run": 47973534607,
     "previous_rust_release": {
@@ -105,12 +105,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E112"
+    "last_checkpoint": "PFD-001-E113"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "Implement persistent pause and bounded scheduling/backoff; add native and Gateway tests, then release only exact verified candidate."
+    "Verify final exact candidate CI, merge, deploy existing Gateway @37 baseline, verify live capability then release official Rust v2.2.4."
   ]
 }

@@ -6,7 +6,7 @@
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E112",
+  "last_checkpoint": "PFD-001-E113",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2125,6 +2125,24 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.3"
       ]
+    },
+    {
+      "id": "PFD-001-E113",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-018 scoped auto-sync controls, usage cap and regression candidate PR #29",
+      "kind": "IMPLEMENTATION",
+      "status": "CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "PR #29 contains six requirements. Per-machine default-on persisted preference, cancellation between HTTP requests, manual queue and delta reads when off, separate explicit full archive action; session approval remains mandatory. Provider backoff 60 seconds exponential up to 1 hour, respects Retry-After (up to 24h); process-wide automatic rolling 120 calls/hour, one second between automatic HTTP requests, eight queued items per batch, existing incremental cursor and SHA dedup.",
+        "Authenticated report-only unchanged cursor avoids Drive/Sheets entirely, changed pages still use existing bounded delta source; regular idle foreground 120–600s, hidden up to 1800s, archive 15min, SKU/logs 1h. Gateway actually Google Apps Script; no Cloudflare Worker deployed in this project. Cannot assert account-wide quota guarantee or field usage without measured provider evidence.",
+        "Added native regression for Delete entry/edit, input safety, date mode filter, hostname and copy, footer, default and off toggle; synthetic backend no-change and quota budget tests. Earlier CI Gateway passed, Windows pending. No deploy or release yet."
+      ],
+      "next_action": "Verify final exact candidate CI, merge, deploy existing Gateway @37 baseline, verify live capability then release official Rust v2.2.4.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/29",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47977282816"
+      ]
     }
   ],
   "resume": {
@@ -2165,7 +2183,7 @@
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified."
     ],
     "in_progress": [
-      "PFD-018 v2.2.4 initial UI source; native scheduler/backend pending"
+      "PFD-018 PR #29 source candidate, pending exact CI"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -2174,7 +2192,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Implement persistent pause and bounded scheduling/backoff; add native and Gateway tests, then release only exact verified candidate."
+      "Verify final exact candidate CI, merge, deploy existing Gateway @37 baseline, verify live capability then release official Rust v2.2.4."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
