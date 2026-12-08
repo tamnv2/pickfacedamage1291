@@ -97,6 +97,7 @@ mod os{
         network::event("POLICY",if ie.auto!=0||!ie.pac.is_null()||!ie.proxy.is_null()||http.access!=1{"WINDOWS_PROXY_OR_PAC"}else{"DIRECT_POLICY_CLEAR"},None,None);
         Ok(Config{ie,http,key:h.finalize().into()})
     }
+    fn proxy_scheme(s:i32)->R<&'static str>{use windows_sys::Win32::Networking::WinHttp::{WINHTTP_INTERNET_SCHEME_HTTP,WINHTTP_INTERNET_SCHEME_HTTPS};match s{WINHTTP_INTERNET_SCHEME_HTTP=>Ok("http"),WINHTTP_INTERNET_SCHEME_HTTPS=>Ok("https"),_=>Err("Unsupported PAC proxy scheme".into())}}
     fn static_proxy(raw:&str)->R<Decision>{
         // Only unambiguous HTTPS proxy configuration. Never infer DIRECT from
         // unsupported static lists or bypass syntax.
@@ -105,6 +106,7 @@ mod os{
         let (host,port)=target.rsplit_once(':').ok_or("Proxy port missing")?;
         Ok(Decision::Proxy(proxy_uri(host,port.parse().map_err(|_|"Proxy port invalid")?,"http")?))
     }
+    #[test]fn winhttp_sdk_proxy_schemes(){use windows_sys::Win32::Networking::WinHttp::*;assert_eq!(proxy_scheme(WINHTTP_INTERNET_SCHEME_HTTP).unwrap(),"http");assert_eq!(proxy_scheme(WINHTTP_INTERNET_SCHEME_HTTPS).unwrap(),"https");assert!(proxy_scheme(WINHTTP_INTERNET_SCHEME_FTP).is_err());assert!(proxy_scheme(WINHTTP_INTERNET_SCHEME_SOCKS).is_err());}
     pub(super) fn resolve(c:&Config,u:&Url)->R<Decision>{
         let ie=&c.ie;let http=&c.http;let static_ie=string(ie.proxy)?;let static_http=string(http.proxy)?;
         let has_pac=ie.auto!=0||!ie.pac.is_null();
@@ -135,7 +137,7 @@ mod os{
         // Honor FIRST ordered result only. Never try DIRECT after proxy error.
         let x=unsafe{&*result.0.entries};
         if x.proxy==0{return Ok(Decision::Direct)}
-        let scheme=match x.scheme{3=>"http",4=>"https",_=>return Err("Unsupported PAC proxy scheme".into())};
+        let scheme=proxy_scheme(x.scheme)?;
         Ok(Decision::Proxy(proxy_uri(&string(x.host)?,x.port,scheme)?))
     }
 }

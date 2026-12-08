@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E133",
+  "last_checkpoint": "PFD-001-E134",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2525,6 +2525,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/3e0ff77b6eebafa566f75db4766aa746e2062f0f"
       ],
       "supersedes": "PFD-001-E132"
+    },
+    {
+      "id": "PFD-001-E134",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 fix WinHTTP PAC proxy scheme interpretation using SDK constants",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Review against Microsoft WinHTTP INTERNET_SCHEME reference identified wrong numeric HTTP/HTTPS values in prior PAC resolver. Use named Windows SDK constants, explicitly reject FTP/SOCKS, add synthetic regression test. This fixes a real proxy selection defect not exercised by previous green compile/DOM CI.",
+        "E133 native HTTP(S) proxy auth and no-blind-write-retry contract retained; no backend/data/permission changes. Physical field acceptance remains required."
+      ],
+      "next_action": "Exact E134 CI and verified artifact, draft preparation only, physical field acceptance before merge/publication.",
+      "evidence": [
+        "https://learn.microsoft.com/en-us/windows/win32/winhttp/internet-scheme",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/282ca64828cb528b6b9641f1285abd0f9ad5606e"
+      ],
+      "supersedes": "PFD-001-E133"
     }
   ],
   "resume": {
@@ -2573,7 +2592,7 @@
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance."
     ],
     "in_progress": [
-      "PFD-020 E133 Windows native HTTP(S) proxy auth transport for scoped reads and writes pending CI."
+      "PFD-020 E134 SDK PAC scheme fix and integrated proxy/Firebase candidate pending exact CI."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
