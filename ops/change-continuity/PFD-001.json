@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E127",
+  "last_checkpoint": "PFD-001-E128",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2405,6 +2405,29 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/ba52a4dae262a77721a2f9a7870fde41d99825da"
       ],
       "supersedes": "PFD-001-E126"
+    },
+    {
+      "id": "PFD-001-E128",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 E125–E127 audited candidate CI and artifact receipt; network field gate remains blocked",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "E125 failed release compile E0433; E126 fixed migration module and exact CI 48022652461 PASS; E127 exact source 5bf1a30873acfa08ce15ac4187ab2de307cdba5b CI 48023097883 and continuity guard 48023107215 both SUCCESS. Rust 65/65 (3+62), Gateway 71/71, JavaScript, approved reference, native DOM including rust_only_settings and network_options, tray and EXE selftests PASS.",
+        "Downloaded exact artifact 16151640271; ZIP 7524340 bytes SHA256 c9e5cd9e4818a216bcb3845c345b1717d9bd6762fd5c5a74cf879802cc41ca55; extracted EXE MZ 16843264 bytes SHA256 17bc0977391c75cecf79b67d5eb4dc55e07511d1299eaba23b26989724df8cdc matches CI and SHA256.txt. Read back native DOM, tray and EXE test JSON; all ok=true, live_writes=false.",
+        "New UI and diagnostic codes are implemented, not full PAC-aware business HTTP transport. Existing safe direct route is not forced past configured PAC/proxy; automatic fallback only on absent Wi-Fi and permitted policy. PAC diagnostics use WinHTTP on exact unauthenticated probe URLs and are not policy enforcement evidence for arbitrary requests. Direct Wi-Fi DC field acceptance failed previously and not reassessed on new candidate.",
+        "No backend, Drive, Cloud, Firebase, permission or release changes. PR remains draft and v2.2.5 official. No critical CI failure remaining on tested source; ordinary unused-code and Node action deprecation warnings may remain."
+      ],
+      "next_action": "Use verified artifact for DC read-only PAC diagnosis on permitted network; implement authorized PAC-aware business transport before claiming DC online success; no merge/publication until actual field acceptance.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/5bf1a30873acfa08ce15ac4187ab2de307cdba5b",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48023097883",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48023107215",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48023097883/artifacts/16151640271",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31"
+      ],
+      "supersedes": "PFD-001-E127"
     }
   ],
   "resume": {
@@ -2448,19 +2471,20 @@
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified.",
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified.",
       "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified.",
-      "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED."
+      "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED.",
+      "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance."
     ],
     "in_progress": [
-      "PFD-020 E127 candidate CI, policy-aware read-only PAC diagnostic and compile repair pending tests."
+      "PFD-020 candidate CI PASS; full authorized PAC-aware business route and physical DC acceptance unresolved."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "DC direct route cannot be forced past IT PAC; full policy-aware business transport not yet implemented, field acceptance failed."
+      "DC network failure under existing PAC; authorized route not field verified; full PAC-aware business HTTP transport not implemented."
     ],
     "next_actions": [
-      "Exact candidate CI/artifact; test read-only PAC diagnostics at DC, obtain authorized route for actual service connection."
+      "Test E127 exact EXE SHA256 17bc0977391c75cecf79b67d5eb4dc55e07511d1299eaba23b26989724df8cdc for read-only PAC diagnosis at DC; keep v2.2.5 official and PR #31 draft."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
