@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E135",
+  "last_checkpoint": "PFD-001-E136",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2564,6 +2564,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48031895011/artifacts/16155191116"
       ],
       "supersedes": "PFD-001-E134"
+    },
+    {
+      "id": "PFD-001-E136",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 v2.2.6 draft staged and exact asset readback verified; physical gate pending",
+      "kind": "STATUS",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Draft-only workflow 48034200285 SUCCESS. GitHub release ID 473524557 is draft=true, tag v2.2.6, exact target E134 source. Three assets uploaded and byte compared; SHA256SUMS verified after readback.",
+        "EXE sha256 7999c36c5b05ef48a74e3e624d1acd93981eb1ae1649c8fe0a93b7ff88bb6e20; updater-compatible one-EXE ZIP sha256 33db86fc9386369b49d1671411fd768c45022ee434f4e78d10bf2fb2385e5d9a. No publication, no merge, no live production or permission changes.",
+        "Actual DC field acceptance and integrated proxy/Firebase real-session evidence not supplied. v2.2.5 remains official Rust release; draft invisible to normal update checks."
+      ],
+      "next_action": "OWNER performs exact E134 field test and confirms results/publication in one response; then verify source, merge PR 31 and publish existing draft without rebuilding.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/untagged-fcfb12cd69d00d45033f",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48034200285",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48031895011",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31"
+      ],
+      "supersedes": "PFD-001-E135"
     }
   ],
   "resume": {
@@ -2610,10 +2631,11 @@
       "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified.",
       "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED.",
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance.",
-      "E134 exact source CI and independent artifact hash readback PASS; E135 draft staging workflow only."
+      "E134 exact source CI and independent artifact hash readback PASS; E135 draft staging workflow only.",
+      "E136 release draft and three exact verified assets staged; no publication."
     ],
     "in_progress": [
-      "Unpublished v2.2.6 draft staging and physical DC acceptance."
+      "Await physical DC acceptance and OWNER final publication confirmation; draft ready."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -2622,7 +2644,7 @@
       "Physical DC field acceptance not supplied; actual integrated domain authentication and live Firebase user session not yet verified."
     ],
     "next_actions": [
-      "Verify draft receipt; test exact E134 at DC, final OWNER confirmation before merge/publish."
+      "Verify E134 Gateway/redirect and real authorized session at DC, confirm publication."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
