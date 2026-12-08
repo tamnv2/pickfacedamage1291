@@ -35,6 +35,7 @@ pub fn ram()->Option<u64>{
 #[cfg(not(windows))]pub fn ram()->Option<u64>{None}
 pub fn human(n:u64)->String{if n>=1024*1024{format!("{:.2} MB",n as f64/1048576.)}else if n>=1024{format!("{:.2} KB",n as f64/1024.)}else{format!("{n} B")}}
 pub fn resources()->R<Value>{let inv=crate::storage::inventory()?;let mut database=0u64;let mut images=0u64;let mut logs=0u64;for row in inv["groups"].as_array().into_iter().flatten(){let n=row["bytes"].as_u64().unwrap_or(0);match row["id"].as_str().unwrap_or(""){"queue"|"cache"|"archive"=>database=database.saturating_add(n),"originals"|"drafts"|"image-cache"=>images=images.saturating_add(n),"logs"=>logs=n,_=>{}}}Ok(json!({"total":inv["total"],"database":database,"images":images,"logs":logs,"ram":ram()}))}
+pub fn storage_snapshot()->R<Value>{let mut v=crate::storage::inventory()?;v["ram_bytes"]=json!(ram());v["measured_at"]=json!(chrono::Utc::now().to_rfc3339());Ok(v)}
 pub fn open_dir(p:&Path)->R<()>{std::fs::create_dir_all(p).map_err(err)?;std::process::Command::new("explorer.exe").arg(p).spawn().map_err(err)?;Ok(())}
 pub fn open_url(url:&str)->R<()>{if !matches!(url,"https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC"|"https://drive.google.com/drive/folders/1Z19VgAAmCN1u7z_xSSztx9IVuq3kFSlK"|"https://github.com/tamnv2/pickfacedamage1291/releases"){return Err("URL ngoài phạm vi".into())}std::process::Command::new("explorer.exe").arg(url).spawn().map_err(err)?;Ok(())}
 struct Meter{v:Value,last:std::time::Instant,persist:bool}
@@ -84,3 +85,21 @@ pub fn aggregate(entries:&[Value],truncated:bool)->Value{
  total
 }
 #[cfg(test)]mod tests{use super::*;#[test]fn only_static_metrics(){let mut m=fresh_meter();add(&mut m,"test_counter",1);add(&mut m,"test_counter",2);assert_eq!(m["month_metrics"]["test_counter"],3);assert!(!valid_uid("../outside"));}#[test]fn latest_per_device(){let (_,_,month)=periods();let a=json!({"action":"USAGE_SNAPSHOT_V146","device_id":"a","server_time":1,"details":{"schema":1,"month":month,"month_metrics":{"apps_script_requests":2}}});let mut b=a.clone();b["server_time"]=json!(2);b["details"]["month_metrics"]["apps_script_requests"]=json!(3);let out=aggregate(&[a,b],false);assert_eq!(out["month_metrics"]["apps_script_requests"],3);assert_eq!(out["month_clients"],1);}}
+
+struct Transfer{op:String,up:u64,total_up:u64,down:u64,total_down:Option<u64>,phase:&'static str,start:std::time::Instant,phase_start:std::time::Instant,up_rate:f64}
+static TRANSFERS:OnceLock<Mutex<std::collections::BTreeMap<u64,Transfer>>>=OnceLock::new();
+static TRANSFER_ID:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
+fn transfers()->&'static Mutex<std::collections::BTreeMap<u64,Transfer>>{TRANSFERS.get_or_init(||Mutex::new(std::collections::BTreeMap::new()))}
+pub struct TransferGuard(u64);
+impl TransferGuard{
+ pub fn new(op:&str,total:u64)->Self{let id=TRANSFER_ID.fetch_add(1,std::sync::atomic::Ordering::Relaxed);let now=std::time::Instant::now();if let Ok(mut m)=transfers().lock(){m.insert(id,Transfer{op:if op.len()<=64&&op.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){op.to_owned()}else{"gateway".into()},up:0,total_up:total,down:0,total_down:None,phase:"upload",start:now,phase_start:now,up_rate:0.});}Self(id)}
+ pub fn reader(&self,bytes:Vec<u8>)->TransferReader{TransferReader{cursor:std::io::Cursor::new(bytes),id:self.0}}
+ pub fn response(&self,total:Option<u64>){if let Ok(mut m)=transfers().lock(){if let Some(t)=m.get_mut(&self.0){if t.phase=="upload"{t.up_rate=t.up as f64/t.phase_start.elapsed().as_secs_f64().max(0.001);}t.phase="download";t.phase_start=std::time::Instant::now();t.total_down=total;}}}
+ pub fn received(&self,n:u64){if let Ok(mut m)=transfers().lock(){if let Some(t)=m.get_mut(&self.0){t.down=t.down.saturating_add(n);}}}
+}
+impl Drop for TransferGuard{fn drop(&mut self){if let Ok(mut m)=transfers().lock(){m.remove(&self.0);}}}
+pub struct TransferReader{cursor:std::io::Cursor<Vec<u8>>,id:u64}
+impl std::io::Read for TransferReader{fn read(&mut self,buf:&mut [u8])->std::io::Result<usize>{let n=std::io::Read::read(&mut self.cursor,buf)?;if let Ok(mut m)=transfers().lock(){if let Some(t)=m.get_mut(&self.id){t.up=t.up.saturating_add(n as u64);if t.up>=t.total_up&&t.phase=="upload"{t.up_rate=t.up as f64/t.phase_start.elapsed().as_secs_f64().max(0.001);t.phase="wait";}}}Ok(n)}}
+pub fn transfer_snapshot()->Value{let Ok(m)=transfers().lock()else{return json!([])};json!(m.values().map(|t|json!({"operation":t.op,"phase":t.phase,"up":t.up,"up_total":t.total_up,"down":t.down,"down_total":t.total_down,"up_rate":if t.phase=="upload"{t.up as f64/t.phase_start.elapsed().as_secs_f64().max(0.001)}else{t.up_rate},"down_rate":if t.phase=="download"{t.down as f64/t.phase_start.elapsed().as_secs_f64().max(0.001)}else{0.},"elapsed_ms":t.start.elapsed().as_millis() as u64})).collect::<Vec<_>>())}
+
+#[cfg(test)]mod transfer_tests{use super::*;use std::io::Read;#[test]fn transfer_counts_payload_and_cleans_up(){let g=TransferGuard::new("synthetic_transfer_test",4);let mut r=g.reader(vec![1,2,3,4]);let mut b=vec![];r.read_to_end(&mut b).unwrap();g.response(Some(8));g.received(3);let s=transfer_snapshot();let t=s.as_array().unwrap().iter().find(|x|x["operation"]=="synthetic_transfer_test").unwrap();assert_eq!(t["up"],4);assert_eq!(t["up_total"],4);assert_eq!(t["down"],3);assert_eq!(t["down_total"],8);assert!(t["up_rate"].as_f64().unwrap()>0.);drop(g);assert!(!transfer_snapshot().as_array().unwrap().iter().any(|x|x["operation"]=="synthetic_transfer_test"));}}

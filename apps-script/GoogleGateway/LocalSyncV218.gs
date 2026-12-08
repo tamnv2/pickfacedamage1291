@@ -1,3 +1,8 @@
+// Scope by input date (Vietnam calendar); preserve change sequence and tombstones.
+function pfd223ReportDays_(v){if(v==null)return 0;if(![0,30,60,90].includes(v))throw Error('REPORT_DAYS_INVALID');return v;}
+function pfd223InReportRange_(r,days,now=Date.now()){if(!days)return true;const t=Date.parse(r.created_at);return !Number.isFinite(t)||t>=Math.floor((now+7*3600000)/86400000)*86400000-7*3600000-(days-1)*86400000;}
+function pfd223Known_(ranges){if(ranges==null)return ()=>false;if(!Array.isArray(ranges)||ranges.length>2000)throw Error('REPORT_KNOWN_INVALID');let last=0;for(const r of ranges){if(!Array.isArray(r)||r.length!==2||!r.every(Number.isSafeInteger)||r[0]<=last||r[1]<r[0])throw Error('REPORT_KNOWN_INVALID');last=r[1];}return seq=>{let l=0,h=ranges.length-1;while(l<=h){const m=(l+h)>>1,r=ranges[m];if(seq<r[0])h=m-1;else if(seq>r[1])l=m+1;else return true;}return false;};}
+function pfd223ScopeChange_(c,days,now,known=()=>false){return !known(c.change_seq)&&(c.deleted||pfd223InReportRange_(c.report,days,now))?c:{change_seq:c.change_seq,skip_cache:true};}
 // Local-first cursor protocol. Existing C# and v217 endpoints are unchanged.
 function pfd218AuditPage_(p){
  const sheet=getOrCreateSheetV140_('AuditHistory',AUDIT_HEADERS_V140),last=Math.max(1,sheet.getLastRow());
@@ -35,6 +40,7 @@ function pfd218LocalSync_(d,p){
  return withGatewayLockV2_(()=>{
   deviceV210AssertApproved_(auth);const current=deviceV210Read_(d.device_id);
   const result=p.products_after!=null||p.reports_after!=null?rustSyncPagesV2_(auth,p):{};
+  const reportDays=pfd223ReportDays_(p.report_days);result.report_days=reportDays;if(result.reports&&(reportDays||p.report_known!=null)){const now=Date.now(),known=pfd223Known_(p.report_known);result.reports.changes=result.reports.changes.map(c=>pfd223ScopeChange_(c,reportDays,now,known));}
   result.ever_owner=current.ever_owner===true;
   if(p.trash!=null)result.trash=pfd218TrashAll_(p.trash);
   if(p.audit!=null&&result.ever_owner){result.audit=pfd218AuditPage_(p.audit);result.usage=pfd218UsageView_(p.usage||{});}

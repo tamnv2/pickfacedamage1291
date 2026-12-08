@@ -43,14 +43,17 @@ function rustEditReportV2_(auth,payload){
   const intent=device?deviceV210FindAudit_(key+'_INTENT'):null;
   for(const event of [done,intent])if(event&&(event.uid!==auth.uid||event.details.request_hash!==requestHash||event.details.report_id!==input.report_id))throw Error('OPERATION_ID_CONFLICT');
   if(done)return done.details.receipt;
+  const newSequences=new Set((Array.isArray(payload.image_plan)?payload.image_plan:[]).map((x,n)=>x.retain_sequence===undefined?n+1:0).filter(Boolean));
   if(!rustEditVersion_(old.version,expected)){
    if(device&&intent&&rustEditMatchesRetry_(auth,input,current,payload)){
+    pfd223FinalizeImages_(old,current.images,newSequences);
     const receipt={report_id:old.report_id,version:old.version,change_seq:current.change_seq,fingerprint:current.fingerprint,images:current.images};
     try{deviceV210Audit_(auth,key,'DAMAGE_REPORT_UPDATED',{...intent.details,after:{report:old,images:current.images},receipt});}
     catch(_){return {...receipt,audit_pending:true};}
     return receipt;
    }
    if(!device&&rustEditMatchesRetry_(auth,input,current,payload)){
+    pfd223FinalizeImages_(old,current.images,newSequences);
     const receipt={report_id:old.report_id,version:old.version,change_seq:current.change_seq,fingerprint:current.fingerprint,images:current.images};
     try{appendAuditV140_(auth,{event_id:'RUST_EDIT_'+payload.operation_id,device_id:auth.device_id||'rust-v2',action:'DAMAGE_REPORT_UPDATED',client_time:old.updated_at,details:{report_id:old.report_id,version:old.version,recovered:true}});}
     catch(_){return {...receipt,audit_pending:true};}
@@ -73,6 +76,7 @@ function rustEditReportV2_(auth,payload){
   if(device&&!intent)deviceV210Audit_(auth,key+'_INTENT','DEVICE_REPORT_INTENT',detail);
   const result=syncReportV140_(r,images);
   if(result.conflict||result.duplicate)return result;
+  pfd223FinalizeImages_(r,images,newSequences);
   // A successful data write with failed audit is explicitly reported; never claim an audited success.
   try{
    if(device){

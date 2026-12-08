@@ -49,6 +49,8 @@ fn main() -> eframe::Result<()> {
  let auto=args.get(1).and_then(|v|v.to_str())==Some("--autostart");
  #[cfg(all(windows,feature="webview"))]
  {if let Err(e)=webview::run(auto,None){let _=rfd::MessageDialog::new().set_title("Không mở được Pickface Damage 1291").set_description(format!("Cần Microsoft Edge WebView2 Runtime và khay hệ thống Windows. {e}")).show();}return Ok(())}
+ #[cfg(not(all(windows,feature="webview")))]
+ {
  let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1408.,1006.]).with_min_inner_size([980.,680.]).with_icon(std::sync::Arc::new(egui::IconData{rgba:icon_art::rgba(64),width:64,height:64})),..Default::default()};
  eframe::run_native(concat!("PICKFACE DAMAGE 1291 | v",env!("CARGO_PKG_VERSION")),options,Box::new(move |cc|{
   configure_style(&cc.egui_ctx);
@@ -58,6 +60,7 @@ fn main() -> eframe::Result<()> {
   let hidden=auto&&tray.is_some();if hidden{if let Some(t)=&tray{t.hide();}}
   Ok(Box::new(App{tray,tray_status,hidden,allow_close:false,exit_confirm:false,autostart:tray::autostart().unwrap_or(false),owner:device_admin::Panel::new(),live:live::LiveUi::new(),dark:false,tab:false,legacy:None,legacy_rx:Some(rx),probe_status:"Chưa kiểm tra".into(),probe_rx:None,release:None,update_status:"Chưa kiểm tra cập nhật".into(),update_rx:None,update_confirm:false,install_rx:None,resource_rx:None,resources:None,move_rx:None,move_target:None,move_status:String::new(),was_logged_in:false}))
  }))
+ }
 }
 fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::default();
   if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\segoeui.ttf"){
@@ -68,8 +71,8 @@ fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::de
   if let Ok(bytes)=std::fs::read(r"C:\Windows\Fonts\seguisb.ttf"){fonts.font_data.insert("segoe-semibold".into(),std::sync::Arc::new(egui::FontData::from_owned(bytes)));bold.insert(0,"segoe-semibold".into());}
   fonts.families.insert(egui::FontFamily::Name("pfd-semibold".into()),bold);
   ctx.set_fonts(fonts);
-  let mut v=egui::Visuals::light();v.panel_fill=design::BG;v.window_fill=egui::Color32::WHITE;v.extreme_bg_color=egui::Color32::WHITE;v.faint_bg_color=egui::Color32::from_rgb(243,245,248);v.override_text_color=Some(design::TEXT);v.selection.bg_fill=egui::Color32::from_rgb(202,226,250);v.selection.stroke=egui::Stroke::new(1.,design::BLUE);v.window_corner_radius=egui::CornerRadius::same(7);v.window_stroke=egui::Stroke::new(1.,design::BORDER);v.window_shadow=egui::Shadow{offset:[0,5],blur:14,spread:1,color:egui::Color32::from_black_alpha(45)};v.clip_rect_margin=0.;
-  for w in [&mut v.widgets.inactive,&mut v.widgets.hovered,&mut v.widgets.active,&mut v.widgets.noninteractive]{w.corner_radius=egui::CornerRadius::same(4);w.bg_stroke=egui::Stroke::new(1.,design::BORDER);w.fg_stroke=egui::Stroke::new(1.,design::TEXT);}
+  let mut v=egui::Visuals::light();v.panel_fill=design::BG;v.window_fill=egui::Color32::WHITE;v.extreme_bg_color=egui::Color32::WHITE;v.faint_bg_color=egui::Color32::from_rgb(243,245,248);v.override_text_color=Some(design::TEXT);v.selection.bg_fill=egui::Color32::from_rgb(202,226,250);v.selection.stroke=egui::Stroke::new(1_f32,design::BLUE);v.window_corner_radius=egui::CornerRadius::same(7);v.window_stroke=egui::Stroke::new(1_f32,design::BORDER);v.window_shadow=egui::Shadow{offset:[0,5],blur:14,spread:1,color:egui::Color32::from_black_alpha(45)};v.clip_rect_margin=0.;
+  for w in [&mut v.widgets.inactive,&mut v.widgets.hovered,&mut v.widgets.active,&mut v.widgets.noninteractive]{w.corner_radius=egui::CornerRadius::same(4);w.bg_stroke=egui::Stroke::new(1_f32,design::BORDER);w.fg_stroke=egui::Stroke::new(1_f32,design::TEXT);}
   v.widgets.inactive.weak_bg_fill=egui::Color32::from_rgb(248,249,251);v.widgets.hovered.weak_bg_fill=egui::Color32::from_rgb(229,241,251);v.widgets.active.weak_bg_fill=egui::Color32::from_rgb(212,231,252);ctx.set_visuals(v);
   let mut style=(*ctx.style()).clone();style.spacing.item_spacing=egui::vec2(12.,10.);style.spacing.button_padding=egui::vec2(14.,8.);style.spacing.interact_size=egui::vec2(40.,36.);style.spacing.text_edit_width=220.;style.spacing.window_margin=egui::Margin::same(12);style.text_styles.insert(egui::TextStyle::Body,egui::FontId::proportional(17.));style.text_styles.insert(egui::TextStyle::Button,egui::FontId::proportional(17.));style.text_styles.insert(egui::TextStyle::Heading,egui::FontId::proportional(21.));style.animation_time=0.;ctx.set_style(style);
 }

@@ -128,10 +128,10 @@ function pfdV214SkuMaintenance(force){
  try{
   const cached=pfd214SkuMeta_();if(props.getProperty(PFD214_SKU_DIRTY)==='1'||cached.source_schema!==PFD214_SOURCE_SCHEMA)cached.valid=false;
   const snapshot=pfd214StageSkuFull_(pfd214SkuTransport_,cached,Date.now);
-  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token!==token||Date.now()>=cur.until)throw Error('SKU_SOURCE_LEASE_EXPIRED');return pfd214SkuCommit_(snapshot,cached,new Date().toISOString());});
+  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token!==token||Date.now()>=cur.until)throw Error('SKU_SOURCE_LEASE_EXPIRED');const meta=pfd214SkuCommit_(snapshot,cached,new Date().toISOString());pfd223SkuReceipt_(force,started,meta.status,meta.count,snapshot.unchanged?0:meta.changed);return meta;});
  }catch(e){
   const msg=String(e&&e.message||''),status=/^SKU_SOURCE_[A-Z0-9_]+$/.test(msg)?msg:'SKU_SOURCE_FAILED';
-  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,attempt_schema:PFD214_SOURCE_SCHEMA,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));if(status!=='SKU_SOURCE_HTTP_401'&&status!=='SKU_SOURCE_HTTP_403'&&status!=='SKU_SOURCE_KEY_MISSING')props.setProperty(PFD214_SKU_DUE,String(Date.now()+5*60*1000));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
+  return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,attempt_schema:PFD214_SOURCE_SCHEMA,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));pfd223SkuReceipt_(force,started,status,null,null);if(status!=='SKU_SOURCE_HTTP_401'&&status!=='SKU_SOURCE_HTTP_403'&&status!=='SKU_SOURCE_KEY_MISSING')props.setProperty(PFD214_SKU_DUE,String(Date.now()+5*60*1000));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
  }finally{withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token)props.deleteProperty(PFD214_SKU_LEASE);});}
 }
 // Optional independent time trigger and approved-client fallback share due checks.
@@ -143,3 +143,6 @@ function pfd214SkuReady_(){const meta=pfd214SkuMeta_();return meta.valid===true&
 
 // Owner-only Apps Script editor function; never exposed as a public operation.
 function pfdV214SkuRetryNow(){const m=pfdV214SkuMaintenance(true);console.log(JSON.stringify({status:m.status||'UNKNOWN',count:m.count||0,base_units_count:m.base_units_count||0,entry_eligible_count:m.entry_eligible_count||0,non_entry_count:m.non_entry_count||0}));return {status:m.status||'UNKNOWN'};}
+
+function pfd223SkuReceipt_(force,started,status,count,changed){PropertiesService.getScriptProperties().setProperty('PFD223_SKU_'+(force===true?'MANUAL':'AUTO'),JSON.stringify({started_at:new Date(started).toISOString(),finished_at:new Date().toISOString(),status,count:count??null,changed:changed??null}));}
+function pfd223SkuReceipts_(){const props=PropertiesService.getScriptProperties(),out={};for(const mode of ['AUTO','MANUAL']){try{out[mode.toLowerCase()]=JSON.parse(props.getProperty('PFD223_SKU_'+mode)||'null')}catch(_){out[mode.toLowerCase()]=null}}return out;}

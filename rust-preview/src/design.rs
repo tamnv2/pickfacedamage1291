@@ -7,7 +7,7 @@ pub const TEXT:Color32=Color32::from_rgb(26,33,42);
 pub const HEADER:Color32=Color32::from_rgb(239,242,246);
 pub fn icon(p:&egui::Painter,r:Rect,name:&str,c:Color32){
  let at=|x:f32,y:f32|Pos2::new(r.left()+r.width()*x/20.,r.top()+r.height()*y/20.);
- let stroke=Stroke::new(1.5,c);
+ let stroke=Stroke::new(1.5_f32,c);
  let path=|v:&[(f32,f32)]|p.add(egui::Shape::line(v.iter().map(|&(x,y)|at(x,y)).collect(),stroke));
  let rect=|x:f32,y:f32,w:f32,h:f32|p.rect_stroke(Rect::from_min_max(at(x,y),at(x+w,y+h)),2.,stroke,egui::StrokeKind::Inside);
  match name{
@@ -46,13 +46,13 @@ pub fn tab(ui:&mut egui::Ui,active:bool,name:&str,label:&str,enabled:bool)->egui
 }
 pub fn heading(ui:&mut egui::Ui,name:&str,label:&str){
  let (r,_)=ui.allocate_exact_size(Vec2::new(ui.available_width().max(60.),44.),egui::Sense::hover());
- let p=ui.painter();p.rect_filled(r,3.,HEADER);p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1.,BORDER));
+ let p=ui.painter();p.rect_filled(r,3.,HEADER);p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1_f32,BORDER));
  icon(p,Rect::from_min_size(Pos2::new(r.left()+9.,r.center().y-9.),Vec2::splat(18.)),name,TEXT);
  p.text(Pos2::new(r.left()+35.,r.center().y),egui::Align2::LEFT_CENTER,label,bold_font(20.),TEXT);
  ui.add_space(5.);
 }
 pub fn panel(ui:&mut egui::Ui,add:impl FnOnce(&mut egui::Ui)){
- egui::Frame::new().fill(Color32::from_rgb(249,250,252)).stroke(Stroke::new(1.,BORDER)).corner_radius(7).inner_margin(egui::Margin::same(16)).show(ui,add);
+ egui::Frame::new().fill(Color32::from_rgb(249,250,252)).stroke(Stroke::new(1_f32,BORDER)).corner_radius(7).inner_margin(egui::Margin::same(16)).show(ui,add);
 }
 pub fn primary(label:&str)->egui::Button<'_>{egui::Button::new(RichText::new(label).color(Color32::WHITE).strong()).fill(BLUE).stroke(Stroke::NONE).min_size(Vec2::new(110.,34.))}
 pub fn status(ui:&mut egui::Ui,ok:bool,label:&str){let c=if ok{Color32::from_rgb(22,125,56)}else{Color32::from_rgb(174,99,12)};ui.horizontal(|ui|{let(r,_)=ui.allocate_exact_size(Vec2::splat(17.),egui::Sense::hover());icon(ui.painter(),r,"status",c);ui.colored_label(c,label);});}
@@ -65,7 +65,7 @@ pub fn icon_button(ui:&mut egui::Ui,name:&str,label:&str,enabled:bool,accent:boo
  let width=size.x.max(if label.is_empty(){34.}else{galley.size().x+48.});
  let(r,res)=ui.allocate_exact_size(Vec2::new(width,size.y.max(34.)),if enabled{egui::Sense::click()}else{egui::Sense::hover()});
  let p=ui.painter();let fill=if !enabled{Color32::from_rgb(235,238,241)}else if accent{if res.hovered(){Color32::from_rgb(0,83,158)}else{BLUE}}else if res.hovered(){Color32::from_rgb(230,240,252)}else{Color32::from_rgb(245,247,250)};
- p.rect(r,5.,fill,Stroke::new(1.,if accent&&enabled{BLUE}else{BORDER}),egui::StrokeKind::Inside);
+ p.rect(r,5.,fill,Stroke::new(1_f32,if accent&&enabled{BLUE}else{BORDER}),egui::StrokeKind::Inside);
  let x=if label.is_empty(){r.center().x-10.}else{r.center().x-(galley.size().x+30.)/2.};
  icon(p,Rect::from_min_size(Pos2::new(x,r.center().y-10.),Vec2::splat(20.)),color_name(name),color);
  if !label.is_empty(){p.galley(Pos2::new(x+30.,r.center().y-galley.size().y/2.),galley,color);}
@@ -77,20 +77,20 @@ pub fn field(ui:&mut egui::Ui,value:&mut String,width:f32,editable:bool)->egui::
 }
 pub fn section(ui:&mut egui::Ui,name:&str,title:&str,add:impl FnOnce(&mut egui::Ui)){
  let width=ui.available_width();
- egui::Frame::new().fill(Color32::from_rgb(249,250,252)).stroke(Stroke::new(1.,BORDER)).corner_radius(7).show(ui,|ui|{
+ egui::Frame::new().fill(Color32::from_rgb(249,250,252)).stroke(Stroke::new(1_f32,BORDER)).corner_radius(7).show(ui,|ui|{
   ui.set_width((width-2.).max(60.));let (r,_)=ui.allocate_exact_size(Vec2::new(ui.available_width(),46.),egui::Sense::hover());let p=ui.painter();
-  p.rect_filled(r,egui::CornerRadius{nw:6,ne:6,sw:0,se:0},HEADER);p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1.,BORDER));icon(p,Rect::from_min_size(Pos2::new(r.left()+16.,r.center().y-11.),Vec2::splat(22.)),name,TEXT);
+  p.rect_filled(r,egui::CornerRadius{nw:6,ne:6,sw:0,se:0},HEADER);p.line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1_f32,BORDER));icon(p,Rect::from_min_size(Pos2::new(r.left()+16.,r.center().y-11.),Vec2::splat(22.)),name,TEXT);
   p.text(Pos2::new(r.left()+48.,r.center().y),egui::Align2::LEFT_CENTER,title,bold_font(20.),TEXT);
   egui::Frame::new().inner_margin(egui::Margin::symmetric(16,12)).show(ui,add);
  });
 }
 pub fn info(ui:&mut egui::Ui,title:&str,body:&str){
- egui::Frame::new().fill(Color32::from_rgb(230,242,255)).stroke(Stroke::new(1.,Color32::from_rgb(189,215,246))).corner_radius(7).inner_margin(egui::Margin::same(14)).show(ui,|ui|{ui.set_width(ui.available_width());ui.horizontal_top(|ui|{let(r,_)=ui.allocate_exact_size(Vec2::splat(24.),egui::Sense::hover());ui.painter().circle_stroke(r.center(),10.,Stroke::new(2.,BLUE));ui.painter().text(r.center(),egui::Align2::CENTER_CENTER,"i",egui::FontId::proportional(19.),BLUE);ui.vertical(|ui|{ui.label(RichText::new(title).strong());ui.label(body);});});});
+ egui::Frame::new().fill(Color32::from_rgb(230,242,255)).stroke(Stroke::new(1_f32,Color32::from_rgb(189,215,246))).corner_radius(7).inner_margin(egui::Margin::same(14)).show(ui,|ui|{ui.set_width(ui.available_width());ui.horizontal_top(|ui|{let(r,_)=ui.allocate_exact_size(Vec2::splat(24.),egui::Sense::hover());ui.painter().circle_stroke(r.center(),10.,Stroke::new(2_f32,BLUE));ui.painter().text(r.center(),egui::Align2::CENTER_CENTER,"i",egui::FontId::proportional(19.),BLUE);ui.vertical(|ui|{ui.label(RichText::new(title).strong());ui.label(body);});});});
 }
 
 pub fn bold_font(size:f32)->egui::FontId{egui::FontId::new(size,egui::FontFamily::Name("pfd-semibold".into()))}
 pub fn header_cell(ui:&mut egui::Ui,label:&str){
- let r=ui.max_rect();ui.painter().rect_filled(r,0.,HEADER);ui.painter().line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1.,BORDER));ui.painter().line_segment([r.right_top(),r.right_bottom()],Stroke::new(1.,BORDER));
+ let r=ui.max_rect();ui.painter().rect_filled(r,0.,HEADER);ui.painter().line_segment([r.left_bottom(),r.right_bottom()],Stroke::new(1_f32,BORDER));ui.painter().line_segment([r.right_top(),r.right_bottom()],Stroke::new(1_f32,BORDER));
  ui.add(egui::Label::new(RichText::new(label).font(bold_font(15.))).truncate()).on_hover_text(label);
 }
 pub fn pill(ui:&mut egui::Ui,status:&str){

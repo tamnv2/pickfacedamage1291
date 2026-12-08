@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "main",
+  "working_branch": "pfd017-v223-local-first",
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E104",
+  "last_checkpoint": "PFD-001-E109",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -1984,6 +1984,92 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47803624287",
         "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.2"
       ]
+    },
+    {
+      "id": "PFD-001-E105",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 v2.2.3 local-first and UI refinements",
+      "kind": "OWNER_COMMAND",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER requests icon-only edit/photo action, newest-first and clickable column sorting, automatic local-first all by default with 90/60/30 day options, explicit disk sizes and resource units/sync times, detailed status bar transfer progress/speeds, separate automatic/manual SKU receipts, Delete shortcut in image editor, C# Gateway naming convention and settings layout swap, concise UI.",
+        "Initial branch changes: report action icons, sortable headers with created_at descending default, guarded Delete shortcut, settings visual order and usage formatting/last available snapshot. JS parses; no Windows CI or production verification yet.",
+        "Remaining: persistent range and auto preflight with disk capacity and deduplication, live storage inventory, byte-level progress and transfer rates, sync timestamps, separate SKU receipts, Gateway naming with retry/idempotence and regression tests; no release yet."
+      ],
+      "next_action": "Complete remaining implementation and exact Windows/Gateway CI before deploy/release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.2"
+      ]
+    },
+    {
+      "id": "PFD-001-E106",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 automatic first archive, local storage metrics and UI checks",
+      "kind": "IMPLEMENTATION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Source starts initial full preflight automatically on approved online device, reuses verified capacity check and deduplication, backs off on cancellation/error; existing image archive updates unchanged.",
+        "Settings storage scan runs in background when visible, at most once per minute, displays total and groups plus process RAM and measurement time. JS syntax parsed; native and backend CI not run.",
+        "Updated native DOM assertions for icon-only action and header sorting; remaining date-range, transfer progress, SKU receipt separation and Gateway names not complete."
+      ],
+      "next_action": "Complete remaining work and exact candidate checks; no release or deployment.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/c11fba81b2c5d9a848e66645e211229d1e4fc17b"
+      ]
+    },
+    {
+      "id": "PFD-001-E107",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 v2.2.3 candidate PR #28",
+      "kind": "IMPLEMENTATION",
+      "status": "CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "Source candidate includes all requested categories: per-device created_at range defaults all, atomic cursor reset and retained old data, scoped preflight and independent online export; split actual SKU receipts; committed photo names from legacy builder; gateway HTTP payload transfer display and last sync timestamp.",
+        "Draft PR 28 opened, branch pfd017-v223-local-first. Initial CI run 47971797203 gateway failed; isolated full-sync fixture lacked newly required LocalSyncV218 helper. Fixture now loads actual dependency; added tests for range, receipts and names. Windows checks not yet confirmed.",
+        "No deployment, no release, no field acceptance. Retained old images and no bulk rename. Transfer rate measures HTTP payload rather than link speed; unknown content length displays dash."
+      ],
+      "next_action": "Verify corrected candidate CI; fix all failures, review scope/legacy coexistence, deploy scoped gateway only after passing, publish exact verified binary.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/28",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47971797203"
+      ]
+    },
+    {
+      "id": "PFD-001-E108",
+      "date_vn": "2026-12-08",
+      "topic": "OWNER release order and scope deduplication",
+      "kind": "OWNER_COMMAND",
+      "status": "CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "OWNER requires exact green PR #28 before merge, scoped Gateway deploy with live checks, official Rust v2.2.3 release replacing v2.2.2 in Rust channel; maintain four data and transfer principles.",
+        "Prior gateway run 47972042840 PASS; Windows still running when review began. Fixed unnecessary metadata replay on narrowing; on expansion send bounded ranges of previously received change sequences and preserve all-through baseline from full scope. Known sequence markers still advance cursor; unseen changes and tombstones are applied. Automatic changed preflight rechecks without manual confirmation; source missing images do not cause repeated full preflight loop. Added capability markers and regression tests."
+      ],
+      "next_action": "Verify exact candidate CI, merge then deploy and publish with immutable verified artifact and scoped live capability checks.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/28",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47972042840"
+      ]
+    },
+    {
+      "id": "PFD-001-E109",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 native regression checks and compiler compatibility",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "Earlier exact run 47972042840 passed JS, Gateway, Windows build and DOM/tray. Dedup revision Gateway run 47973176641 passed; Windows pending during inspection.",
+        "Read Windows logs: future-incompatible f32 fallback warnings in existing egui stroke widths, plus unreachable fallback in WebView build. Explicitly typed stroke widths and compile-gated fallback (no layout/behavior change). Added native tests for Delete with input focus protection, scope defaults, settings layout and transfer display; native HTTP reader counting test."
+      ],
+      "next_action": "Confirm final candidate CI green including new DOM gates, then merge and publish.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47972042840",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47973176641"
+      ]
     }
   ],
   "resume": {
@@ -2001,7 +2087,8 @@
       "2026-12-07 OWNER approved v2.1.9 dark/light/auto UI and quick header selection",
       "2026-12-07 OWNER approves EXE-only end-user package, grouped storage size and individual/all relocation for v2.2.0.",
       "PFD-015 OWNER approves managed WebView2 storage/cache and transparent software information tab v2.2.1.",
-      "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release."
+      "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release.",
+      "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2020,7 +2107,9 @@
       "PFD-015 v2.2.1 official EXE-only release, managed WebView2 profile, cleanup and software information tab; exact candidate and publication PASS.",
       "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-017 candidate PR #28, all requested categories implemented in source, pending exact CI and production verification"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -2028,7 +2117,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "OWNER field-check v2.2.2 combined editor, full local sync with real data and subsequent incremental sync."
+      "Confirm final candidate CI green including new DOM gates, then merge and publish."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

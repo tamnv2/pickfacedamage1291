@@ -24,10 +24,10 @@ fn valid_file(p:&Path,sha:&str,size:Option<u64>)->bool{
  loop{match f.read(&mut buf){Ok(0)=>break,Ok(n)=>h.update(&buf[..n]),Err(_)=>return false}}
  format!("{:x}",h.finalize())==sha.to_lowercase()
 }
-fn atomic(p:&Path,bytes:&[u8])->R<()>{if p.exists(){checked_meta(p)?;}let tmp=p.with_extension(format!("tmp-{}",uuid::Uuid::new_v4().simple()));let result=(||{let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(err)?;f.write_all(bytes).map_err(err)?;f.sync_all().map_err(err)?;drop(f);fs::rename(&tmp,p).map_err(err)})();if result.is_err(){let _=fs::remove_file(&tmp);}result}
-pub fn enabled(uid:&str)->bool{root(uid).ok().and_then(|p|checked_meta(&p.join("full-sync.enabled")).ok()).is_some_and(|m|m.is_file())}
+fn atomic(p:&Path,bytes:&[u8])->R<()>{if p.exists(){checked_meta(p)?;}let tmp=p.with_extension(format!("tmp-{}",uuid::Uuid::new_v4().simple()));let result=(||{let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(err)?;f.write_all(bytes).map_err(err)?;f.sync_all().map_err(err)?;drop(f);crate::secure::replace(&tmp,p)})();if result.is_err(){let _=fs::remove_file(&tmp);}result}
+pub fn enabled(uid:&str)->bool{let check=(||->R<bool>{let days=crate::cache::Cache::open()?.report_days(uid)?;let p=root(uid)?.join("full-sync.enabled");let m=checked_meta(&p)?;if !m.is_file()||m.len()>100{return Ok(false)}let value=fs::read_to_string(p).map_err(err)?;Ok(value==format!("full-sync-v223-{days}")||(days==0&&value=="full-sync-v222"))})();check.unwrap_or(false)}
 pub fn pin(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.pinned"),b"full-sync-v222")}
-pub fn enable(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.enabled"),b"full-sync-v222")}
+pub fn enable(uid:&str)->R<()>{let days=crate::cache::Cache::open()?.report_days(uid)?;atomic(&root(uid)?.join("full-sync.enabled"),format!("full-sync-v223-{days}").as_bytes())}
 pub fn pinned_dir(dir:&Path)->bool{dir.join("full-sync.pinned").is_file()||dir.join("full-sync.enabled").is_file()}
 fn local_sha(dir:&Path,im:&Value,strict:bool)->Option<String>{
  let hash=val(im,"sha256").to_lowercase();let size=im["size"].as_u64();
@@ -75,8 +75,9 @@ impl Plan{
  pub fn check_disk(&self)->R<()>{let reserve=64*1024*1024u64;let needed=self.total.saturating_mul(2).saturating_add(reserve);for g in ["cache","archive","image-cache"]{let p=crate::storage::group_dir(g)?;if fs2::available_space(&p).map_err(err)?<needed{return Err(format!("Không đủ dung lượng trống: {}",p.display()))}}Ok(())}
 }
 pub fn preflight(c:&Client,id:&crate::device::Identity,uid:&str)->R<Plan>{
- let cache=crate::cache::Cache::open()?;let a=crate::local_store::Archive::open()?;
- let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"include_owner":crate::device::ever_owner(),"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
+ let cache=crate::cache::Cache::open()?;let days=cache.report_days(uid)?;let a=crate::local_store::Archive::open()?;
+ let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"include_owner":crate::device::ever_owner(),"report_days":days,"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"report_known":cache.report_known(uid,cache.position(uid,1)?.0)?,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
+ if days!=0&&v["report_days"].as_u64()!=Some(u64::from(days)){return Err("Gateway chưa hỗ trợ phạm vi đồng bộ".into())}
  let known=if v["ever_owner"]==true{a.log_versions(uid)?}else{BTreeMap::new()};Plan::build(&root(uid)?,&v,&known)
 }
 pub fn download(c:&Client,id:&crate::device::Identity,uid:&str,im:&Value)->R<bool>{
