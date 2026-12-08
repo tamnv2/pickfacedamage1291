@@ -69,11 +69,37 @@ mod os{
     struct List(ResultList);impl Drop for List{fn drop(&mut self){unsafe{WinHttpFreeProxyResult(&mut self.0);}}}
     // Callback context is an integer key, never a borrowed pointer. Removal on
     // timeout makes late callbacks harmless and bounds memory.
-    static WAIT:OnceLock<Mutex<BTreeMap<usize,std::sync::mpsc::SyncSender<bool>>>>=OnceLock::new();
+    type Completion=Result<(),u32>;
+    static WAIT:OnceLock<Mutex<BTreeMap<usize,std::sync::mpsc::SyncSender<Completion>>>>=OnceLock::new();
     static ID:AtomicUsize=AtomicUsize::new(1);
-    fn waiters()->&'static Mutex<BTreeMap<usize,std::sync::mpsc::SyncSender<bool>>>{WAIT.get_or_init(||Mutex::new(BTreeMap::new()))}
-    unsafe extern "system" fn callback(_:HandleRaw,id:usize,status:u32,_:*mut c_void,_:u32){
-        if matches!(status,0x01000000|0x00200000){if let Ok(mut m)=waiters().lock(){if let Some(tx)=m.remove(&id){let _=tx.try_send(status==0x01000000);}}}
+    use windows_sys::Win32::Networking::WinHttp::{WINHTTP_ASYNC_RESULT,WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE,WINHTTP_CALLBACK_STATUS_REQUEST_ERROR};
+    fn waiters()->&'static Mutex<BTreeMap<usize,std::sync::mpsc::SyncSender<Completion>>>{WAIT.get_or_init(||Mutex::new(BTreeMap::new()))}
+    fn callback_result(status:u32,info:*mut c_void,len:u32)->Option<Completion>{
+        match status{
+            WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE=>Some(Ok(())),
+            WINHTTP_CALLBACK_STATUS_REQUEST_ERROR=>{
+                if info.is_null()||len<(std::mem::size_of::<WINHTTP_ASYNC_RESULT>() as u32){return Some(Err(0))}
+                let error=unsafe{std::ptr::read_unaligned(info.cast::<WINHTTP_ASYNC_RESULT>())}.dwError;
+                Some(Err(error))
+            }
+            _=>None
+        }
+    }
+    unsafe extern "system" fn callback(_:HandleRaw,id:usize,status:u32,info:*mut c_void,len:u32){
+        if let Some(result)=callback_result(status,info,len){if let Ok(mut m)=waiters().lock(){if let Some(tx)=m.remove(&id){let _=tx.try_send(result);}}}
+    }
+    fn os_error()->u32{std::io::Error::last_os_error().raw_os_error().unwrap_or(0) as u32}
+    fn native_error(stage:&'static str,code:&'static str,n:u32)->String{
+        network::event(stage,code,Some(n),None);
+        format!("PAC resolution unavailable (Windows error {n})")
+    }
+    fn transient(n:u32)->bool{matches!(n,12002|12029|12030|12167)}
+    #[test]fn pac_callback_and_retry_are_bounded(){
+        let mut result=WINHTTP_ASYNC_RESULT{dwResult:0,dwError:12167};
+        assert_eq!(callback_result(WINHTTP_CALLBACK_STATUS_REQUEST_ERROR,(&mut result as *mut WINHTTP_ASYNC_RESULT).cast(),std::mem::size_of::<WINHTTP_ASYNC_RESULT>() as u32),Some(Err(12167)));
+        assert_eq!(callback_result(WINHTTP_CALLBACK_STATUS_REQUEST_ERROR,null_mut(),0),Some(Err(0)));
+        assert_eq!(callback_result(WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE,null_mut(),0),Some(Ok(())));
+        assert!(transient(12167));assert!(!transient(12166));assert!(!transient(0));assert!(!transient(12015));
     }
     fn wide(s:&str)->Vec<u16>{s.encode_utf16().chain(std::iter::once(0)).collect()}
     fn string(p:*const u16)->R<String>{
@@ -94,6 +120,7 @@ mod os{
         network::event("POLICY","WINDOWS_AUTO_DETECT",Some((ie.auto!=0) as u32),None);
         network::event("POLICY","WINDOWS_PAC_CONFIGURED",Some((!ie.pac.is_null()) as u32),None);
         network::event("POLICY","WINDOWS_EXPLICIT_PROXY",Some((!ie.proxy.is_null()) as u32),None);
+        network::event("POLICY","WINHTTP_PROXY_ACCESS_TYPE",Some(http.access),None);
         network::event("POLICY",if ie.auto!=0||!ie.pac.is_null()||!ie.proxy.is_null()||http.access!=1{"WINDOWS_PROXY_OR_PAC"}else{"DIRECT_POLICY_CLEAR"},None,None);
         Ok(Config{ie,http,key:h.finalize().into()})
     }
@@ -118,27 +145,51 @@ mod os{
             if http.access==1{return Ok(Decision::Direct)}
             return Err("Unknown WinHTTP policy".into())
         }
-        if !static_ie.is_empty()||!static_http.is_empty()||http.access!=1{return Err("Combined static/PAC policy requires explicit evaluation".into())}
+        let (pac_stage,_,_)=stage(u);
+        if !static_ie.is_empty()||!static_http.is_empty()||http.access!=1{
+            network::event(pac_stage,"PAC_POLICY_CONFLICT",Some(http.access),None);
+            return Err("Combined static/PAC policy requires explicit evaluation".into())
+        }
+        // Retrying resolution is not replaying an HTTP request. Re-read policy
+        // and adapter generation before one retry; never switch to DIRECT.
+        let adapters=network::adapter_route()?.0;
+        match resolve_async(ie,u){
+            Err(n) if transient(n)=>{
+                std::thread::sleep(Duration::from_millis(250));
+                let fresh=config()?;
+                if fresh.key!=c.key||network::adapter_route()?.0!=adapters{return Err("PAC policy or network changed during resolution".into())}
+                network::event(pac_stage,"PAC_RESOLUTION_RETRY",Some(n),None);
+                resolve_async(&fresh.ie,u).map_err(|e|format!("PAC resolution unavailable (Windows error {e})"))
+            }
+            Err(n)=>Err(format!("PAC resolution unavailable (Windows error {n})")),
+            Ok(d)=>Ok(d)
+        }
+    }
+    fn resolve_async(ie:&Ie,u:&Url)->Result<Decision,u32>{
+        let (pac_stage,_,_)=stage(u);
+        let fail=|code,n|{let _=native_error(pac_stage,code,n);n};
         let agent=wide("PickfaceDamage1291-Rust");let session=Handle(unsafe{WinHttpOpen(agent.as_ptr(),1,null(),null(),0x10000000)});
-        if session.0.is_null(){return Err("WinHTTP session failed".into())}
-        if unsafe{WinHttpSetStatusCallback(session.0,Some(callback),0x01000000|0x00200000,0)}==usize::MAX{return Err("WinHTTP callback failed".into())}
-        let mut raw=null_mut();if unsafe{WinHttpCreateProxyResolver(session.0,&mut raw)}!=0{return Err("WinHTTP resolver failed".into())}
+        if session.0.is_null(){return Err(fail("PAC_SESSION_ERROR",os_error()))}
+        if unsafe{WinHttpSetStatusCallback(session.0,Some(callback),WINHTTP_CALLBACK_STATUS_GETPROXYFORURL_COMPLETE|WINHTTP_CALLBACK_STATUS_REQUEST_ERROR,0)}==usize::MAX{return Err(fail("PAC_CALLBACK_ERROR",os_error()))}
+        let mut raw=null_mut();let rc=unsafe{WinHttpCreateProxyResolver(session.0,&mut raw)};if rc!=0{return Err(fail("PAC_RESOLVER_ERROR",rc))}
         let resolver=Handle(raw);
         let mut opts=Options{flags:0,detect:0,pac:ie.pac,reserved:null_mut(),reserved_number:0,auto_logon:0};
         if !ie.pac.is_null(){opts.flags|=2;}if ie.auto!=0{opts.flags|=1;opts.detect=3;}
         let url=wide(u.as_str());let id=ID.fetch_add(1,Ordering::Relaxed);let (tx,rx)=std::sync::mpsc::sync_channel(1);
-        waiters().lock().map_err(|_|"PAC callback unavailable")?.insert(id,tx);
+        waiters().lock().map_err(|_|fail("PAC_CALLBACK_ERROR",0))?.insert(id,tx);
         let rc=unsafe{WinHttpGetProxyForUrlEx(resolver.0,url.as_ptr(),&mut opts,id)};
-        let ok=rc==997&&rx.recv_timeout(Duration::from_secs(10)).ok()==Some(true);
+        let result=if rc==997{rx.recv_timeout(Duration::from_secs(10)).map_err(|_|fail("PAC_CALLBACK_TIMEOUT",0)).and_then(|v|v.map_err(|n|fail("PAC_ASYNC_ERROR",n)))}else{Err(fail("PAC_START_ERROR",rc))};
         if let Ok(mut m)=waiters().lock(){m.remove(&id);}
-        if !ok{drop(resolver);return Err("PAC resolution failed or timed out".into())}
+        result?;
         let mut result=List(ResultList{count:0,entries:null_mut()});
-        if unsafe{WinHttpGetProxyResult(resolver.0,&mut result.0)}!=0||result.0.count==0||result.0.entries.is_null(){return Err("PAC returned no route".into())}
+        let rc=unsafe{WinHttpGetProxyResult(resolver.0,&mut result.0)};
+        if rc!=0||result.0.count==0||result.0.entries.is_null(){return Err(fail("PAC_RESULT_ERROR",rc))}
         // Honor FIRST ordered result only. Never try DIRECT after proxy error.
         let x=unsafe{&*result.0.entries};
         if x.proxy==0{return Ok(Decision::Direct)}
-        let scheme=proxy_scheme(x.scheme)?;
-        Ok(Decision::Proxy(proxy_uri(&string(x.host)?,x.port,scheme)?))
+        let scheme=proxy_scheme(x.scheme).map_err(|_|fail("PAC_RESULT_UNKNOWN",0))?;
+        let host=string(x.host).map_err(|_|fail("PAC_RESULT_UNKNOWN",0))?;
+        Ok(Decision::Proxy(proxy_uri(&host,x.port,scheme).map_err(|_|fail("PAC_RESULT_UNKNOWN",0))?))
     }
 }
 #[cfg(not(windows))]

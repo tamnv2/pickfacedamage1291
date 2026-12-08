@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E142",
+  "last_checkpoint": "PFD-001-E143",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2708,6 +2708,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/20e7f88f21bdfc1ce248c515e7c2c63770538e81"
       ],
       "supersedes": "PFD-001-E141"
+    },
+    {
+      "id": "PFD-001-E143",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 failed field retest: PAC native error and bounded resolution retry",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "User reports no connection; uploaded log 1558 records; 634 after E141 build, 11:08:39–11:09:25 UTC. 27 Gateway, 25 Firebase and 25 GitHub PAC starts all failed; Wi-Fi UP=1, Ethernet UP=0. Two AUTH operation markers, no successful PAC route or OWNER verification. Version field 2.2.6 only, no binary fingerprint; no exact OS error in old log.",
+        "E143 captures numeric WinHTTP synchronous/async/result/policy errors, SDK callback payload and policy access type, bounded single retry for explicit transient native resolution errors only after rechecking identical config and adapters. No PAC policy override, DNS bypass, static fallback or original request replay. Synthetic test added, not yet executed.",
+        "E141 artifact and E134 draft not publishable; physical gate remains failed."
+      ],
+      "next_action": "Run exact E143 CI; if PASS obtain physical field log with numeric WinHTTP failure and verify actual recovery before acceptance. If IT PAC is unreachable or policy conflicts, escalate to IT; no bypass.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/c3b8351b736844afc3944e6a04a64f093ced719a",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48041464889"
+      ],
+      "supersedes": "PFD-001-E142"
     }
   ],
   "resume": {
@@ -2759,16 +2778,16 @@
       "PFD-020 E141 exact source CI PASS (74 Rust/71 Gateway) and independently downloaded artifact ZIP/EXE readback verified; not released."
     ],
     "in_progress": [
-      "E141 physical OWNER dual-network and queue field verification pending."
+      "E143 PAC native diagnostic and bounded pre-request retry: CI pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "E141 exact candidate CI and artifact readback PASS; physical DC network/OWNER/queue acceptance has not been supplied. Existing draft is E134 and must not be published as E141."
+      "Field log after E141 build shows 77 PAC starts and 77 failed resolutions across Gateway/Firebase/GitHub; Wi-Fi UP=1/Ethernet UP=0, no successful PAC route. Exact Windows error absent. E143 captures native return/callback and policy conflict with bounded same-policy pre-request retry only; no field acceptance."
     ],
     "next_actions": [
-      "Run exact E141 EXE at DC with both Ethernet and Wi-Fi; obtain OWNER success/failure, DNS/proxy diagnostics and authorized local queue/reconnect evidence; field acceptance then OWNER release confirmation. Do not publish E134 draft."
+      "Run exact E143 CI; if PASS obtain physical field log with numeric WinHTTP failure and verify actual recovery before acceptance. If IT PAC is unreachable or policy conflicts, escalate to IT; no bypass."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
