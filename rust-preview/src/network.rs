@@ -73,6 +73,7 @@ pub(crate) fn interfaces()->R<Vec<Interface>>{
             }
             p=a.Next;
         }
+        output.sort_by(|a,b|a.index.cmp(&b.index).then_with(||a.identity.cmp(&b.identity)).then_with(||a.kind.cmp(&b.kind)).then_with(||a.ips.cmp(&b.ips)));
         return Ok(output)
     }
     Err("ADAPTER_ENUM_FAILED: Danh sách card thay đổi liên tục".into())
@@ -165,14 +166,15 @@ fn update_summary(stage:&'static str,code:&'static str,number:Option<u32>,elapse
 // Closed vocabulary: even a future caller cannot accidentally write an arbitrary
 // string (URL, raw error, credential, IP or record) to this diagnostic stream.
 fn log_group(stage:&str,code:&str)->Option<&'static str>{
-    if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"|"GATEWAY_PAC"|"GITHUB_PAC"|"FIREBASE_PAC"|"GATEWAY_ROUTE"|"FIREBASE_ROUTE"|"GITHUB_ROUTE"){return None}
+    if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"OWNER_VERIFY"|"OWNER_ACTIVATE"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"|"GATEWAY_PAC"|"GITHUB_PAC"|"FIREBASE_PAC"|"GATEWAY_ROUTE"|"FIREBASE_ROUTE"|"GITHUB_ROUTE"){return None}
     if !matches!(code,
         "SYSTEM"|"WIFI_DIRECT"|"WIFI_PROXY"|"ENV_PROXY_PRESENT"|"WINDOWS_AUTO_DETECT"|"WINDOWS_PAC_CONFIGURED"|"WINDOWS_EXPLICIT_PROXY"|"WINHTTP_PROXY_ACCESS_TYPE"|"WINDOWS_PROXY_UNKNOWN"|"WINDOWS_PROXY_OR_PAC"|"DIRECT_POLICY_CLEAR"|"PAC_RESOLUTION_STARTED"|"PAC_RESOLUTION_SUCCESS"|"PAC_REDIRECT_URL_RESOLVED"|"PAC_RESULT_DIRECT"|"PAC_RESULT_PROXY"|"PAC_RESOLUTION_FAILED"|"PAC_NOT_CONFIGURED"|"PAC_RESULT_UNKNOWN"|
         "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"DIRECT_WIFI_ROUTE_SELECTED"|"PAC_PROXY_ROUTE_SELECTED"|"PAC_DIRECT_DEFAULT_SELECTED"|"PAC_ROUTE_UNAVAILABLE"|"FALLBACK_TO_DEFAULT_ROUTE"|"CLIENT_BUILD_FAILED"|
         "NETWORK_CHANGED_BEFORE_DNS"|"DNS_RESOLUTION_FAILED"|"DNS_NO_ALLOWED_PUBLIC_IPV4"|"DNS_ALLOWED_IPV4_COUNT"|"DNS_RESOLVED"|"NETWORK_CHANGED_AFTER_DNS"|"WIFI_INTERFACE_AND_SOURCE_MATCH"|"WIFI_INTERFACE_BOUND"|"WIFI_ROUTE_VERIFIED"|"INTERFACE_MISMATCH"|"SOURCE_IP_MISMATCH"|"DIAL_FAILED"|"DIAL_TIMEOUT"|"DESTINATION_OR_AUTH_REJECTED"|"CONNECT_UPSTREAM_FAILED"|
         "TLS_FAILED"|"TLS_VERIFIED_HTTP_RESPONSE"|"TLS_HANDSHAKE_OK"|"TLS_CERTIFICATE_ERROR"|"HTTP_TIMEOUT"|"CONNECT_OR_TLS_FAILED"|"REDIRECT_REJECTED"|"BODY_FAILED"|"DECODE_FAILED"|"HTTP_FAILED"|"SERVICE_ACCESS_DENIED"|"PROXY_AUTH_REQUIRED"|"PROXY_AUTH_NEGOTIATED"|"FIREBASE_AUTH_VERIFIED"|"FIREBASE_AUTH_NOT_APPLICABLE"|"FIREBASE_AUTH_SESSION_REQUIRED"|"FIREBASE_AUTH_FAILED"|"FIREBASE_RTDB_READ_VERIFIED"|"FIREBASE_RTDB_WRITE_VERIFIED"|"RATE_LIMITED"|"HTTP_RESPONSE"|"HTTP_ERROR"|"BUSINESS_RESPONSE_OK"|"BUSINESS_RESPONSE_DENIED"|
+        "PROXY_CONNECT_FAILED"|"PROXY_CONNECT_TRANSIENT"|"PROXY_CONNECT_RETRY"|"HTTP_REDIRECT"|"DNS_LOOPBACK_COUNT"|"DNS_OTHER_IPV4_COUNT"|"DNS_IPV6_COUNT"|"OWNER_REQUEST_STARTED"|"OWNER_SERVER_CONFIRMED"|"OWNER_RESPONSE_INVALID"|"OWNER_TRANSPORT_FAILED"|"OWNER_CREDENTIAL_DENIED"|"OWNER_SESSION_EXPIRED"|"OWNER_DEVICE_REVOKED"|"OWNER_REQUEST_FAILED"|"OWNER_LOCAL_VERIFIED"|"OWNER_LOCAL_SAVE_FAILED"|"OWNER_OFFLINE_BLOCKED"|
         "IMAGE_READ"|"REPORT_WRITE"|"SYNC_READ"|"SKU"|"AUTH"|"OTHER"){return None}
-    Some(if code.starts_with("PAC_"){"POLICY"}else if code.starts_with("DNS_"){"DNS"}else if code.starts_with("TLS_"){"TLS"}else if code.starts_with("PROXY_AUTH_"){"PROXY"}else if stage.ends_with("_ROUTE"){"ROUTE"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
+    Some(if code.starts_with("PAC_"){"POLICY"}else if code.starts_with("DNS_"){"DNS"}else if code.starts_with("TLS_"){"TLS"}else if code.starts_with("PROXY_AUTH_"){"PROXY"}else if stage.ends_with("_ROUTE"){"ROUTE"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("OWNER_"){"AUTH"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
 }
 fn record(stage:&str,code:&str,number:Option<u32>,elapsed:Option<u64>)->Option<Vec<u8>>{
     let group=log_group(stage,code)?;
@@ -214,8 +216,8 @@ pub fn http_error(service:&'static str,e:&reqwest::Error){
 }
 pub fn http_status(service:&'static str,status:reqwest::StatusCode,started:Instant){
     // HTTP status is obtained only after reqwest validated the HTTPS connection.
-    if status.as_u16()!=407{event(service,"TLS_HANDSHAKE_OK",None,None);}
-    event(service,match status.as_u16(){401|403=>"SERVICE_ACCESS_DENIED",407=>"PROXY_AUTH_REQUIRED",429=>"RATE_LIMITED",_ if status.is_success()=>"HTTP_RESPONSE",_=>"HTTP_ERROR"},Some(status.as_u16() as u32),Some(started.elapsed().as_millis() as u64));
+    if status.as_u16()!=407{event(service,"TLS_VERIFIED_HTTP_RESPONSE",None,None);}
+    event(service,match status.as_u16(){401|403=>"SERVICE_ACCESS_DENIED",407=>"PROXY_AUTH_REQUIRED",429=>"RATE_LIMITED",301|302|303|307|308=>"HTTP_REDIRECT",_ if status.is_success()=>"HTTP_RESPONSE",_=>"HTTP_ERROR"},Some(status.as_u16() as u32),Some(started.elapsed().as_millis() as u64));
 }
 // Respect configured corporate proxies rather than replacing them with the
 // application's direct transport. An explicit proxy/PAC or uncertain proxy
@@ -459,6 +461,11 @@ async fn connect(a:&Adapter,host:&str)->io::Result<TcpStream>{
     let ips=tokio::net::lookup_host((host,443)).await.map_err(|e|{event(group,"DNS_RESOLUTION_FAILED",e.raw_os_error().map(|v|v as u32),Some(start.elapsed().as_millis() as u64));e})?;
     let ips:Vec<_>=ips.collect();
     let eligible=ips.iter().filter(|x|matches!(x,SocketAddr::V4(v) if destination(*v.ip()))).count();
+    if eligible==0{
+        event(group,"DNS_LOOPBACK_COUNT",Some(ips.iter().filter(|x|matches!(x,SocketAddr::V4(v) if v.ip().is_loopback())).count() as u32),None);
+        event(group,"DNS_OTHER_IPV4_COUNT",Some(ips.iter().filter(|x|matches!(x,SocketAddr::V4(v) if !v.ip().is_loopback()&&!destination(*v.ip()))).count() as u32),None);
+        event(group,"DNS_IPV6_COUNT",Some(ips.iter().filter(|x|x.is_ipv6()).count() as u32),None);
+    }
     event(group,if eligible==0{"DNS_NO_ALLOWED_PUBLIC_IPV4"}else{"DNS_RESOLVED"},Some(eligible as u32),Some(start.elapsed().as_millis() as u64));
     if !preferred()||interfaces().ok().and_then(|v|choose(true,&v).ok())!=Some(Route::Wifi(a.clone())){event(group,"NETWORK_CHANGED_AFTER_DNS",None,None);return Err(io::Error::other("NETWORK_CHANGED"))}
     let mut last=io::Error::other("DNS_FAILED");

@@ -102,7 +102,11 @@ impl Session{
                 if unsafe{WinHttpSetCredentials(h.0,WINHTTP_AUTH_TARGET_PROXY,scheme,null(),null(),null_mut())}==0{return Err("PROXY_AUTH_REQUIRED: Windows không cấp thông tin xác thực".into())}
                 attempted=true;continue
             }
-            if connect_response{network::event(stage,"SERVICE_ACCESS_DENIED",Some(st.as_u16() as u32),None);return Err("Proxy CONNECT không thành công; không có phản hồi TLS từ dịch vụ".into())}
+            if connect_response{
+                let transient=matches!(st.as_u16(),502|503|504);
+                network::event(stage,if transient{"PROXY_CONNECT_TRANSIENT"}else{"PROXY_CONNECT_FAILED"},Some(st.as_u16() as u32),None);
+                return Err(if transient{format!("PROXY_CONNECT_TRANSIENT: {}",st.as_u16())}else{format!("PROXY_CONNECT_FAILED: {}",st.as_u16())});
+            }
             if attempted{network::event(stage,"PROXY_AUTH_NEGOTIATED",None,None);}
             let headers=headers(&h)?;
             return Ok(Response::Native(NativeResponse{status:st,headers,h,_conn:conn,_session:self.clone(),deadline:start+self.timeout}))

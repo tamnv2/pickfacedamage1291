@@ -86,7 +86,25 @@ pub fn wrap(mut body:Value)->R<Value>{
 }
 pub fn is_token(s:&str)->bool{s.starts_with(PREFIX)}
 pub fn status(c:&crate::pac_transport::Client,id:&Identity,op:&str)->R<Value>{let r=crate::live::post(c,id.envelope(op,json!({})));match &r{Ok(v)=>{set_ever_owner(v["ever_owner"]==true);if v["ever_owner"]==false{clear_owner_lease();}},Err(e) if e.starts_with("AUTH_REVOKED:")=>{set_ever_owner(false);clear_owner_lease();},_=>{}}r}
-pub fn request(op:&str,payload:Value)->R<Value>{let id=identity()?;let route=crate::network::route_now()?;let c=crate::live::client(true,&route)?;crate::live::post(&c,id.envelope(op,payload))}
+// One bounded owner-operation client; per-URL PAC still revalidates generation on every send.
+static ADMIN_CLIENT:OnceLock<std::sync::Mutex<Option<crate::pac_transport::Client>>>=OnceLock::new();
+fn owner_stage(op:&str)->Option<&'static str>{match op{"owner_prepare"=>Some("OWNER_VERIFY"),"owner_start_code"=>Some("OWNER_ACTIVATE"),_=>None}}
+fn owner_result(op:&str,r:&R<Value>)->&'static str{match r{
+ Ok(v) if (op=="owner_prepare"&&v["verified"]==true)||(op=="owner_start_code"&&v["expires_at"].as_i64().is_some()&&v["ttl_ms"].as_u64().unwrap_or(0)>0)=>"OWNER_SERVER_CONFIRMED",
+ Ok(_)=>"OWNER_RESPONSE_INVALID",
+ Err(e) if e.starts_with("NETWORK_UNAVAILABLE:")||e.starts_with("QUOTA_BACKOFF:")=>"OWNER_TRANSPORT_FAILED",
+ Err(e) if e.starts_with("AUTH_REVOKED:")=>"OWNER_DEVICE_REVOKED",
+ Err(e) if matches!(e.as_str(),"OWNER_EXPIRED"|"OWNER_REQUIRED")=>"OWNER_SESSION_EXPIRED",
+ Err(e) if matches!(e.as_str(),"OWNER_DENIED"|"OWNER_INVALID"|"OWNER_CLOCK_INVALID")=>"OWNER_CREDENTIAL_DENIED",
+ Err(_)=>"OWNER_REQUEST_FAILED"
+}}
+pub fn request(op:&str,payload:Value)->R<Value>{
+ let stage=owner_stage(op);let started=std::time::Instant::now();
+ if let Some(stage)=stage{crate::network::event(stage,"OWNER_REQUEST_STARTED",None,None);}
+ let r=(||->R<Value>{let id=identity()?;let mut c=ADMIN_CLIENT.get_or_init(||std::sync::Mutex::new(None)).lock().map_err(|_|"NETWORK_UNAVAILABLE: Không tạo được phiên kết nối OWNER")?;if c.is_none(){let route=crate::network::route_now()?;*c=Some(crate::live::client(true,&route)?);}crate::live::post(c.as_ref().ok_or("NETWORK_UNAVAILABLE: Chưa có kết nối OWNER")?,id.envelope(op,payload))})();
+ if let Some(stage)=stage{crate::network::event(stage,owner_result(op,&r),None,Some(started.elapsed().as_millis() as u64));}r
+}
+#[cfg(test)]#[test]fn owner_receipt_distinguishes_transport_from_credentials(){assert_eq!(owner_result("owner_prepare",&Err("NETWORK_UNAVAILABLE: Gateway".into())),"OWNER_TRANSPORT_FAILED");assert_eq!(owner_result("owner_prepare",&Err("OWNER_INVALID".into())),"OWNER_CREDENTIAL_DENIED");assert_eq!(owner_result("owner_prepare",&Ok(json!({"ok":true}))),"OWNER_RESPONSE_INVALID");assert_eq!(owner_result("owner_prepare",&Ok(json!({"verified":true}))),"OWNER_SERVER_CONFIRMED");assert_eq!(owner_result("owner_start_code",&Ok(json!({"expires_at":1,"ttl_ms":0}))),"OWNER_RESPONSE_INVALID");}
 pub fn report_operation_id(uid:&str,action:&str,report:&Value,version:&Value)->String{
  let hash=format!("{:x}",Sha256::digest(serde_json::to_vec(&json!([uid,action,report,version])).unwrap_or_default()));
  hash[..32].to_owned()

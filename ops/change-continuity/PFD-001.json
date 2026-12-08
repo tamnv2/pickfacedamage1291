@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E140",
+  "last_checkpoint": "PFD-001-E141",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2665,6 +2665,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/3cebcd7392592779dc0deba47159a10deac7825e"
       ],
       "supersedes": "PFD-001-E139"
+    },
+    {
+      "id": "PFD-001-E141",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 OWNER and Gateway proxy CONNECT recovery / diagnostic source patch",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Owner supplied rotated network logs; 1310 additional events strictly after 10:21:15 UTC through 10:28:22 UTC: 36 Gateway business OK, 5 DNS zero allowed public IPv4 and connect failures, 2 bound TCP/source matches, 7 proxy CONNECT HTTP 502 (previously mislabeled service access denied), 7 AUTH operation markers. Event counts are not unique requests or successful writes. No exact OWNER timestamp or field acceptance.",
+        "Source traces OWNER prepare/start through device request and Gateway; previously each action constructed a new transport client, and WebView blocks OWNER while live session offline. Preserve online requirement; log explicit offline block and server vs local outcomes without secrets.",
+        "Patch canonical adapter ordering, zero-eligible DNS family/class counts, truthful HTTP redirect and TLS response classification, bounded same-PAC-proxy retry only for verified transient CONNECT 502/503/504 on Gateway redirected GET; no original POST/PUT replay or alternate proxy. Tighten Wi-Fi read fallback to policy-selected system default only if enabled. Reuse dedicated OWNER client and classify network failures separately from backend denial, preserve approval/queue/security. Added synthetic tests; not yet executed.",
+        "Existing E134 artifact and draft remain unchanged and not valid for newly changed source; no backend, OS, permissions, main or release mutation."
+      ],
+      "next_action": "Exact candidate CI and security review, then actual DC OWNER and fresh connection/queue tests; approved IT resolver/proxy investigation if instability persists.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/0c6755dcc403510b8168d5be6400fe7fc94bdd9d"
+      ],
+      "supersedes": "PFD-001-E140"
     }
   ],
   "resume": {
@@ -2715,16 +2735,16 @@
       "E136 release draft and three exact verified assets staged; no publication."
     ],
     "in_progress": [
-      "PFD-020 physical mixed PAC route demonstrated; intermittent DNS remains unresolved."
+      "PFD-020 E141 source patch submitted, exact CI and field pending."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "DC fresh Gateway DNS failure recurs after successful business responses; field stability and write/replay acceptance incomplete."
+      "Physical dual-network field remains blocked: inconsistent configured resolver, confirmed proxy CONNECT 502 on Gateway response retrieval, OWNER success and queue replay not verified."
     ],
     "next_actions": [
-      "Obtain IT-approved resolver correction and verify fresh connections and pending queue, then OWNER publication confirmation."
+      "Verify exact candidate CI; inspect real DC OWNER and DNS/proxy evidence, then field and OWNER release gates."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

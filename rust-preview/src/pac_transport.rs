@@ -219,7 +219,19 @@ impl Client{
             #[cfg(windows)]
             let native=match &path{
                 Path::Proxy(proxy)=>{
-                    let r=self.native_session(proxy)?.send_request(&req,upload.as_ref().map(|(v,_)|v.as_slice()),service)?;
+                    let first=self.native_session(proxy)?.send_request(&req,upload.as_ref().map(|(v,_)|v.as_slice()),service);
+                    let r=match first{
+                        Err(e) if redirect_connect_retry(&method,!hops.is_empty(),u.host_str(),&e)=>{
+                            // Only a verified CONNECT failure, before the redirect GET reaches the origin.
+                            // Never replay the original Gateway POST; recheck exact PAC proxy first.
+                            std::thread::sleep(Duration::from_millis(250));
+                            let (current,_)=self.select(&u,true,true)?;
+                            if current!=path{return Err("NETWORK_UNAVAILABLE: PAC đã thay đổi; không gửi lại yêu cầu".into())}
+                            network::event(service,"PROXY_CONNECT_RETRY",None,None);
+                            self.native_session(proxy)?.send_request(&req,None,service)?
+                        },
+                        other=>other?
+                    };
                     if let Some((bytes,guard))=upload.take(){guard.uploaded(bytes.len() as u64);}
                     Some(r)
                 },_=>None
@@ -237,7 +249,7 @@ impl Client{
                     while let Some(x)=cause{let msg=x.to_string().to_ascii_lowercase();if x.downcast_ref::<rustls::Error>().is_some()||msg.contains("certificate")||msg.contains("tls")||msg.contains("403")||msg.contains("407")||msg.contains("authentication"){denied=true;break}cause=x.source();}
                     if let Some(r)=retry.filter(|_|err.is_connect()&&!denied){
                         let (path_now,_)=self.select(&u,false,true)?;
-                        if !matches!(path_now,Path::Direct(_)){return Err("PAC policy changed; no fallback".into())}
+                        if !matches!(path_now,Path::Direct(Route::SystemDefault))||!network::fallback(){return Err("NETWORK_UNAVAILABLE: Tuyến Wi-Fi chưa phản hồi; không đổi tuyến khi chính sách chưa cho phép".into())}
                         let c={let mut s=self.state.lock().map_err(|_|"Pool unavailable")?;self.pooled(&mut s,&Path::Direct(Route::SystemDefault))?};
                         actual="system_default";network::event(route,"FALLBACK_TO_DEFAULT_ROUTE",None,None);
                         Response::Http(c.execute(r).map_err(|e|{network::http_error(service,&e);"NETWORK_UNAVAILABLE: Tuyến mặc định chưa phản hồi"})?)
@@ -266,6 +278,9 @@ impl Client{
         }
     }
 }
+fn redirect_connect_retry(method:&Method,redirect:bool,host:Option<&str>,error:&str)->bool{
+    *method==Method::GET&&redirect&&host==Some("script.googleusercontent.com")&&matches!(error,"PROXY_CONNECT_TRANSIENT: 502"|"PROXY_CONNECT_TRANSIENT: 503"|"PROXY_CONNECT_TRANSIENT: 504")
+}
 fn receipt(hops:&[serde_json::Value])->serde_json::Value{
     let first=hops.first().and_then(|x|x["route"].as_str()).unwrap_or("unverified");
     let route=if hops.iter().all(|x|x["route"]==first){first}else{"mixed"};
@@ -293,5 +308,10 @@ mod tests{
         assert!(proxy_uri("proxy.example.invalid",8080,"http").is_ok());assert!(proxy_uri("user@host",80,"http").is_err());assert!(proxy_uri("host/path",80,"http").is_err());
     }
     #[test]fn mixed_and_unverified_receipts(){use serde_json::json;let w=json!({"route":"wifi_ipv4","tls_verified":true});let p=json!({"route":"pac_proxy","tls_verified":true});assert_eq!(receipt(&[w.clone(),p])["route"],"mixed");assert_eq!(receipt(&[w])["route"],"wifi_ipv4");assert_eq!(receipt(&[json!({"route":"wifi_selected_unverified","tls_verified":false})])["tls_verified"],false);}
+    #[test]fn retry_only_verified_gateway_redirect_connect_failure(){
+        let host=Some("script.googleusercontent.com");
+        for status in [502,503,504]{let e=format!("PROXY_CONNECT_TRANSIENT: {status}");assert!(redirect_connect_retry(&Method::GET,true,host,&e));assert!(!redirect_connect_retry(&Method::POST,true,host,&e));assert!(!redirect_connect_retry(&Method::PUT,true,host,&e));assert!(!redirect_connect_retry(&Method::GET,false,host,&e));assert!(!redirect_connect_retry(&Method::GET,true,Some("script.google.com"),&e));}
+        for e in ["PROXY_AUTH_REQUIRED: 407","PROXY_CONNECT_FAILED: 403","NETWORK_UNAVAILABLE: ambiguous","Gateway HTTP 502"]{assert!(!redirect_connect_retry(&Method::GET,true,host,e));}
+    }
     #[test]fn url_cache_not_host_only(){let a=Sha256::digest(b"https://script.google.com/a");let b=Sha256::digest(b"https://script.google.com/b");assert_ne!(a,b);}
 }
