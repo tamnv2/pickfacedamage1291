@@ -4,7 +4,16 @@ use sha2::{Digest,Sha256};
 use std::{path::PathBuf,sync::OnceLock,io::Write,time::Duration};
 type R<T>=Result<T,String>;
 const PREFIX:&str="pfd210:";
-const MAX_OFFLINE:i64=8*3600;
+const MAX_OWNER_OFFLINE:i64=8*3600;
+static APPROVAL_LOCK:std::sync::Mutex<()>=std::sync::Mutex::new(());
+static APPROVAL_REVOKED:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
+fn approval_age(v:&Value,id:&str,now:i64,owner:bool)->R<u64>{
+ if v["id"]!=id{return Err("Định danh xác minh không khớp".into())}
+ let verified=v["verified"].as_i64().filter(|t|*t>0).ok_or("Thiếu thời gian xác minh")?;
+ let age=now.checked_sub(verified).filter(|a|*a>=0).ok_or("Đồng hồ máy không hợp lệ; cần xác minh online")?;
+ if owner&&age>=MAX_OWNER_OFFLINE{return Err("Cần xác minh online để xem dữ liệu OWNER".into())}
+ Ok(age as u64)
+}
 #[derive(Clone)]pub struct Identity{pub id:String,secret:String}
 static ID:OnceLock<R<Identity>>=OnceLock::new();
 static EVER_OWNER:std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
@@ -58,14 +67,13 @@ pub fn identity()->R<Identity>{ID.get_or_init(load).clone()}
 impl Identity{
  pub fn token(&self)->String{format!("{PREFIX}{}:{}",self.id,self.secret)}
  pub fn envelope(&self,op:&str,payload:Value)->Value{json!({"action":"device_v210","operation":op,"device":{"device_id":self.id,"secret":self.secret,"machine_name":machine_name()},"payload":payload})}
- pub fn remember_approved(&self)->R<()>{save_protected(&path("approved.dpapi")?,&json!({"id":self.id,"verified":chrono::Utc::now().timestamp()}))}
- pub fn forget_approval(&self){if let Ok(p)=path("approved.dpapi"){let _=std::fs::remove_file(p);}}
- pub fn cached_age(&self)->R<u64>{
-  let v=read_protected(&path("approved.dpapi")?)?.ok_or("Máy chưa được duyệt online")?;
-  if v["id"]!=self.id{return Err("Định danh xác minh không khớp".into())}
-  let age=chrono::Utc::now().timestamp().checked_sub(v["verified"].as_i64().ok_or("Thiếu thời gian xác minh")?).filter(|a|*a>=0&&*a<MAX_OFFLINE).ok_or("Quá thời hạn offline 8 giờ")?;
-  Ok(age as u64)
- }
+ pub fn remember_approved(&self)->R<()>{let _g=APPROVAL_LOCK.lock().map_err(|_|"Khóa xác minh lỗi")?;save_protected(&path("approved.dpapi")?,&json!({"id":self.id,"verified":chrono::Utc::now().timestamp()}))?;APPROVAL_REVOKED.store(false,std::sync::atomic::Ordering::Release);Ok(())}
+ pub fn forget_approval(&self){if let Ok(_g)=APPROVAL_LOCK.lock(){APPROVAL_REVOKED.store(true,std::sync::atomic::Ordering::Release);if let Ok(p)=path("approved.dpapi"){if std::fs::remove_file(&p).is_err()&&p.exists(){let _=save_protected(&p,&json!({"id":self.id,"revoked":true}));}}}set_ever_owner(false);clear_owner_lease();}
+ fn approval_unlocked(&self,owner:bool)->R<u64>{if APPROVAL_REVOKED.load(std::sync::atomic::Ordering::Acquire){return Err("Máy không còn được duyệt".into())}let v=read_protected(&path("approved.dpapi")?)?.ok_or("Máy chưa được duyệt online")?;approval_age(&v,&self.id,chrono::Utc::now().timestamp(),owner)}
+ pub fn business_approval_age(&self)->R<u64>{let _g=APPROVAL_LOCK.lock().map_err(|_|"Khóa xác minh lỗi")?;self.approval_unlocked(false)}
+ pub fn cached_age(&self)->R<u64>{let _g=APPROVAL_LOCK.lock().map_err(|_|"Khóa xác minh lỗi")?;self.approval_unlocked(true)}
+ pub fn refresh_approved(&self)->R<()>{let _g=APPROVAL_LOCK.lock().map_err(|_|"Khóa xác minh lỗi")?;self.approval_unlocked(false)?;save_protected(&path("approved.dpapi")?,&json!({"id":self.id,"verified":chrono::Utc::now().timestamp()}))}
+
 }
 pub fn wrap(mut body:Value)->R<Value>{
  let Some(token)=body["id_token"].as_str().filter(|s|s.starts_with(PREFIX))else{return Ok(body)};
@@ -85,3 +93,5 @@ pub fn report_operation_id(uid:&str,action:&str,report:&Value,version:&Value)->S
 }
 pub fn retry_interval()->Duration{Duration::from_secs(30)}
 #[cfg(test)]mod tests{use super::*;#[test]fn device_token_is_separate_from_firebase(){let i=Identity{id:format!("pc-{}","a".repeat(32)),secret:"b".repeat(64)};let x=wrap(json!({"action":"pull_products","id_token":i.token(),"payload":{"after_seq":7}})).unwrap();assert_eq!(x["action"],"device_v210");assert_eq!(x["operation"],"pull_products");assert_eq!(x["device"]["device_id"],i.id);assert!(x.get("id_token").is_none());}}
+
+#[cfg(test)]mod offline_approval_tests{use super::*;#[test]fn ordinary_approval_has_no_elapsed_time_limit_but_owner_does(){let a=json!({"id":"pc-test","verified":1000});for n in [1000,1000+8*3600,1000+365*86400,1000+10*365*86400]{assert_eq!(approval_age(&a,"pc-test",n,false).unwrap(),(n-1000) as u64);}assert!(approval_age(&a,"pc-test",1000+8*3600-1,true).is_ok());assert!(approval_age(&a,"pc-test",1000+8*3600,true).is_err());}#[test]fn absent_revoked_mismatched_or_future_approval_never_grants_access(){for a in [Value::Null,json!({"id":"pc-test","revoked":true}),json!({"id":"other","verified":1000}),json!({"id":"pc-test","verified":1001}),json!({"id":"pc-test","verified":0})]{assert!(approval_age(&a,"pc-test",1000,false).is_err());assert!(approval_age(&a,"pc-test",1000,true).is_err());}}#[cfg(windows)]#[test]fn old_dpapi_approval_is_readable_after_upgrade(){let dir=tempfile::tempdir().unwrap();let p=dir.path().join("approved.dpapi");let v=json!({"id":"pc-test","verified":1000});save_protected(&p,&v).unwrap();let old=read_protected(&p).unwrap().unwrap();assert!(approval_age(&old,"pc-test",1000+90*86400,false).is_ok());assert!(approval_age(&old,"pc-test",1000+90*86400,true).is_err());}}

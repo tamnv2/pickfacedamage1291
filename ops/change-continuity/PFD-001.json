@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "main",
+  "working_branch": "pfd019-v225-offline",
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E115",
+  "last_checkpoint": "PFD-001-E116",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2182,6 +2182,23 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47979209269",
         "https://github.com/tamnv2/pickfacedamage1291/pull/29"
       ]
+    },
+    {
+      "id": "PFD-001-E116",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-019 v2.2.5 indefinite local business approval",
+      "kind": "OWNER_COMMAND",
+      "status": "CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "OWNER approves removal of 8h offline limit for previously approved ordinary devices; new devices still require online approval, OWNER security unchanged, server permission checked before upload on reconnect.",
+        "Split ordinary protected approval age and old owner-only local view age. Local-first startup before HTTP, retain DPAPI approval and queued data; device edits queue locally; live revocation removes cached approval and owner lease. Existing legacy Firebase account and owner history limit retained. Offline status explicit. Backend unchanged.",
+        "Tests cover long offline age, old DPAPI marker compatibility, absent/mismatch/future approval and owner limit; native DOM offline status. No release yet."
+      ],
+      "next_action": "Exact candidate CI, merge, verify existing live Gateway @38 (no source changes), release official v2.2.5.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4"
+      ]
     }
   ],
   "resume": {
@@ -2201,7 +2218,8 @@
       "PFD-015 OWNER approves managed WebView2 storage/cache and transparent software information tab v2.2.1.",
       "PFD-016 OWNER requests unified edit/image and full local sync with size check, deduplication and official release.",
       "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes.",
-      "PFD-018 OWNER requests six enhancements and official v2.2.4 release."
+      "PFD-018 OWNER requests six enhancements and official v2.2.4 release.",
+      "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2222,7 +2240,9 @@
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified.",
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified."
     ],
-    "in_progress": [],
+    "in_progress": [
+      "PFD-019 candidate source pending exact CI"
+    ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -2230,7 +2250,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "OWNER may install v2.2.4 via Rust updater; field verification only when reported or explicitly requested. No outstanding release gate."
+      "Exact candidate CI, merge, verify existing live Gateway @38 (no source changes), release official v2.2.5."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

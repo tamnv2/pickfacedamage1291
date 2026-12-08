@@ -156,3 +156,8 @@ OWNER requires exact JavaScript, Gateway and Windows CI PASS, cross-check all 12
 ## 2026-12-08 — PFD-018 (approved)
 
 OWNER requests v2.2.4: Delete in entry and edit (not input fields), persistent default-enabled auto-sync toggle with manual-only when off, incremental cursor sync and cooldown/batch/quota backoff, redesigned bottom status, explicit machine name/ID, single/range input-date mode, exact Base Units wording. Keep C# and data safety; no new infrastructure or permission changes. Exact CI PASS before merge/deploy/release. Existing production Gateway is Apps Script; no absolute quota guarantees without account-wide metering.
+
+
+## 2026-12-08 — PFD-019 (approved)
+
+OWNER approves v2.2.5: approved ordinary machines may launch and enter/edit local business data indefinitely without Internet. Existing DPAPI/hardware identity required, no new approval offline, no automatic expiry of ordinary approval. Verify server permission before replay, deny revoked machines, retain local queue and photos. OWNER online verification, 15-minute elevation, owner-only offline access controls and legacy Firebase session rules unchanged. No backend migration or scope expansion.
