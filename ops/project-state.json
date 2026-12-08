@@ -11,8 +11,8 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "pfd019-v225-offline",
-    "pr": null,
+    "branch": "main",
+    "pr": 30,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.5",
-    "candidate_ci": "PENDING",
-    "candidate_sha": "59ed567bf8f0053755a48d8edb132550bb02a32b",
-    "candidate_run": 47978087564,
+    "candidate_ci": "PASS",
+    "candidate_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
+    "candidate_run": 47981408063,
     "previous_rust_release": {
       "tag": "v2.2.3",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.3",
@@ -114,6 +114,16 @@
       "publish": "success",
       "apps_script_version": 38,
       "live_readonly": "PASS"
+    },
+    "pfd019_candidate_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
+    "pfd019_candidate_run": 47981408063,
+    "pfd019_merge_commit": "d2dbfe229dae0f4a3353545678132befb9dfaf01",
+    "pfd019_ci": {
+      "gateway": "success",
+      "windows": "success",
+      "javascript": "success",
+      "rust_tests": 60,
+      "gateway_tests": 71
     }
   },
   "change_control": {
@@ -123,12 +133,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E116"
+    "last_checkpoint": "PFD-001-E117"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "Exact candidate CI, merge, verify existing live Gateway @38 (no source changes), release official v2.2.5."
+    "Verify existing scoped Gateway @38, publish exact CI-tested v2.2.5 and record release receipt. No backend deployment needed."
   ]
 }

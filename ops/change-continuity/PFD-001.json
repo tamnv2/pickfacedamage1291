@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "pfd019-v225-offline",
-  "pr": 27,
+  "working_branch": "main",
+  "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E116",
+  "last_checkpoint": "PFD-001-E117",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2199,6 +2199,23 @@
       "evidence": [
         "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4"
       ]
+    },
+    {
+      "id": "PFD-001-E117",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-019 exact CI PASS and PR #30 merged",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Exact candidate b99e057cef59c94ffd8a289014f3408bb428bae6 passed Windows 60/60, Gateway 71/71, JS syntax, WebView2 DOM including offline status and entry, tray/package verification. DPAPI old approval, decade-long ordinary local approval, invalid/mismatched/revoked and owner age tests PASS. PR #30 merged.",
+        "No backend changes; release workflow explicitly verifies unchanged Apps Script/Firebase/C# source, checks existing live Gateway capability and invalid-device denial, then publishes only exact tested EXE. No unnecessary redeploy."
+      ],
+      "next_action": "Verify existing scoped Gateway @38, publish exact CI-tested v2.2.5 and record release receipt. No backend deployment needed.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47981408063",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/30"
+      ]
     }
   ],
   "resume": {
@@ -2241,7 +2258,7 @@
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified."
     ],
     "in_progress": [
-      "PFD-019 candidate source pending exact CI"
+      "PFD-019 merged; existing Gateway live verification and publication pending"
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
@@ -2250,7 +2267,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Exact candidate CI, merge, verify existing live Gateway @38 (no source changes), release official v2.2.5."
+      "Verify existing scoped Gateway @38, publish exact CI-tested v2.2.5 and record release receipt. No backend deployment needed."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }

@@ -1,0 +1,108 @@
+name: PFD019 v2.2.5 verify existing Gateway and official client release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v225.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pickface-damage-1291-gas-production
+  cancel-in-progress: false
+jobs:
+  publish-v225:
+    if: github.repository == 'tamnv2/pickfacedamage1291' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify pinned candidate, unchanged candidate application and backend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          CANDIDATE=b99e057cef59c94ffd8a289014f3408bb428bae6
+          python3 tools/project_memory_guard.py
+          git diff --exit-code ed632447cbda44a2f13ae8d35e79721e02de3a37 HEAD -- apps-script firebase runtime-config.json src
+          git diff --exit-code "$CANDIDATE" HEAD -- rust-preview apps-script firebase runtime-config.json tools
+          gh api "repos/$REPO/actions/runs/47981408063" > candidate.json
+          python3 -c 'import json; r=json.load(open("candidate.json")); assert r["head_sha"]=="b99e057cef59c94ffd8a289014f3408bb428bae6" and r["conclusion"]=="success" and r["status"]=="completed" and r["path"]==".github/workflows/pfd019-v225-check.yml"'
+      - name: Verify production Gateway read-only capabilities, denial and SKU receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="$(node -p 'JSON.parse(require("fs").readFileSync("runtime-config.json","utf8")).google_gateway_url')"
+          RESPONSE="$(curl --fail --silent --show-error --max-time 40 -L -H 'Content-Type: application/json' --data '{"action":"gateway_info","payload":{}}' "$URL")"
+          RESPONSE="$RESPONSE" node -e 'const j=JSON.parse(process.env.RESPONSE);if(j.ok!==true||j.version!=="1.4.12"||j.pfd214_sku_ready!==true||!["device_v210","pfd218_local_sync","pfd218_log_archive","pfd218_usage_snapshot","pfd222_full_sync_preflight","pfd223_scoped_sync","pfd223_sku_receipts","pfd223_legacy_image_names","pfd224_idle_delta","release_metadata"].every(x=>j.capabilities?.includes(x)))process.exit(1)'
+          for OP in status local_sync_v218 rust_create_report_v2 rust_edit_report_v2 log_page_v218 usage_snapshot_v218 full_sync_preflight_v222; do
+            RESPONSE="$(curl --fail --silent --show-error --max-time 30 -L -H 'Content-Type: application/json' --data "{\"action\":\"device_v210\",\"operation\":\"$OP\",\"device\":{\"device_id\":\"invalid\",\"secret\":\"invalid\"},\"payload\":{}}" "$URL")"
+            RESPONSE="$RESPONSE" node -e 'const j=JSON.parse(process.env.RESPONSE);if(j.ok!==false||!String(j.error||"").includes("DEVICE_INVALID"))process.exit(1)'
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: pfd-v225-verified-exe
+          path: verified
+          run-id: 47981408063
+          github-token: ${{ github.token }}
+      - name: Verify and package exact tested EXE
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd verified && sha256sum -c SHA256.txt)
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib,json
+          v=pathlib.Path('verified')
+          r=json.loads((v/'selftest.json').read_text())
+          assert r['ok'] and r['version']=='2.2.5' and not r['live_writes']
+          exe=(v/'PickfaceDamage1291.exe').read_bytes()
+          assert exe[:2]==b'MZ'
+          dom=json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')); assert dom['ok'] and dom['custom_profile'] and not dom['adjacent_webview'] and not dom['live_writes'] and all(dom['dom'][k] for k in ['theme_dark','theme_light','theme_auto','storage_ui','about_ui','edit_combined','edit_layout','full_sync_ui','full_sync_busy','sort_default','sort_click','delete_photo','sync_range','settings_layout','transfer_status','auto_default','auto_off','delete_entry','base_text','machine_labels','date_single','date_range','offline_status','offline_entry'])
+          out=pathlib.Path('publish');out.mkdir()
+          n='PickfaceDamage1291-win-x64-v2.2.5.zip'
+          with zipfile.ZipFile(out/n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+              z.writestr('PickfaceDamage1291.exe',exe)
+          with zipfile.ZipFile(out/n) as z: assert z.namelist()==['PickfaceDamage1291.exe'] and z.read('PickfaceDamage1291.exe')==exe
+          (out/'SHA256SUMS.txt').write_text(hashlib.sha256((out/n).read_bytes()).hexdigest()+'  '+n+'\n')
+          (out/'build-evidence.json').write_text(json.dumps({'version':'2.2.5','source_sha':'b99e057cef59c94ffd8a289014f3408bb428bae6','release_commit':__import__('os').environ['GITHUB_SHA'],'candidate_run':47981408063,'ci_run':int(__import__('os').environ['GITHUB_RUN_ID']),'exe_sha256':hashlib.sha256(exe).hexdigest(),'gateway_live_capability_and_negative_auth':'PASS_READ_ONLY','d173_consumer_complete_snapshot_receipt':'PASS_READ_ONLY','clock_trigger':'NOT_INDEPENDENTLY_VERIFIED','field_acceptance':'NOT_ASSESSED','ui_exact_mockup_parity':'NOT_VERIFIED','physical_wifi':'NOT_VERIFIED','native_tray':json.loads((v/'tray-result.json').read_text(encoding='utf-8-sig')),'webview_dom':json.loads((v/'webview-result.json').read_text(encoding='utf-8-sig')),'csharp_live_interop':'NOT_FIELD_VERIFIED','dependency_lock_sha256':hashlib.sha256((v/'Cargo.lock').read_bytes()).hexdigest()},indent=2))
+          PY
+          cp verified/webview-result.json publish/webview-result.json
+          (cd publish && sha256sum -c SHA256SUMS.txt)
+      - name: Publish official opt-in release and verify byte readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO=tamnv2/pickfacedamage1291
+          TAG=v2.2.5
+          ZIP=PickfaceDamage1291-win-x64-v2.2.5.zip
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
+          gh api "repos/$REPO/releases?per_page=100" > existing.json
+          python3 -c 'import json; assert not any(r["tag_name"]=="v2.2.5" for r in json.load(open("existing.json"))), "Refuse overwrite of existing release"'
+          gh api --method POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Pickface Damage 1291 v2.2.5 — Làm việc offline không giới hạn thời gian" -F body=@docs/releases/v2.2.5.md -F draft=true -F prerelease=false -f make_latest=false > draft.json
+          RID="$(python3 -c 'import json; r=json.load(open("draft.json")); assert r["draft"] and r["tag_name"]=="v2.2.5"; print(r["id"])')"
+          mkdir readback
+          for NAME in "$ZIP" SHA256SUMS.txt; do
+            curl --fail --silent --show-error --max-time 120 -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@publish/$NAME" "https://uploads.github.com/repos/$REPO/releases/$RID/assets?name=$NAME" > uploaded.json
+            AID="$(python3 -c 'import json; a=json.load(open("uploaded.json")); assert a["state"]=="uploaded"; print(a["id"])')"
+            gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$AID" > "readback/$NAME"
+            cmp "publish/$NAME" "readback/$NAME"
+          done
+          (cd readback && sha256sum -c SHA256SUMS.txt)
+          gh api --method PATCH "repos/$REPO/releases/$RID" -F draft=false -F prerelease=false -f make_latest=false >/dev/null
+          gh api "repos/$REPO/releases/tags/$TAG" > receipt.json
+          python3 - <<'PY'
+          import json,hashlib,pathlib
+          r=json.load(open('receipt.json'));assert r['tag_name']=='v2.2.5' and not r['draft'] and not r['prerelease']
+          n='PickfaceDamage1291-win-x64-v2.2.5.zip';a=next(x for x in r['assets'] if x['name']==n);b=(pathlib.Path('publish')/n).read_bytes()
+          assert a['size']==len(b)
+          assert sorted(x['name'] for x in r['assets'])==sorted([n,'SHA256SUMS.txt'])
+          assert not a.get('digest') or a['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+          print(r['html_url'],len(b),hashlib.sha256(b).hexdigest())
+          PY
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.4.33
