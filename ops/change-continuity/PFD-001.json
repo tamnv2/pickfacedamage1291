@@ -6,7 +6,7 @@
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E110",
+  "last_checkpoint": "PFD-001-E111",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2088,6 +2088,27 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47973534607",
         "https://github.com/tamnv2/pickfacedamage1291/pull/28"
       ]
+    },
+    {
+      "id": "PFD-001-E111",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 v2.2.3 officially published; exact release evidence",
+      "kind": "STATUS",
+      "status": "RUNTIME_VERIFIED",
+      "owner_approval": true,
+      "facts": [
+        "PR #28 merged; exact candidate run 47973534607 green (Gateway 68/68, Rust 55/55, native DOM and tray).",
+        "Production run 47974084030 completed SUCCESS verify/deploy/publish. Gateway remote exact source readback PASS, pinned Apps Script deployment @37, live capability/negative-auth and SKU readiness PASS, C# stable metadata v1.4.33 preserved.",
+        "Official public v2.2.3 tag neither draft nor prerelease; ZIP only tested EXE; release bytes read back equal; 7232335 bytes sha256:ea07631daa0477039af35e9fb4ba3ba5683a4959f136f694c55032023c9a6adf. Rust updater selects highest official v2.x; older releases retained for rollback.",
+        "No field acceptance, actual multi-device workload resource measurement, or OWNER_PASS claimed. No bulk rename, destructive migration or permission changes."
+      ],
+      "next_action": "OWNER may install v2.2.3 via Rust updater; field verification only when reported or explicitly requested. No outstanding release gate.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.3",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47973534607",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47974084030",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/28"
+      ]
     }
   ],
   "resume": {
@@ -2123,11 +2144,10 @@
       "PFD-013 v2.1.9 official opt-in released, exact artifact verified, native WebView2 theme checks and Gateway read-only verification PASS.",
       "PFD-014 v2.2.0 official EXE-only release and grouped storage manager, exact artifact CI/release PASS.",
       "PFD-015 v2.2.1 official EXE-only release, managed WebView2 profile, cleanup and software information tab; exact candidate and publication PASS.",
-      "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS."
+      "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS.",
+      "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified."
     ],
-    "in_progress": [
-      "PFD-017 candidate merged and exact CI PASS; Gateway deployment and release verification pending"
-    ],
+    "in_progress": [],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
@@ -2135,7 +2155,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Verify production workflow deploy, readback and publish; record final release evidence."
+      "OWNER may install v2.2.3 via Rust updater; field verification only when reported or explicitly requested. No outstanding release gate."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
