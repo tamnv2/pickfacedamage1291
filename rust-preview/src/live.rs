@@ -1046,7 +1046,7 @@ impl LiveUi{
       let valid=self.products.get(self.input.sku.trim()).is_some_and(|p|!string(p,"base_unit").is_empty())&&self.input.base_override.as_ref().is_none_or(|x|!x.is_empty())&&queue::normalize_location(&self.input.location).is_ok()&&chrono::NaiveDate::parse_from_str(&self.input.date,"%Y-%m-%d").is_ok()&&self.input.hour.parse::<u32>().is_ok_and(|n|n<24)&&self.input.minute.parse::<u32>().is_ok_and(|n|n<60)&&self.input.qty.parse::<u32>().is_ok_and(|n|n>0&&n<=999999999)&&matches!(self.input.shift.as_str(),"Ca 1"|"Ca 2");
       if crate::design::icon_button(ui,"send","Gửi thông tin hư hỏng",valid&&!self.busy,true,egui::vec2((left-34.).max(90.),50.)).clicked(){self.send(Job::Save(self.input.clone()),ctx);}
       if !valid{ui.colored_label(egui::Color32::from_rgb(160,35,35),"Vui lòng nhập đầy đủ thông tin bắt buộc (*).");}
-      egui::Frame::new().fill(crate::design::HEADER).stroke(egui::Stroke::new(1.,crate::design::BORDER)).corner_radius(5).inner_margin(egui::Margin::same(12)).show(ui,|ui|{ui.set_width(ui.available_width());crate::design::status(ui,!self.busy,&self.status);});
+      egui::Frame::new().fill(crate::design::HEADER).stroke(egui::Stroke::new(1_f32,crate::design::BORDER)).corner_radius(5).inner_margin(egui::Margin::same(12)).show(ui,|ui|{ui.set_width(ui.available_width());crate::design::status(ui,!self.busy,&self.status);});
      });
     });
    });
@@ -1061,7 +1061,7 @@ impl LiveUi{
       });
      });
      let area=egui::vec2((right-36.).max(90.),(ctx.screen_rect().height()-445.).clamp(200.,680.));
-     egui::Frame::default().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.,crate::design::BORDER)).corner_radius(4).show(ui,|ui|{
+     egui::Frame::default().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1_f32,crate::design::BORDER)).corner_radius(4).show(ui,|ui|{
       ui.allocate_ui_with_layout(area,egui::Layout::centered_and_justified(egui::Direction::TopDown),|ui|{
        if let Some(tex)=&self.entry_photo{let size=tex.size_vec2();let scale=(area.x*0.72/size.x).min(area.y*0.75/size.y);ui.add(egui::Image::new((tex.id(),size*scale)));}else if self.preview_rx.is_some(){ui.spinner();}else{ui.label(egui::RichText::new(if self.preview_error.is_empty(){"Chưa chọn ảnh"}else{&self.preview_error}).color(egui::Color32::DARK_GRAY));}
       });

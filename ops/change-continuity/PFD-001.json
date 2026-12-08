@@ -6,7 +6,7 @@
   "pr": 27,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E108",
+  "last_checkpoint": "PFD-001-E109",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2053,6 +2053,23 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/28",
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47972042840"
       ]
+    },
+    {
+      "id": "PFD-001-E109",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-017 native regression checks and compiler compatibility",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CI_PENDING",
+      "owner_approval": true,
+      "facts": [
+        "Earlier exact run 47972042840 passed JS, Gateway, Windows build and DOM/tray. Dedup revision Gateway run 47973176641 passed; Windows pending during inspection.",
+        "Read Windows logs: future-incompatible f32 fallback warnings in existing egui stroke widths, plus unreachable fallback in WebView build. Explicitly typed stroke widths and compile-gated fallback (no layout/behavior change). Added native tests for Delete with input focus protection, scope defaults, settings layout and transfer display; native HTTP reader counting test."
+      ],
+      "next_action": "Confirm final candidate CI green including new DOM gates, then merge and publish.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47972042840",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/47973176641"
+      ]
     }
   ],
   "resume": {
@@ -2100,7 +2117,7 @@
       "Actual field acceptance and resource measurements not yet verified."
     ],
     "next_actions": [
-      "Verify exact candidate CI, merge then deploy and publish with immutable verified artifact and scoped live capability checks."
+      "Confirm final candidate CI green including new DOM gates, then merge and publish."
     ],
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS."
   }
