@@ -19,11 +19,11 @@
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
     "ci": "PFD020_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
     "runtime": "V226_NATIVE_DOM_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
-    "field": "NOT_ASSESSED_V226",
+    "field": "FAILED_DC_NETWORK_V226",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_CANDIDATE_CI_PASS_FIELD_PENDING",
+    "rewrite": "V226_RUST_ONLY_SETTINGS_CANDIDATE_PENDING_CI",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PASS",
-    "candidate_sha": "9115537a887a2a8c6a5eeb611b9509d87b08090c",
-    "candidate_run": 48017775864,
+    "candidate_ci": "PENDING_RUST_ONLY_SETTINGS",
+    "candidate_sha": null,
+    "candidate_run": null,
     "previous_rust_release": {
       "tag": "v2.2.4",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
@@ -147,7 +147,8 @@
       "field": "PENDING",
       "published": false,
       "pr_merged": false
-    }
+    },
+    "desktop_support": "RUST_ONLY_OWNER_DECISION_CSHARP_EOL_BACKEND_COMPAT_PRESERVED"
   },
   "change_control": {
     "serial_order": [
@@ -156,12 +157,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E124"
+    "last_checkpoint": "PFD-001-E125"
   },
   "blockers": [
-    "DC physical dual-interface connectivity, IT policy, field sync/reconnect and CPU/RAM measurements not verified."
+    "Windows PAC/auto-detect present; no authorization to bypass IT controls; direct Wi-Fi field acceptance not achieved."
   ],
   "next_actions": [
-    "OWNER tests exact EXE SHA256 e3f6d4ca115c12e864f5cf7c2108a7b3b3b9517d85ea68827cdc55ff85f6262b in the approved DC environment. Preserve v2.2.5 official, no merge or publication until field PASS."
+    "Exact source CI and candidate artifact for permitted changes; IT-approved route or policy-compliant PAC-aware design; keep v2.2.5 official."
   ]
 }

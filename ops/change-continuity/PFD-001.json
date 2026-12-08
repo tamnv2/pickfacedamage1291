@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E124",
+  "last_checkpoint": "PFD-001-E125",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2346,6 +2346,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ],
       "supersedes": "PFD-001-E122"
+    },
+    {
+      "id": "PFD-001-E125",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 field failure and OWNER Rust-only support decision",
+      "kind": "DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "DC field report: dual adapter enumeration succeeds; system transport connection/TLS failure; external loopback proxy not configured; direct Wi-Fi rejected when Windows PAC/autodetect configured. No direct service success established.",
+        "OWNER requested C# end of support and removal of compatibility settings. Removed runtime compatibility card and non-WebView fallback legacy DB inspection; preserve historical records, old releases and existing backend contract. Named DOM selectors replace positional cards and DOM test explicitly requires absent compatibility card.",
+        "Requested unconditional bypass of IT proxy/PAC not implemented; no IT authorization evidenced for bypass. Preserve policy controls, no DNS/TLS/network policy circumvention; recommended resolution via approved network/proxy or PAC-aware authorized transport.",
+        "No backend, Google Drive, Cloud, Firebase, permissions, release or merge changes. New source CI pending; prior E124 candidate remains historical only."
+      ],
+      "next_action": "Run exact candidate CI and keep PR draft. Resolve DC network via IT-authorized policy-compliant path; no field acceptance until successful authorized physical test.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/309dfa2b7d5edad2ec45d7188ed30d0836f7685a"
+      ],
+      "supersedes": "PFD-001-E124"
     }
   ],
   "resume": {
@@ -2367,7 +2387,8 @@
       "PFD-017: OWNER requests 12 local-first, sorting, resource, status, SKU, photo naming and layout changes.",
       "PFD-018 OWNER requests six enhancements and official v2.2.4 release.",
       "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
-      "PFD-020 OWNER approves v2.2.6 network routing and local detailed diagnostics."
+      "PFD-020 OWNER approves v2.2.6 network routing and local detailed diagnostics.",
+      "2026-12-08 OWNER ends C# support and directs Rust-only future desktop development; preserve historical data and existing server until separately authorized."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2391,16 +2412,16 @@
       "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED."
     ],
     "in_progress": [
-      "PFD-020 source and exact candidate CI completed; physical DC field acceptance pending."
+      "PFD-020 Rust-only settings and local legacy-inspection removal pending candidate CI; network field failure unresolved."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "DC physical dual-interface connectivity, IT policy, field sync/reconnect and CPU/RAM measurements not verified."
+      "Windows PAC/auto-detect present; no authorization to bypass IT controls; direct Wi-Fi field acceptance not achieved."
     ],
     "next_actions": [
-      "OWNER tests exact EXE SHA256 e3f6d4ca115c12e864f5cf7c2108a7b3b3b9517d85ea68827cdc55ff85f6262b in the approved DC environment. Preserve v2.2.5 official, no merge or publication until field PASS."
+      "Exact source CI and candidate artifact for permitted changes; IT-approved route or policy-compliant PAC-aware design; keep v2.2.5 official."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
