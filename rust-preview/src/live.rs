@@ -1,6 +1,6 @@
 use eframe::egui;
 use crate::queue::{self,Input,Pending,Queue};
-use reqwest::blocking::Client;
+use crate::pac_transport::Client;
 use serde_json::{json,Value};
 use std::{collections::BTreeMap,sync::mpsc,time::{Duration,Instant}};
 
@@ -14,13 +14,7 @@ fn gateway()->R<reqwest::Url>{
  let u=reqwest::Url::parse(cfg["google_gateway_url"].as_str().ok_or("Thiếu URL Gateway")?).map_err(|_|"URL Gateway sai")?;
  if u.scheme()!="https"||u.host_str()!=Some("script.google.com")||!u.path().starts_with("/macros/s/")||!u.path().ends_with("/exec")||u.port().is_some()||!u.username().is_empty()||u.password().is_some()||u.query().is_some()||u.fragment().is_some(){return Err("Gateway ngoài phạm vi".into());} Ok(u)
 }
-pub(crate) fn client(gas:bool,route:&crate::network::Route)->R<crate::network::Managed>{
- let mut b=Client::builder().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(35)).pool_idle_timeout(Duration::from_secs(90));
- b=if gas{b.redirect(reqwest::redirect::Policy::custom(|a|{
-  if a.previous().len()<4&&a.url().scheme()=="https"&&matches!(a.url().host_str(),Some("script.google.com"|"script.googleusercontent.com"))&&a.url().port().is_none(){a.follow()}else{a.stop()}
- }))}else{b.redirect(reqwest::redirect::Policy::none())};
- crate::network::build(b,route)
-}
+pub(crate) fn client(_gas:bool,_route:&crate::network::Route)->R<Client>{Client::new(Duration::from_secs(35))}
 
 use std::sync::{Mutex,OnceLock,atomic::{AtomicBool,Ordering}};
 static AUTO_DOWNLOAD:AtomicBool=AtomicBool::new(true);
@@ -58,7 +52,7 @@ pub(crate) fn post(c:&Client,body:Value)->R<Value>{
  let operation=body["operation"].as_str().or_else(||body["action"].as_str()).unwrap_or("");
  let group=match operation{"get_image"=>"IMAGE_READ","rust_create_report_v2"|"rust_edit_report_v2"|"rust_delete_report_v2"=>"REPORT_WRITE","local_sync_v218"|"rust_sync_pages_v2"|"full_sync_preflight_v222"=>"SYNC_READ","sku_source_refresh"|"rust_commit_catalog_v2"=>"SKU","enroll"|"status"|"login_by_username"=>"AUTH",_=>"OTHER"};
  crate::network::event("GATEWAY_OPERATION",group,None,None);
- let net_started=Instant::now();let r=c.post(gateway()?).header("Content-Type","application/json").body(reqwest::blocking::Body::sized(transfer.reader(raw),len)).send().map_err(|e|{crate::network::http_error("GATEWAY",&e);"NETWORK_UNAVAILABLE: Gateway chưa phản hồi"})?;
+ let net_started=Instant::now();let r=c.post(gateway()?).header("Content-Type","application/json").body(reqwest::blocking::Body::sized(transfer.reader(raw),len)).send().map_err(|e|{"NETWORK_UNAVAILABLE: Gateway chưa phản hồi"})?;
  crate::network::http_status("GATEWAY",r.status(),net_started);
  if !r.status().is_success(){let status=r.status().as_u16();let retry=response_retry(&r);if status==429||status==503||retry>0{return Err(quota_hit(retry))}if status==403{let body=r.text().unwrap_or_default();if quota_text(&body){return Err(quota_hit(0))}}return Err(format!("Gateway HTTP {status}"));}
  transfer.response(r.content_length());let mut bytes=Vec::new();use std::io::Read;let mut reader=r.take(limit+1);let mut buf=[0u8;65536];loop{let n=reader.read(&mut buf).map_err(|_|{crate::network::event("GATEWAY","BODY_FAILED",None,None);"NETWORK_UNAVAILABLE: Không đọc được phản hồi Gateway"})?;if n==0{break}transfer.received(n as u64);bytes.extend_from_slice(&buf[..n]);}crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=match serde_json::from_slice(&bytes){Ok(v)=>v,Err(_)=>{if quota_text(&String::from_utf8_lossy(&bytes)){return Err(quota_hit(0))}crate::network::event("GATEWAY","DECODE_FAILED",None,None);return Err("Gateway không trả JSON hợp lệ".into())}};
@@ -83,7 +77,7 @@ fn direct_profile(c:&Client,uid:&str,token:&str,user:&str)->R<Profile>{
  request_gate()?;
  if uid.is_empty()||!uid.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'||c==b'_'){return Err("UID không hợp lệ".into());}
  crate::diagnostics::meter("firebase_rtdb_reads",1);
- let net_started=Instant::now();let r=c.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",token)]).send().map_err(|e|{crate::network::http_error("FIREBASE_RTDB",&e);"Không đọc được Firebase trực tiếp"})?;crate::network::http_status("FIREBASE_RTDB",r.status(),net_started);
+ let net_started=Instant::now();let r=c.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",token)]).send().map_err(|e|{"Không đọc được Firebase trực tiếp"})?;crate::network::http_status("FIREBASE_RTDB",r.status(),net_started);
  if !r.status().is_success(){if r.status().as_u16()==429||r.status().as_u16()==503||response_retry(&r)>0{return Err(quota_hit(response_retry(&r)))}return Err(if matches!(r.status().as_u16(),401|403){"AUTH_REVOKED: Tài khoản không còn quyền truy cập"}else{"Firebase chưa phản hồi hồ sơ"}.into());}
  let body=r.bytes().map_err(|_|"Hồ sơ Firebase không hợp lệ")?;crate::diagnostics::meter("firebase_rtdb_download_bytes",body.len() as u64);
  profile(&serde_json::from_slice::<Value>(&body).map_err(|_|"Hồ sơ Firebase không hợp lệ")?,uid,user).map_err(|e|format!("AUTH_REVOKED: {e}"))
@@ -107,7 +101,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
  if s.offline||s.expires.saturating_duration_since(now)<=Duration::from_secs(90){
   request_gate()?;crate::diagnostics::meter("firebase_auth_requests",1);
   let net_started=Instant::now();let response=c.post("https://securetoken.googleapis.com/v1/token").query(&[("key",firebase_key()?)])
-   .form(&[("grant_type","refresh_token"),("refresh_token",s.refresh.as_str())]).send().map_err(|e|{crate::network::http_error("FIREBASE_AUTH",&e);"Không làm mới được phiên Firebase"})?;
+   .form(&[("grant_type","refresh_token"),("refresh_token",s.refresh.as_str())]).send().map_err(|e|{"Không làm mới được phiên Firebase"})?;
   crate::network::http_status("FIREBASE_AUTH",response.status(),net_started);
   if !response.status().is_success(){if response.status().as_u16()==429||response.status().as_u16()==503||response_retry(&response)>0{return Err(quota_hit(response_retry(&response)))}return Err(if matches!(response.status().as_u16(),400|401|403){"AUTH_REVOKED: Phiên đã hết hạn hoặc bị thu hồi"}else{"Firebase chưa làm mới được phiên"}.into());}
   let bytes=response.bytes().map_err(|_|"Phản hồi phiên không hợp lệ")?;crate::diagnostics::meter("firebase_auth_download_bytes",bytes.len() as u64);let j:Value=serde_json::from_slice(&bytes).map_err(|_|"Phản hồi phiên không hợp lệ")?;
@@ -301,7 +295,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
  Ok(out)
 }
 fn read_worker(rx:mpsc::Receiver<ReadRequest>,tx:mpsc::Sender<(ReadRequest,R<ReadUpdate>)>,ctx:egui::Context){
- let mut resolver=crate::network::Resolver::new();let mut route=None;let mut client_result:Option<R<crate::network::Managed>>=None;
+ let mut resolver=crate::network::Resolver::new();let mut route=None;let mut client_result:Option<R<crate::pac_transport::Client>>=None;
  while let Ok(req)=rx.recv(){
   automatic_context(req.automatic);
   let result=if matches!(&req.kind,ReadKind::Local){read_one(None,&req)}else{
@@ -382,8 +376,8 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  let mut session:Option<Session>=None;
  let mut resolver=crate::network::Resolver::new();
  let mut current:Option<R<crate::network::Route>>=None;
- let mut gas:R<crate::network::Managed>=Err("Chưa tạo HTTP client".into());
- let mut direct:R<crate::network::Managed>=Err("Chưa tạo HTTP client".into());
+ let mut gas:R<crate::pac_transport::Client>=Err("Chưa tạo HTTP client".into());
+ let mut direct:R<crate::pac_transport::Client>=Err("Chưa tạo HTTP client".into());
  while let Ok(job)=rx.recv(){
   let (job,is_auto)=match job{Job::Automatic(j)=>(*j,true),j=>(j,false)};automatic_context(is_auto);
   if matches!(&job,Job::NetworkChanged){
@@ -603,7 +597,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::ViewImage(im)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.offline{fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
     if !s.profile.read{return Err("Không có quyền xem ảnh".into())}
-    let bytes=cached_image(gas.as_ref().ok().map(|c|&**c),s,&im,false)?;
+    let bytes=cached_image(gas.as_ref().ok(),s,&im,false)?;
     let format=image::guess_format(&bytes).map_err(|_|"Định dạng ảnh chưa hỗ trợ xem; dùng tải ảnh gốc")?;
     let mut reader=image::ImageReader::with_format(std::io::Cursor::new(bytes),format);let mut lim=image::Limits::default();lim.max_alloc=Some(256*1024*1024);lim.max_image_width=Some(12000);lim.max_image_height=Some(12000);reader.limits(lim);
     let img=reader.decode().map_err(|_|"Không giải mã được ảnh; dùng tải ảnh gốc")?.resize(2560,2560,image::imageops::FilterType::Triangle).to_rgba8();
@@ -613,7 +607,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::SaveImage(im,path)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.offline{fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
     if !s.profile.read{return Err("Không có quyền tải ảnh".into())}
-    let bytes=cached_image(gas.as_ref().ok().map(|c|&**c),s,&im,false)?;
+    let bytes=cached_image(gas.as_ref().ok(),s,&im,false)?;
     std::fs::write(path,bytes).map_err(|e|e.to_string())?;Ok(Event::Exported("Đã lưu ảnh gốc từ Google/cache".into()))
    }
    Job::FlushAudit=>{
@@ -766,7 +760,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      if plans.is_empty(){return Err("Không có dữ liệu hư hỏng trong phạm vi đã chọn.".into())}for (target,group) in plans{let _=tx.send(Event::Progress(format!("Đang tạo BBBG Inventory {}",group.first().map(|v|string(v,"shift")).unwrap_or_default())));ctx.request_repaint();crate::export::word_for_day(&target,&group,&from)?;count+=group.len();files+=1;}
      return Ok(Event::Exported(format!("Đã xuất {files} file BBBG Inventory, {count} phiếu theo ca.")))
     }else{
-     let c=gas.as_ref().ok().map(|v|&**v);
+     let c=gas.as_ref().ok();
      let total:usize=rows.iter().map(|r|r["_images"].as_array().map_or(0,|a|a.len())).sum();let mut n=0;crate::export::excel(&path,&rows,&from,&to,&shift,|im|{n+=1;let _=tx.send(Event::Progress(format!("Đang tải ảnh xuất Excel {n}/{total}")));ctx.request_repaint();cached_image(c,s,im,local)})?;    }
     Ok(Event::Exported(format!("Đã xuất {} phiếu",rows.len())))
    }

@@ -17,8 +17,8 @@ type R<T> = Result<T,String>;
 pub struct Adapter { index:u32, identity:String, ip:Ipv4Addr }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route { SystemDefault, Wifi(Adapter), ApprovedProxy(String) }
-#[derive(Clone, Debug)]
-struct Interface { index:u32, identity:String, kind:u32, ips:Vec<Ipv4Addr> }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Interface { index:u32, identity:String, kind:u32, ips:Vec<Ipv4Addr> }
 
 fn usable(ip:Ipv4Addr)->bool{
     !ip.is_unspecified()&&!ip.is_loopback()&&!ip.is_link_local()&&!ip.is_multicast()&&!ip.is_broadcast()
@@ -34,7 +34,7 @@ fn choose(enabled:bool, interfaces:&[Interface])->R<Route>{
     Ok(Route::Wifi(Adapter{index:a.index,identity:a.identity.clone(),ip:a.ips[0]}))
 }
 #[cfg(windows)]
-fn interfaces()->R<Vec<Interface>>{
+pub(crate) fn interfaces()->R<Vec<Interface>>{
     use std::{ffi::CStr,ptr};
     use windows_sys::Win32::{
         NetworkManagement::IpHelper::{GetAdaptersAddresses,IP_ADAPTER_ADDRESSES_LH},
@@ -78,7 +78,7 @@ fn interfaces()->R<Vec<Interface>>{
     Err("ADAPTER_ENUM_FAILED: Danh sách card thay đổi liên tục".into())
 }
 #[cfg(not(windows))]
-fn interfaces()->R<Vec<Interface>>{Err("Chọn card Wi-Fi chỉ hỗ trợ Windows".into())}
+pub(crate) fn interfaces()->R<Vec<Interface>>{Err("Chọn card Wi-Fi chỉ hỗ trợ Windows".into())}
 
 // 0=system policy, 1=direct Wi-Fi, 2=explicitly approved launcher proxy.
 static OPTIONS:OnceLock<AtomicU8>=OnceLock::new();
@@ -159,20 +159,20 @@ static SUMMARY:OnceLock<Mutex<std::collections::BTreeMap<&'static str,serde_json
 fn summary_cell()->&'static Mutex<std::collections::BTreeMap<&'static str,serde_json::Value>>{SUMMARY.get_or_init(||Mutex::new(std::collections::BTreeMap::new()))}
 pub fn summary()->serde_json::Value{summary_cell().lock().map(|m|serde_json::json!(*m)).unwrap_or_default()}
 fn update_summary(stage:&'static str,code:&'static str,number:Option<u32>,elapsed:Option<u64>){
-    let key=match (stage,code){("ADAPTER","WIFI_UP")=>"wifi",("ADAPTER","ETHERNET_UP")=>"ethernet",("ADAPTER","ENUM_FAILED")=>"adapter_error",("POLICY","WINDOWS_PROXY_OR_PAC"|"WINDOWS_PROXY_UNKNOWN"|"DIRECT_POLICY_CLEAR"|"ENV_PROXY_PRESENT")=>"policy",("GATEWAY_PAC",_)=>"gateway_policy",("GITHUB_PAC",_)=>"github_policy",("ROUTE",_)=>"route",("GATEWAY"|"GATEWAY_PROBE",_)=>"gateway",("FIREBASE_AUTH"|"FIREBASE_RTDB",_)=>"firebase",("GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE",_)=>"github",_=>return};
+    let key=match (stage,code){("ADAPTER","WIFI_UP")=>"wifi",("ADAPTER","ETHERNET_UP")=>"ethernet",("ADAPTER","ENUM_FAILED")=>"adapter_error",("POLICY","WINDOWS_PROXY_OR_PAC"|"WINDOWS_PROXY_UNKNOWN"|"DIRECT_POLICY_CLEAR"|"ENV_PROXY_PRESENT")=>"policy",("GATEWAY_PAC",_)=>"gateway_policy",("GITHUB_PAC",_)=>"github_policy",("FIREBASE_PAC",_)=>"firebase_policy",("GATEWAY_ROUTE",_)=>"gateway_route",("FIREBASE_ROUTE",_)=>"firebase_route",("GITHUB_ROUTE",_)=>"github_route",("ROUTE",_)=>"route",("GATEWAY"|"GATEWAY_PROBE",_)=>"gateway",("FIREBASE_AUTH"|"FIREBASE_RTDB",_)=>"firebase",("GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE",_)=>"github",_=>return};
     if let Ok(mut m)=summary_cell().lock(){m.insert(key,serde_json::json!({"code":code,"number":number,"elapsed_ms":elapsed,"time":chrono::Utc::now().to_rfc3339()}));}
 }
 // Closed vocabulary: even a future caller cannot accidentally write an arbitrary
 // string (URL, raw error, credential, IP or record) to this diagnostic stream.
 fn log_group(stage:&str,code:&str)->Option<&'static str>{
-    if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"|"GATEWAY_PAC"|"GITHUB_PAC"){return None}
+    if !matches!(stage,"PREFERENCE"|"ADAPTER"|"ROUTE"|"POLICY"|"PROXY"|"CONNECT"|"GATEWAY_TCP"|"FIREBASE_AUTH_TCP"|"FIREBASE_RTDB_TCP"|"GITHUB_TCP"|"UNKNOWN_TCP"|"GATEWAY_OPERATION"|"GATEWAY"|"GATEWAY_PROBE"|"FIREBASE_AUTH"|"FIREBASE_RTDB"|"GITHUB_API"|"GITHUB_DOWNLOAD"|"GITHUB_PROBE"|"GATEWAY_PAC"|"GITHUB_PAC"|"FIREBASE_PAC"|"GATEWAY_ROUTE"|"FIREBASE_ROUTE"|"GITHUB_ROUTE"){return None}
     if !matches!(code,
-        "SYSTEM"|"WIFI_DIRECT"|"WIFI_PROXY"|"ENV_PROXY_PRESENT"|"WINDOWS_AUTO_DETECT"|"WINDOWS_PAC_CONFIGURED"|"WINDOWS_EXPLICIT_PROXY"|"WINHTTP_PROXY_ACCESS_TYPE"|"WINDOWS_PROXY_UNKNOWN"|"WINDOWS_PROXY_OR_PAC"|"DIRECT_POLICY_CLEAR"|"PAC_RESOLUTION_STARTED"|"PAC_RESULT_DIRECT"|"PAC_RESULT_PROXY"|"PAC_RESOLUTION_FAILED"|"PAC_NOT_CONFIGURED"|"PAC_RESULT_UNKNOWN"|
-        "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"DIRECT_WIFI_ROUTE_SELECTED"|"FALLBACK_TO_DEFAULT_ROUTE"|"CLIENT_BUILD_FAILED"|
+        "SYSTEM"|"WIFI_DIRECT"|"WIFI_PROXY"|"ENV_PROXY_PRESENT"|"WINDOWS_AUTO_DETECT"|"WINDOWS_PAC_CONFIGURED"|"WINDOWS_EXPLICIT_PROXY"|"WINHTTP_PROXY_ACCESS_TYPE"|"WINDOWS_PROXY_UNKNOWN"|"WINDOWS_PROXY_OR_PAC"|"DIRECT_POLICY_CLEAR"|"PAC_RESOLUTION_STARTED"|"PAC_RESOLUTION_SUCCESS"|"PAC_REDIRECT_URL_RESOLVED"|"PAC_RESULT_DIRECT"|"PAC_RESULT_PROXY"|"PAC_RESOLUTION_FAILED"|"PAC_NOT_CONFIGURED"|"PAC_RESULT_UNKNOWN"|
+        "SYSTEM_DEFAULT"|"ENUM_FAILED"|"ADAPTER_ENUM_FAILED"|"WIFI_UP"|"ETHERNET_UP"|"SYSTEM_FALLBACK_WIFI_ABSENT"|"WIFI_AMBIGUOUS"|"WIFI_UNAVAILABLE"|"NOT_CONFIGURED"|"POLICY_REJECTED"|"PROXY_UNAVAILABLE"|"PROXY_POLICY_REJECTED"|"APPROVED_LOOPBACK_PROXY_UNVERIFIED_INTERFACE"|"LOOPBACK_PROXY_SELECTED"|"WIFI_DIRECT_SELECTED"|"DIRECT_WIFI_ROUTE_SELECTED"|"PAC_PROXY_ROUTE_SELECTED"|"PAC_DIRECT_DEFAULT_SELECTED"|"PAC_ROUTE_UNAVAILABLE"|"FALLBACK_TO_DEFAULT_ROUTE"|"CLIENT_BUILD_FAILED"|
         "NETWORK_CHANGED_BEFORE_DNS"|"DNS_RESOLUTION_FAILED"|"DNS_NO_ALLOWED_PUBLIC_IPV4"|"DNS_ALLOWED_IPV4_COUNT"|"DNS_RESOLVED"|"NETWORK_CHANGED_AFTER_DNS"|"WIFI_INTERFACE_AND_SOURCE_MATCH"|"WIFI_INTERFACE_BOUND"|"WIFI_ROUTE_VERIFIED"|"INTERFACE_MISMATCH"|"SOURCE_IP_MISMATCH"|"DIAL_FAILED"|"DIAL_TIMEOUT"|"DESTINATION_OR_AUTH_REJECTED"|"CONNECT_UPSTREAM_FAILED"|
         "TLS_FAILED"|"TLS_VERIFIED_HTTP_RESPONSE"|"TLS_HANDSHAKE_OK"|"TLS_CERTIFICATE_ERROR"|"HTTP_TIMEOUT"|"CONNECT_OR_TLS_FAILED"|"REDIRECT_REJECTED"|"BODY_FAILED"|"DECODE_FAILED"|"HTTP_FAILED"|"SERVICE_ACCESS_DENIED"|"PROXY_AUTH_REQUIRED"|"RATE_LIMITED"|"HTTP_RESPONSE"|"HTTP_ERROR"|"BUSINESS_RESPONSE_OK"|"BUSINESS_RESPONSE_DENIED"|
         "IMAGE_READ"|"REPORT_WRITE"|"SYNC_READ"|"SKU"|"AUTH"|"OTHER"){return None}
-    Some(if code.starts_with("PAC_"){"POLICY"}else if code.starts_with("DNS_"){"DNS"}else if code.starts_with("TLS_"){"TLS"}else if code=="PROXY_AUTH_REQUIRED"{"PROXY"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
+    Some(if code.starts_with("PAC_"){"POLICY"}else if code.starts_with("DNS_"){"DNS"}else if code.starts_with("TLS_"){"TLS"}else if code=="PROXY_AUTH_REQUIRED"{"PROXY"}else if stage.ends_with("_ROUTE"){"ROUTE"}else if stage.ends_with("_TCP"){"TCP"}else if stage=="CONNECT"{"PROXY"}else if stage=="PREFERENCE"{"ROUTE"}else if stage.starts_with("GATEWAY"){"GATEWAY"}else if stage.starts_with("FIREBASE"){"FIREBASE"}else if stage.starts_with("GITHUB"){"GITHUB"}else{match stage{"ADAPTER"=>"ADAPTER","ROUTE"=>"ROUTE","POLICY"=>"POLICY","PROXY"=>"PROXY",_=>return None}})
 }
 fn record(stage:&str,code:&str,number:Option<u32>,elapsed:Option<u64>)->Option<Vec<u8>>{
     let group=log_group(stage,code)?;
@@ -315,7 +315,7 @@ fn system_route(code:&'static str)->R<Route>{
     event("ROUTE",code,None,None);Ok(Route::SystemDefault)
 }
 fn route_error(e:String)->String{format!("NETWORK_UNAVAILABLE: {e}")}
-pub fn route_now()->R<Route>{route_now_inner().map_err(route_error)}
+pub fn route_now()->R<Route>{Ok(Route::SystemDefault)} // Logical client generation; PAC is evaluated at send time.
 fn route_now_inner()->R<Route>{
     let cfg=options().load(Ordering::Acquire);let m=cfg&3;let allow_fallback=cfg&4!=0;
     let adapters=interfaces();
@@ -346,6 +346,12 @@ fn route_now_inner()->R<Route>{
     direct_policy(false).map_err(|e|{event("ROUTE","PROXY_POLICY_REJECTED",None,None);e})?;
     event("ROUTE","DIRECT_WIFI_ROUTE_SELECTED",None,None);Ok(route)
 }
+pub(crate) fn adapter_route()->R<(Vec<Interface>,Option<Route>)>{
+    let a=interfaces()?;
+    event("ADAPTER","WIFI_UP",Some(a.iter().filter(|v|v.kind==71).count() as u32),None);
+    event("ADAPTER","ETHERNET_UP",Some(a.iter().filter(|v|v.kind==6).count() as u32),None);
+    let r=if preferred(){choose(true,&a).ok()}else{None};Ok((a,r))
+}
 pub fn snapshot()->serde_json::Value{
     match interfaces(){
         Ok(a)=>serde_json::json!({"enumeration_ok":true,"ethernet_up":a.iter().filter(|v|v.kind==6).count(),"wifi_up":a.iter().filter(|v|v.kind==71).count(),"wifi_with_ipv4":a.iter().filter(|v|v.kind==71&&!v.ips.is_empty()).count()}),
@@ -372,7 +378,7 @@ fn service(host:&str)->&'static str{match host{
     "api.github.com"|"github.com"|"release-assets.githubusercontent.com"|"objects.githubusercontent.com"=>"GITHUB_TCP",
     _=>"UNKNOWN_TCP"
 }}
-fn allowed(host:&str)->bool{
+pub(crate) fn allowed(host:&str)->bool{
     matches!(host,
         "script.google.com"|"script.googleusercontent.com"|
         "pickface-damage-1291-default-rtdb.asia-southeast1.firebasedatabase.app"|
@@ -448,13 +454,13 @@ async fn connect(a:&Adapter,host:&str)->io::Result<TcpStream>{
     // Revalidate the generation at every actual TCP dial. Never silently route
     // through Ethernet after a Wi-Fi-selected connection fails.
     let group=service(host);
-    if route_now().ok()!=Some(Route::Wifi(a.clone())){event(group,"NETWORK_CHANGED_BEFORE_DNS",None,None);return Err(io::Error::other("NETWORK_CHANGED"))}
+    if !preferred()||interfaces().ok().and_then(|v|choose(true,&v).ok())!=Some(Route::Wifi(a.clone())){event(group,"NETWORK_CHANGED_BEFORE_DNS",None,None);return Err(io::Error::other("NETWORK_CHANGED"))}
     let start=Instant::now();
     let ips=tokio::net::lookup_host((host,443)).await.map_err(|e|{event(group,"DNS_RESOLUTION_FAILED",e.raw_os_error().map(|v|v as u32),Some(start.elapsed().as_millis() as u64));e})?;
     let ips:Vec<_>=ips.collect();
     let eligible=ips.iter().filter(|x|matches!(x,SocketAddr::V4(v) if destination(*v.ip()))).count();
     event(group,if eligible==0{"DNS_NO_ALLOWED_PUBLIC_IPV4"}else{"DNS_RESOLVED"},Some(eligible as u32),Some(start.elapsed().as_millis() as u64));
-    if route_now().ok()!=Some(Route::Wifi(a.clone())){event(group,"NETWORK_CHANGED_AFTER_DNS",None,None);return Err(io::Error::other("NETWORK_CHANGED"))}
+    if !preferred()||interfaces().ok().and_then(|v|choose(true,&v).ok())!=Some(Route::Wifi(a.clone())){event(group,"NETWORK_CHANGED_AFTER_DNS",None,None);return Err(io::Error::other("NETWORK_CHANGED"))}
     let mut last=io::Error::other("DNS_FAILED");
     for addr in ips.into_iter().filter_map(|x|match x{SocketAddr::V4(v) if destination(*v.ip())=>Some(v),_=>None}).take(8){
         match tokio::time::timeout(Duration::from_secs(3),bound(a,addr,group)).await{
@@ -536,6 +542,7 @@ fn relay(adapter:&Adapter)->R<Arc<Relay>>{
     let r=Relay::start(adapter)?;*cache=Arc::downgrade(&r);Ok(r)
 }
 pub struct Managed { client:Client, _relay:Option<Arc<Relay>>, external:bool }
+impl Managed{pub(crate) fn policy_proxy(client:Client)->Self{Self{client,_relay:None,external:true}}}
 impl Managed{
     pub fn verified_dials(&self)->Option<u64>{self._relay.as_ref().map(|r|r.verified.load(Ordering::Relaxed))}
     pub fn evidence(&self,before:Option<u64>)->R<serde_json::Value>{
@@ -551,6 +558,9 @@ impl Deref for Managed{type Target=Client;fn deref(&self)->&Client{&self.client}
 pub fn build(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(builder,route,true).map_err(|e|{event("ROUTE","CLIENT_BUILD_FAILED",None,None);route_error(e)})}
 // A manual/CLI check gets an isolated relay counter so unrelated background
 // traffic can never count as proof of its own socket.
+pub(crate) fn build_pac_direct(builder:ClientBuilder,route:&Route)->R<Managed>{
+    match route{Route::SystemDefault=>build_inner(builder.no_proxy(),route,false),Route::Wifi(_)=>build_inner(builder,route,false),_=>Err("Invalid direct policy route".into())}
+}
 pub fn build_probe(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(builder,route,false).map_err(|e|{event("ROUTE","CLIENT_BUILD_FAILED",None,None);route_error(e)})}
 fn build_inner(builder:ClientBuilder,route:&Route,share:bool)->R<Managed>{
     let (builder,relay)=match route{

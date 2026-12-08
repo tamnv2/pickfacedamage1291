@@ -27,16 +27,11 @@ fn parse(v:&Value,current:&str)->R<Option<Release>>{
  let size=a["size"].as_u64().filter(|n|*n>0&&*n<=MAX).ok_or("Kích thước gói không hợp lệ")?;
  Ok(Some(Release{tag:tag.into(),notes:v["body"].as_str().unwrap_or("").chars().take(20000).collect(),url,digest,size}))
 }
-fn client()->R<crate::network::Managed>{
- let route=crate::network::route_now()?;
- let builder=reqwest::blocking::Client::builder().user_agent("PickfaceDamage1291-Rust").connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(120))
- .redirect(reqwest::redirect::Policy::custom(|a|{if a.previous().len()<5&&a.url().scheme()=="https"&&a.url().port().is_none()&&a.url().username().is_empty()&&a.url().password().is_none()&&matches!(a.url().host_str(),Some("github.com"|"api.github.com"|"release-assets.githubusercontent.com"|"objects.githubusercontent.com")){a.follow()}else{a.stop()}}));
- crate::network::build(builder,&route)
-}
+fn client()->R<crate::pac_transport::Client>{crate::pac_transport::Client::new(Duration::from_secs(120))}
 pub fn check()->R<Option<Release>>{
  crate::diagnostics::meter("github_api_requests",1);
  let c=client()?;
- let net_started=std::time::Instant::now();let r=c.get(format!("https://api.github.com/repos/{REPO}/releases?per_page=30")).header("Accept","application/vnd.github+json").send().map_err(|e|{crate::network::http_error("GITHUB_API",&e);"Không kết nối được GitHub trực tiếp"})?;crate::network::http_status("GITHUB_API",r.status(),net_started);
+ let net_started=std::time::Instant::now();let r=c.get(format!("https://api.github.com/repos/{REPO}/releases?per_page=30")).header("Accept","application/vnd.github+json").send().map_err(|e|{"Không kết nối được GitHub theo chính sách mạng"})?;crate::network::http_status("GITHUB_API",r.status(),net_started);
  if !r.status().is_success(){return Err(format!("GitHub HTTP {}",r.status().as_u16()))}
  let mut bytes=vec![];r.take(1024*1024+1).read_to_end(&mut bytes).map_err(err)?;
  crate::diagnostics::meter("github_download_bytes",bytes.len() as u64);
@@ -59,7 +54,7 @@ pub fn stage(r:&Release)->R<()>{
  if r.url!=expected{return Err("URL cập nhật không hợp lệ".into())}
  crate::diagnostics::meter("github_download_requests",1);
  let c=client()?;
- let net_started=std::time::Instant::now();let res=c.get(&r.url).send().map_err(|e|{crate::network::http_error("GITHUB_DOWNLOAD",&e);"Không tải được gói GitHub"})?;crate::network::http_status("GITHUB_DOWNLOAD",res.status(),net_started);
+ let net_started=std::time::Instant::now();let res=c.get(&r.url).send().map_err(|e|{"Không tải được gói GitHub"})?;crate::network::http_status("GITHUB_DOWNLOAD",res.status(),net_started);
  if !res.status().is_success(){return Err(format!("GitHub HTTP {}",res.status().as_u16()))}
  let mut bytes=vec![];res.take(r.size+1).read_to_end(&mut bytes).map_err(err)?;
  crate::diagnostics::meter("github_download_bytes",bytes.len() as u64);

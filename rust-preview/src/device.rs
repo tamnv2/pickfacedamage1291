@@ -85,7 +85,7 @@ pub fn wrap(mut body:Value)->R<Value>{
  Ok(json!({"action":"device_v210","operation":op,"device":device,"payload":payload}))
 }
 pub fn is_token(s:&str)->bool{s.starts_with(PREFIX)}
-pub fn status(c:&reqwest::blocking::Client,id:&Identity,op:&str)->R<Value>{let r=crate::live::post(c,id.envelope(op,json!({})));match &r{Ok(v)=>{set_ever_owner(v["ever_owner"]==true);if v["ever_owner"]==false{clear_owner_lease();}},Err(e) if e.starts_with("AUTH_REVOKED:")=>{set_ever_owner(false);clear_owner_lease();},_=>{}}r}
+pub fn status(c:&crate::pac_transport::Client,id:&Identity,op:&str)->R<Value>{let r=crate::live::post(c,id.envelope(op,json!({})));match &r{Ok(v)=>{set_ever_owner(v["ever_owner"]==true);if v["ever_owner"]==false{clear_owner_lease();}},Err(e) if e.starts_with("AUTH_REVOKED:")=>{set_ever_owner(false);clear_owner_lease();},_=>{}}r}
 pub fn request(op:&str,payload:Value)->R<Value>{let id=identity()?;let route=crate::network::route_now()?;let c=crate::live::client(true,&route)?;crate::live::post(&c,id.envelope(op,payload))}
 pub fn report_operation_id(uid:&str,action:&str,report:&Value,version:&Value)->String{
  let hash=format!("{:x}",Sha256::digest(serde_json::to_vec(&json!([uid,action,report,version])).unwrap_or_default()));

@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E128",
+  "last_checkpoint": "PFD-001-E129",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2428,6 +2428,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ],
       "supersedes": "PFD-001-E127"
+    },
+    {
+      "id": "PFD-001-E129",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 OWNER-approved per-URL PAC transport and independent update check",
+      "kind": "DECISION",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "E128 exact HEAD repeated CI and memory guard 48023900375/48023908710 succeeded. DC E127 diagnostics show different PAC responses for Gateway and GitHub; field remains failed.",
+        "New per-URL WinHttpGetProxyForUrlEx asynchronous resolution with bounded wait and exact-URL hashed in-memory cache; separate proxy/direct pools; adapter and proxy config changes invalidate cache. Only first PAC result honored; no fallback from proxy failure to DIRECT. Redirects restricted to existing project service groups; 307/308 replay refused. Existing local-first and TLS intact.",
+        "Existing Firebase Auth/RTDB endpoints routed, unauthenticated Firebase Auth HTTPS diagnostic only (not proof of business auth). No new Firestore/Storage access. GitHub update check moved to independent UI event/worker; install still safe gated.",
+        "No backend, Google Drive, Cloud, Firebase resources, permissions, main, release mutation. Full DC validation and CI pending."
+      ],
+      "next_action": "Run exact candidate CI, fix failures, verify artifact and physical DC authorized route before merge/release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48023900375"
+      ],
+      "supersedes": "PFD-001-E128"
     }
   ],
   "resume": {
@@ -2450,7 +2470,8 @@
       "PFD-018 OWNER requests six enhancements and official v2.2.4 release.",
       "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
       "PFD-020 OWNER approves v2.2.6 network routing and local detailed diagnostics.",
-      "2026-12-08 OWNER ends C# support and directs Rust-only future desktop development; preserve historical data and existing server until separately authorized."
+      "2026-12-08 OWNER ends C# support and directs Rust-only future desktop development; preserve historical data and existing server until separately authorized.",
+      "2026-12-08 OWNER approves per-URL PAC routing, preserving policy/TLS/Windows, separate update checking and local-first, candidate only."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2475,16 +2496,16 @@
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance."
     ],
     "in_progress": [
-      "PFD-020 candidate CI PASS; full authorized PAC-aware business route and physical DC acceptance unresolved."
+      "PFD-020 E129 per-URL policy transport candidate source pending CI."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "DC network failure under existing PAC; authorized route not field verified; full PAC-aware business HTTP transport not implemented."
+      "DC field acceptance not yet verified; unsupported proxy authentication/complex static policy fail closed."
     ],
     "next_actions": [
-      "Test E127 exact EXE SHA256 17bc0977391c75cecf79b67d5eb4dc55e07511d1299eaba23b26989724df8cdc for read-only PAC diagnosis at DC; keep v2.2.5 official and PR #31 draft."
+      "Exact CI and artifact; DC per-service policy and local queue field verification."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

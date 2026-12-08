@@ -173,3 +173,5 @@ OWNER approves v2.2.6 app-scoped Wi-Fi routing and detailed local network logs. 
 OWNER directs end of C# desktop support and Rust-only future development; remove C#/Rust compatibility settings. Historical records, legacy releases and existing server compatibility are preserved (no backend or destructive change). Candidate remains draft until DC field acceptance. The separate request to bypass IT PAC/proxy is not implemented; permitted routing and TLS controls remain intact.
 
 - E126: OWNER requests no OS configuration changes, TLS intact, one automatic network switch, richer local diagnostics, keep Rust-only settings and candidate-only field gate. Organizational proxy/PAC must remain respected; full PAC-aware default transport and physical DC route are not verified.
+
+- E129 OWNER approves per-URL PAC-aware HTTPS routing, separate GitHub update checking, unchanged system/IT/TLS, scoped endpoints and local-first. No release until field evidence.

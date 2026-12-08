@@ -19,11 +19,11 @@
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
     "ci": "PFD020_E127_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
     "runtime": "V226_NATIVE_DOM_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
-    "field": "FAILED_DC_PRIOR_CANDIDATE_E127_NOT_ASSESSED",
+    "field": "PENDING_NEW_CANDIDATE_AFTER_DC_FAILURE",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_DIAGNOSTIC_CANDIDATE_CI_PASS_FIELD_BLOCKED",
+    "rewrite": "V226_PER_URL_PAC_TRANSPORT",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PASS_E127_EXACT_SOURCE",
+    "candidate_ci": "PENDING_E129",
     "candidate_sha": "5bf1a30873acfa08ce15ac4187ab2de307cdba5b",
     "candidate_run": 48023097883,
     "previous_rust_release": {
@@ -157,12 +157,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E128"
+    "last_checkpoint": "PFD-001-E129"
   },
   "blockers": [
-    "DC network failure under existing PAC; authorized route not field verified; full PAC-aware business HTTP transport not implemented."
+    "DC field acceptance not yet verified; unsupported proxy authentication/complex static policy fail closed."
   ],
   "next_actions": [
-    "Test E127 exact EXE SHA256 17bc0977391c75cecf79b67d5eb4dc55e07511d1299eaba23b26989724df8cdc for read-only PAC diagnosis at DC; keep v2.2.5 official and PR #31 draft."
+    "Exact CI and artifact; DC per-service policy and local queue field verification."
   ]
 }

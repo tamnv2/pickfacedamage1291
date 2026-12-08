@@ -2,7 +2,7 @@
 use serde_json::{json,Value};
 use sha2::{Digest,Sha256};
 use std::{collections::{BTreeMap,BTreeSet},fs,path::{Path,PathBuf},io::{Read,Write}};
-use reqwest::blocking::Client;
+use crate::pac_transport::Client;
 type R<T>=Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
 fn valid_id(v:&str)->bool{!v.is_empty()&&v.len()<=200&&v.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_')}
