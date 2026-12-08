@@ -139,7 +139,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E121"
+    "last_checkpoint": "PFD-001-E122"
   },
   "blockers": [
     "Physical dual-network and actual IT policy not verified."

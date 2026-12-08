@@ -307,7 +307,7 @@ fn read_worker(rx:mpsc::Receiver<ReadRequest>,tx:mpsc::Sender<(ReadRequest,R<Rea
   let result=if matches!(&req.kind,ReadKind::Local){read_one(None,&req)}else{
    let selected=resolver.route();
    if route.as_ref()!=Some(&selected)||client_result.as_ref().is_none_or(|v|v.is_err()){client_result=Some(selected.as_ref().map_err(Clone::clone).and_then(|r|client(true,r)));route=Some(selected);}
-   match client_result.as_ref(){Some(Ok(c))=>read_one(Some(c),&req),_=>Err("NETWORK_UNAVAILABLE: Không thể tạo kết nối nền".into())}
+   match client_result.as_ref(){Some(Ok(c))=>read_one(Some(c),&req),Some(Err(e))=>Err(e.clone()),None=>Err("NETWORK_UNAVAILABLE: Không thể tạo kết nối nền".into())}
   };
   if tx.send((req,result)).is_err(){break}ctx.request_repaint();
  }
@@ -407,7 +407,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::Automatic(_)|Job::NetworkChanged=>unreachable!(),
    kind @ (Job::DeviceConnect|Job::DeviceOpenLocal)=>{
     let id=crate::device::identity()?;
-    let (offline,age)=if matches!(kind,Job::DeviceOpenLocal){(true,id.business_approval_age()?)}else{let outcome=gas.as_ref().map_err(|_|"NETWORK_UNAVAILABLE: Không có tuyến kết nối Gateway".to_owned()).and_then(|c|crate::device::status(c,&id,"enroll"));match outcome{
+    let (offline,age)=if matches!(kind,Job::DeviceOpenLocal){(true,id.business_approval_age()?)}else{let outcome=gas.as_ref().map_err(Clone::clone).and_then(|c|crate::device::status(c,&id,"enroll"));match outcome{
      Ok(r) if r["device_id"]==id.id&&r["status"]=="approved"=>{id.remember_approved()?;(false,0)},
      Ok(r) if r["device_id"]==id.id&&r["status"]=="pending"=>{id.forget_approval();session=None;return Ok(Event::DevicePending(format!("{} — chờ OWNER duyệt một lần",id.id)))},
      Ok(_)=>{id.forget_approval();return Err("AUTH_REVOKED: Máy không được duyệt".into())},
@@ -469,7 +469,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::Reconnect=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;
     if crate::device::is_token(&s.token){s.offline=true;}
-    fresh(direct.as_ref().map_err(|_|"NETWORK_UNAVAILABLE: Không có tuyến kết nối Gateway".to_owned())?,s,true)?;
+    fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;
     let snapshot=crate::cache::Cache::open()?.snapshot(&s.uid,s.profile.read)?;
     Ok(Event::Reconnected(s.profile.clone(),snapshot))
    }

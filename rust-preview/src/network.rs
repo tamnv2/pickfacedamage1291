@@ -222,7 +222,9 @@ fn direct_policy(approved_launcher:bool)->R<()>{
 }
 #[cfg(not(windows))]
 fn direct_policy(_:bool)->R<()>{Err("Windows only".into())}
-pub fn route_now()->R<Route>{
+fn route_error(e:String)->String{format!("NETWORK_UNAVAILABLE: {e}")}
+pub fn route_now()->R<Route>{route_now_inner().map_err(route_error)}
+fn route_now_inner()->R<Route>{
     let cfg=options().load(Ordering::Acquire);let m=cfg&3;let allow_fallback=cfg&4!=0;
     if m==0{event("ROUTE","SYSTEM_DEFAULT",None,None);return Ok(Route::SystemDefault)}
     let a=interfaces().map_err(|e|{event("ADAPTER","ENUM_FAILED",None,None);event("ROUTE","ADAPTER_ENUM_FAILED",None,None);e})?;
@@ -443,14 +445,14 @@ impl Managed{
     }
 }
 impl Deref for Managed{type Target=Client;fn deref(&self)->&Client{&self.client}}
-pub fn build(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(builder,route,true)}
+pub fn build(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(builder,route,true).map_err(|e|{event("ROUTE","CLIENT_BUILD_FAILED",None,None);route_error(e)})}
 // A manual/CLI check gets an isolated relay counter so unrelated background
 // traffic can never count as proof of its own socket.
-pub fn build_probe(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(builder,route,false)}
+pub fn build_probe(builder:ClientBuilder,route:&Route)->R<Managed>{build_inner(builder,route,false).map_err(|e|{event("ROUTE","CLIENT_BUILD_FAILED",None,None);route_error(e)})}
 fn build_inner(builder:ClientBuilder,route:&Route,share:bool)->R<Managed>{
     let (builder,relay)=match route{
         Route::SystemDefault=>(builder,None),
-        Route::ApprovedProxy(url)=>{let proxy=reqwest::Proxy::https(url.as_str()).map_err(|_|"Proxy không hợp lệ".to_owned())?;(builder.no_proxy().proxy(proxy),None)},
+        Route::ApprovedProxy(url)=>{let validated=parse_proxy(url).ok_or("Proxy không phải loopback hợp lệ")?;let proxy=reqwest::Proxy::https(validated.as_str()).map_err(|_|"Proxy không hợp lệ".to_owned())?;(builder.no_proxy().proxy(proxy),None)},
         Route::Wifi(a)=>{
             let r=if share{relay(a)?}else{Relay::start(a)?};
             let proxy=reqwest::Proxy::https(format!("http://127.0.0.1:{}",r.port)).map_err(|_|"Không tạo được transport Wi-Fi".to_owned())?.basic_auth("pfd",&r.password);
@@ -474,6 +476,9 @@ mod tests{
         assert!(choose(true,&[wifi.clone(),wifi,eth.clone()]).is_err());
         assert!(choose(true,&[iface(71,&[]),eth.clone()]).is_err());
         assert!(choose(true,&[iface(71,&[Ipv4Addr::new(192,168,1,1),Ipv4Addr::new(192,168,1,2)]),eth]).is_err());
+    }
+    #[test]fn route_errors_keep_business_offline_contract(){
+        for code in ["WIFI_UNAVAILABLE","PROXY_POLICY","PROXY_NOT_CONFIGURED","ADAPTER_ENUM_FAILED"]{let e=route_error(code.into());assert!(e.starts_with("NETWORK_UNAVAILABLE: "));assert!(e.ends_with(code));}
     }
     #[test]fn approved_proxy_is_strict_loopback(){
         assert_eq!(parse_proxy("http://127.0.0.1:12345").as_deref(),Some("http://127.0.0.1:12345"));
