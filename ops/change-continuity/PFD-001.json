@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E138",
+  "last_checkpoint": "PFD-001-E139",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2625,6 +2625,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ],
       "supersedes": "PFD-001-E137"
+    },
+    {
+      "id": "PFD-001-E139",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 subsequent Windows DNS check returns eligible public IPv4",
+      "kind": "TECHNICAL_FINDING",
+      "status": "BLOCKED",
+      "owner_approval": false,
+      "facts": [
+        "Owner subsequent system resolver check returned one public IPv4 for script.google.com and eight public IPv4 for script.googleusercontent.com; all satisfy current destination filter. No matching hosts/cache entries or NRPT output in supplied snapshot.",
+        "Prior loopback response and later public response establish inconsistent observed resolution; root cause, adapter attribution and durability unknown. No DNS or OS modification reported. No evidence of successful physical Wi-Fi TCP/TLS or authenticated Gateway operation yet.",
+        "Retest unchanged E134 candidate with both approved networks connected; inspect fresh PAC/DNS/interface/HTTP/business events and local queue. If loopback recurs retain fail closed and seek authorized IT correction. Do not bypass DNS policy or hardcode addresses.",
+        "Draft 473524557 remains unpublished; official v2.2.5; no application or backend change."
+      ],
+      "next_action": "Run E134 network probe again under same dual-network conditions and verify actual Gateway operation; provide fresh sanitized network log and field result.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/48b33fcfa1ceae5886220f827775f860e796e924",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31"
+      ],
+      "supersedes": "PFD-001-E138"
     }
   ],
   "resume": {
@@ -2675,16 +2695,16 @@
       "E136 release draft and three exact verified assets staged; no publication."
     ],
     "in_progress": [
-      "PFD-020 investigate Windows loopback DNS response; no release until approved connectivity validated."
+      "PFD-020 E134 retest after subsequent valid Windows DNS result."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "DC Gateway DNS returns loopback in combined hostname check; origin unknown. Physical field acceptance failed."
+      "Prior DC Gateway failure; DNS now valid in manual snapshot, actual application route and business sync still unverified."
     ],
     "next_actions": [
-      "Inspect scoped hosts/cache/resolver policy locally; obtain approved correction; retest E134 and verify business sync."
+      "Retest exact E134 on both adapters, inspect fresh network log and verify existing business sync before publication."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }
