@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E123",
+  "last_checkpoint": "PFD-001-E124",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2323,6 +2323,29 @@
         "https://github.com/tamnv2/pickfacedamage1291/commit/d49f5a504a84b4457e30a40c9dda5f63b82c602c"
       ],
       "supersedes": "PFD-001-E122"
+    },
+    {
+      "id": "PFD-001-E124",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 E122/E123 closure — audited v2.2.6 candidate exact CI and artifact PASS, field gate pending",
+      "kind": "TEST",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Source commit 9115537a887a2a8c6a5eeb611b9509d87b08090c exact Windows/Gateway workflow 48017775864 and project memory workflow 48017787414 completed SUCCESS; JS syntax/approved reference, continuity, Rust 64/64 (3 library + 61 binary), Gateway 71/71, native WebView2 DOM including network_options, tray and EXE selftest PASS; no live writes in tests.",
+        "Code audit covers all 13 changed paths; no backend, Firebase, cloud, Drive or access-permission changes. Closed stage/code vocabulary; 10 diagnostic groups, local-only two 512 KiB JSONL segments, strict loopback selection, no certificate bypass, no implicit launcher-loopback override. Unit tests for synthetic sensitive strings, rotation limit, direct adapter choice, CONNECT auth and offline error contract passed.",
+        "Artifact 16147568336 downloaded and inspected; ZIP SHA256 6427262d9f2fea4b53234b2e448a03fb57796a86242f2a103d833f7d5131d180 (7522984 bytes), exact extracted MZ EXE SHA256 e3f6d4ca115c12e864f5cf7c2108a7b3b3b9517d85ea68827cdc55ff85f6262b (16845312 bytes) matches SHA256.txt and CI output. Selftest, tray, DOM receipts parsed from downloaded artifact. No official v2.2.6 release and no PR merge.",
+        "Nonfatal unused/dead-code Rust warnings and existing Node action deprecation warnings remain; no critical build error observed. This is code/synthetic audit, not exhaustive vulnerability database scan, physical Wi-Fi test or proof of corporate PAC enforcement by third-party software. Custom Wi-Fi and launcher proxy modes fail closed on Windows proxy/PAC or uncertain policy. Field PASS, CPU/RAM baseline and OWNER_PASS remain unassessed."
+      ],
+      "next_action": "OWNER runs one DC session against the verified candidate: preserve Ethernet and Wi-Fi/PAC, verify policy denial without unauthorized fallback, check service results in permitted mode, require direct socket evidence for physical Wi-Fi when IT policy permits, test approved-device local queue and actual sync. Keep v2.2.5 official and PR #31 draft/unmerged until field gate.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/9115537a887a2a8c6a5eeb611b9509d87b08090c",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48017775864",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48017787414",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48017775864/artifacts/16147568336",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31"
+      ],
+      "supersedes": "PFD-001-E122"
     }
   ],
   "resume": {
@@ -2364,19 +2387,20 @@
       "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS.",
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified.",
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified.",
-      "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified."
+      "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified.",
+      "PFD-020 v2.2.6 exact audited candidate CI and downloaded artifact SHA256/readback PASS; NOT RELEASED."
     ],
     "in_progress": [
-      "PFD-020 source candidate; CI and field acceptance pending."
+      "PFD-020 source and exact candidate CI completed; physical DC field acceptance pending."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Physical dual-network and actual IT policy not verified."
+      "DC physical dual-interface connectivity, IT policy, field sync/reconnect and CPU/RAM measurements not verified."
     ],
     "next_actions": [
-      "Exact candidate CI; Windows dual-network read-only and business field acceptance; publish only after gates."
+      "OWNER tests exact EXE SHA256 e3f6d4ca115c12e864f5cf7c2108a7b3b3b9517d85ea68827cdc55ff85f6262b in the approved DC environment. Preserve v2.2.5 official, no merge or publication until field PASS."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

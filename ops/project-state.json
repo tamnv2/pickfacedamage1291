@@ -17,13 +17,13 @@
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
     "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
-    "ci": "V225_CANDIDATE_AND_PUBLISH_PASS",
-    "runtime": "V225_WINDOWS_NATIVE_DOM_TRAY_SELFTEST_AND_GATEWAY_READONLY_PASS",
+    "ci": "PFD020_EXACT_CANDIDATE_AND_MEMORY_GUARD_PASS",
+    "runtime": "V226_NATIVE_DOM_TRAY_EXE_SYNTHETIC_PASS_NO_LIVE_WRITES",
     "field": "NOT_ASSESSED_V226",
     "coexistence": "LEGACY_CSHARP_COMPATIBILITY_ADAPTER_DEPLOYED_SYNTHETIC_TESTS_PASS_FIELD_NOT_VERIFIED",
     "isolation": "OWNER_APPROVED_V2_SEPARATE_WRITES_LEGACY_READ_ONLY__NOT_IMPLEMENTED",
     "gcp_bootstrap": "SCOPED_OWNER_CHECKLIST_COMMITTED__PERMISSIONS_NOT_GRANTED_OR_VERIFIED",
-    "rewrite": "V226_CANDIDATE_SOURCE_PENDING_CI",
+    "rewrite": "V226_CANDIDATE_CI_PASS_FIELD_PENDING",
     "source_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
     "release": {
       "tag": "v2.2.5",
@@ -66,9 +66,9 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PENDING_AUDIT_CANDIDATE",
-    "candidate_sha": null,
-    "candidate_run": null,
+    "candidate_ci": "PASS",
+    "candidate_sha": "9115537a887a2a8c6a5eeb611b9509d87b08090c",
+    "candidate_run": 48017775864,
     "previous_rust_release": {
       "tag": "v2.2.4",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
@@ -130,6 +130,23 @@
       "gateway": "unchanged_v38",
       "live_readonly": "PASS",
       "publish": "success"
+    },
+    "pfd020_candidate": {
+      "source_commit": "9115537a887a2a8c6a5eeb611b9509d87b08090c",
+      "ci_run": 48017775864,
+      "guard_run": 48017787414,
+      "rust_tests": 64,
+      "gateway_tests": 71,
+      "artifact_id": 16147568336,
+      "artifact_zip_bytes": 7522984,
+      "artifact_zip_sha256": "6427262d9f2fea4b53234b2e448a03fb57796a86242f2a103d833f7d5131d180",
+      "exe_bytes": 16845312,
+      "exe_sha256": "e3f6d4ca115c12e864f5cf7c2108a7b3b3b9517d85ea68827cdc55ff85f6262b",
+      "artifact_readback": "PASS",
+      "source_audit": "PASS_SCOPED_STATIC_AND_SYNTHETIC",
+      "field": "PENDING",
+      "published": false,
+      "pr_merged": false
     }
   },
   "change_control": {
@@ -139,12 +156,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E123"
+    "last_checkpoint": "PFD-001-E124"
   },
   "blockers": [
-    "Physical dual-network and actual IT policy not verified."
+    "DC physical dual-interface connectivity, IT policy, field sync/reconnect and CPU/RAM measurements not verified."
   ],
   "next_actions": [
-    "Exact candidate CI; Windows dual-network read-only and business field acceptance; publish only after gates."
+    "OWNER tests exact EXE SHA256 e3f6d4ca115c12e864f5cf7c2108a7b3b3b9517d85ea68827cdc55ff85f6262b in the approved DC environment. Preserve v2.2.5 official, no merge or publication until field PASS."
   ]
 }
