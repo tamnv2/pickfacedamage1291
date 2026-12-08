@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E151",
+  "last_checkpoint": "PFD-001-E152",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2266,6 +2266,26 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/22",
         "docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md"
       ]
+    },
+    {
+      "id": "PFD-001-E152",
+      "date_vn": "2026-12-09",
+      "topic": "Owner direction committed, guard passed and obsolete PRs closed",
+      "kind": "STATUS",
+      "status": "CI_PASS",
+      "owner_approval": true,
+      "facts": [
+        "Main governance-only commit 6e70b884d2248809618a655799ba602b19a300fc read back; 11 files changed; Project Memory Guard run 48126485312 success.",
+        "PR #31 and #22 closed, not merged; exact historical heads retained. v2.2.6 still draft; no release mutation action or provider publication lock verified.",
+        "No application source changes, deployment, resource deletion, data or permission changes. Cloud inventory and Windows baseline/field measurements remain pending."
+      ],
+      "next_action": "Execute PFD-021 clean network source audit and measured optimization; do not publish withdrawn draft.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/commit/6e70b884d2248809618a655799ba602b19a300fc",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48126485312",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/22"
+      ]
     }
   ],
   "resume": {
@@ -2303,10 +2323,11 @@
       "PFD-016 v2.2.2 official opt-in release verified, Gateway @36, exact candidate, DOM and byte readback PASS.",
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified.",
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified.",
-      "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified."
+      "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified.",
+      "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "PFD-021 governance and audit; source implementation pending"
+      "PFD-021 source audit and implementation pending"
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
@@ -2314,12 +2335,14 @@
     "blocked": [
       "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
       "Physical Windows field acceptance and before/after resource measurements unverified.",
-      "Main still contains optional Wi-Fi and localhost relay code; removal not implemented."
+      "Main still contains optional Wi-Fi and localhost relay code; removal not implemented.",
+      "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
     ],
     "next_actions": [
-      "Close superseded PR #31 and #22, preserve branches/artifacts; verify status separately.",
-      "Read docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md; implement clean standard-network path from main; inspect legacy #15/#23 separately.",
-      "Perform scoped read-only cloud inventory with OWNER; no cleanup without explicit approval."
+      "Implement PFD-021 from clean main after comprehensive source and workflow audit; proposed version v2.2.7.",
+      "Review #15 and #23 as historical branches before deciding any reusable business-only changes.",
+      "Owner-scoped read-only inventory of Cloud Run and associated costs; no deletion or permission changes.",
+      "Keep v2.2.6 draft unpublished; release metadata mutation unavailable in current connector."
     ],
     "release_boundary": "Do not merge or publish v2.2.6/PR31/PR22. New clean candidate only after exact CI, business/security regressions and evidence; no new release in governance checkpoint."
   }

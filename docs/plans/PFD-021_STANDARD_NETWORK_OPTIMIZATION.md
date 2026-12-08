@@ -21,3 +21,6 @@ Status: APPROVED DIRECTION / IMPLEMENTATION NOT STARTED. Suggested next version 
 
 ## Scope and current blockers
 GitHub tamnv2/pickfacedamage1291; Drive root 16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC; GCP pickface-damage-1291; approved D173 exception only. No Cloud Run deployment or Network Switch access. No destructive operations or permission changes. Cloud resource/billing inventory needs scoped read access; field/performance measurements need actual Windows environment. Governance changes alone are not source fixes or test PASS.
+
+## Governance receipt — E152
+PR #31 and #22 closed without merge; branches preserved. E151 main commit 6e70b884d2248809618a655799ba602b19a300fc, Project Memory Guard run 48126485312 PASS. v2.2.6 draft still exists, explicitly withdrawn in governance; no provider-level publication lock or release metadata mutation verified. No application source, production, cloud or data mutation. Next execute source audit and clean candidate; no active approved candidate.

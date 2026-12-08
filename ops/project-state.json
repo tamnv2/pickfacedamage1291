@@ -65,10 +65,10 @@
       "source-readback": "success",
       "publish-v214": "success"
     },
-    "candidate_version": "2.2.6_WITHDRAWN_DO_NOT_PUBLISH",
-    "candidate_ci": "HISTORICAL_ONLY_NOT_APPROVED",
-    "candidate_sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
-    "candidate_run": 47981408063,
+    "candidate_version": null,
+    "candidate_ci": "NO_ACTIVE_APPROVED_CANDIDATE",
+    "candidate_sha": null,
+    "candidate_run": null,
     "previous_rust_release": {
       "tag": "v2.2.4",
       "url": "https://github.com/tamnv2/pickfacedamage1291/releases/tag/v2.2.4",
@@ -137,11 +137,25 @@
       "head": "8b021facf5f5a8586b1561e36ede114215d8a969",
       "draft_release": "v2.2.6",
       "status": "WITHDRAWN_DO_NOT_MERGE_OR_PUBLISH",
-      "historical_checkpoint": "PFD-001-E150"
+      "historical_checkpoint": "PFD-001-E150",
+      "pr31": "CLOSED_NOT_MERGED_HISTORY_PRESERVED",
+      "pr22": "CLOSED_NOT_MERGED_HISTORY_PRESERVED",
+      "draft_release_status": "DRAFT_STILL_EXISTS_DO_NOT_PUBLISH_NO_RELEASE_MUTATION_TOOL"
     },
     "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
     "proposed_next_version": "2.2.7",
-    "governance_checkpoint": "PFD-001-E151"
+    "governance_checkpoint": "PFD-001-E152",
+    "governance_decision_commit": "6e70b884d2248809618a655799ba602b19a300fc",
+    "governance_guard": {
+      "run": 48126485312,
+      "conclusion": "success",
+      "sha": "6e70b884d2248809618a655799ba602b19a300fc"
+    },
+    "previous_published_candidate": {
+      "version": "2.2.5",
+      "sha": "b99e057cef59c94ffd8a289014f3408bb428bae6",
+      "run": 47981408063
+    }
   },
   "change_control": {
     "serial_order": [
@@ -152,16 +166,18 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "Do not merge or publish v2.2.6/PR31/PR22. New clean candidate only after exact CI, business/security regressions and evidence; no new release in governance checkpoint.",
-    "last_checkpoint": "PFD-001-E151"
+    "last_checkpoint": "PFD-001-E152"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
     "Physical Windows field acceptance and before/after resource measurements unverified.",
-    "Main still contains optional Wi-Fi and localhost relay code; removal not implemented."
+    "Main still contains optional Wi-Fi and localhost relay code; removal not implemented.",
+    "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
   ],
   "next_actions": [
-    "Close superseded PR #31 and #22, preserve branches/artifacts; verify status separately.",
-    "Read docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md; implement clean standard-network path from main; inspect legacy #15/#23 separately.",
-    "Perform scoped read-only cloud inventory with OWNER; no cleanup without explicit approval."
+    "Implement PFD-021 from clean main after comprehensive source and workflow audit; proposed version v2.2.7.",
+    "Review #15 and #23 as historical branches before deciding any reusable business-only changes.",
+    "Owner-scoped read-only inventory of Cloud Run and associated costs; no deletion or permission changes.",
+    "Keep v2.2.6 draft unpublished; release metadata mutation unavailable in current connector."
   ]
 }
