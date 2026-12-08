@@ -11,8 +11,8 @@
     "owner_pass": "NOT_VERIFIED_THIS_TURN"
   },
   "working": {
-    "branch": "main",
-    "pr": 29,
+    "branch": "pfd019-v225-offline",
+    "pr": null,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "PAUSED_OWNER_2026_12_04_DRAFT_PRESERVED",
     "usage_dashboard_c": "PAUSED_OWNER_2026_12_04",
@@ -35,7 +35,7 @@
       "zip_bytes": 7242972,
       "zip_digest": "sha256:bddd45ca6e007e58620edc251bc334b3986d4366431bba1cfeb386d9531afb95"
     },
-    "next_change": "NONE_RELEASE_COMPLETE",
+    "next_change": "PFD-019",
     "pfd004_source_sha": "dadab4eac5192e7c475d583f59b55ab5f97daaae",
     "pfd004_ci_run": 47518276873,
     "pfd004_deploy_run": 47519103291,
@@ -65,8 +65,8 @@
       "source-readback": "success",
       "publish-v214": "success"
     },
-    "candidate_version": "2.2.4",
-    "candidate_ci": "PASS",
+    "candidate_version": "2.2.5",
+    "candidate_ci": "PENDING",
     "candidate_sha": "59ed567bf8f0053755a48d8edb132550bb02a32b",
     "candidate_run": 47978087564,
     "previous_rust_release": {
@@ -123,12 +123,12 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER directs official publication now on exact CI-verified binary with explicitly disclosed field limitations; v1.4.33 latest retained, no forced rollout, no FIELD_PASS or OWNER_PASS.",
-    "last_checkpoint": "PFD-001-E115"
+    "last_checkpoint": "PFD-001-E116"
   },
   "blockers": [
     "Actual field acceptance and resource measurements not yet verified."
   ],
   "next_actions": [
-    "OWNER may install v2.2.4 via Rust updater; field verification only when reported or explicitly requested. No outstanding release gate."
+    "Exact candidate CI, merge, verify existing live Gateway @38 (no source changes), release official v2.2.5."
   ]
 }
