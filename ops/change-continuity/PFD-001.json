@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E132",
+  "last_checkpoint": "PFD-001-E133",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2506,6 +2506,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ],
       "supersedes": "PFD-001-E131"
+    },
+    {
+      "id": "PFD-001-E133",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 native proxy transport extended to actual Auth and business requests",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Native WinHTTP proxy request now supports existing bodyless reads and POST/PUT including Gateway and Firebase Auth/RTDB, plus HTTPS proxy result entry with fail-closed unsupported Windows. Exact PAC decision remains first ordered result. Direct Wi-Fi retains existing streaming transfer reader; native proxy body is already buffered, reports confirmed submitted bytes after response.",
+        "Same-proxy default Negotiate/NTLM authentication retry is permitted only for a verified proxy CONNECT 407 before origin TLS/application request, at most once; ERROR_WINHTTP_RESEND_REQUEST retry only for GET/HEAD; no write retry after ambiguous send/receive, no alternate proxy/direct fallback. No TLS relaxation or OS mutation.",
+        "Synthetic tests cover CONNECT auth retry eligibility; real domain credentials, policy, HTTPS proxy support and business traffic still need physical DC validation. No backend, Drive, Cloud, Firebase or access mutation."
+      ],
+      "next_action": "Run exact E133 CI and artifact verification; prepare unpublished draft only after checks. Physical field gate remains mandatory.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31",
+        "https://github.com/tamnv2/pickfacedamage1291/commit/3e0ff77b6eebafa566f75db4766aa746e2062f0f"
+      ],
+      "supersedes": "PFD-001-E132"
     }
   ],
   "resume": {
@@ -2554,16 +2573,16 @@
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance."
     ],
     "in_progress": [
-      "PFD-020 E132 Windows compile fix and CONNECT response guard pending CI."
+      "PFD-020 E133 Windows native HTTP(S) proxy auth transport for scoped reads and writes pending CI."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"
     ],
     "blocked": [
-      "Physical DC acceptance not supplied; proxy integrated authentication for streamed/non-idempotent writes and HTTPS proxy remains unverified."
+      "Physical DC field acceptance not supplied; actual integrated domain authentication and live Firebase user session not yet verified."
     ],
     "next_actions": [
-      "Exact candidate CI/artifact, physical DC acceptance, final publication confirmation."
+      "Exact E133 CI and artifact, physical DC test, final OWNER confirmation before publication."
     ],
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout."
   }

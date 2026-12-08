@@ -158,7 +158,7 @@ impl Client{
     pub fn get(&self,u:impl IntoUrl)->Builder<'_>{self.request(Method::GET,u)}
     pub fn post(&self,u:impl IntoUrl)->Builder<'_>{self.request(Method::POST,u)}
     pub fn put(&self,u:impl IntoUrl)->Builder<'_>{self.request(Method::PUT,u)}
-    fn request(&self,m:Method,u:impl IntoUrl)->Builder<'_>{Builder{owner:self,inner:self.factory.request(m,u)}}
+    fn request(&self,m:Method,u:impl IntoUrl)->Builder<'_>{Builder{owner:self,inner:self.factory.request(m,u),upload:None}}
     pub fn evidence(&self)->serde_json::Value{self.receipt.lock().map(|v|v.clone()).unwrap_or_default()}
     fn select(&self,u:&Url,redirect:bool,fresh:bool)->R<(Path,Arc<Managed>)>{
         if !permitted(u){return Err("URL outside project transport scope".into())}
@@ -198,7 +198,7 @@ impl Client{
         if let Some((_,v))=s.native.iter().find(|(p,_)|p==proxy){return Ok(v.clone())}
         let v=Arc::new(crate::proxy_http::Session::new(proxy,self.timeout)?);if s.native.len()>=4{s.native.remove(0);}s.native.push((proxy.to_owned(),v.clone()));Ok(v)
     }
-    fn execute(&self,mut req:Request)->R<Response>{
+    fn execute(&self,mut req:Request,mut upload:Option<(Vec<u8>,&crate::diagnostics::TransferGuard)>)->R<Response>{
         if let Ok(mut r)=self.receipt.lock(){*r=serde_json::Value::Null;}
         let mut hops=Vec::new();
         loop{
@@ -211,13 +211,21 @@ impl Client{
             let method=req.method().clone();let accept=req.headers().get(reqwest::header::ACCEPT).cloned();
             let safe_read=method==Method::GET||method==Method::HEAD;
             let retry=if actual=="wifi_selected_unverified"&&safe_read{req.try_clone()}else{None};
-            // Native WinHTTP handles integrated proxy authentication for safe
-            // bodyless reads. Streamed/business writes keep the existing no-replay
-            // reqwest contract and fail closed if proxy authentication is required.
+            // WinHTTP handles all PAC-selected proxy requests (including Auth
+            // and report writes). Keep the origin write single-attempt except
+            // the explicitly verified pre-origin CONNECT authentication challenge.
             #[cfg(windows)]
-            let native=match &path{Path::Proxy(proxy) if safe_read&&req.body().is_none()&&proxy.starts_with("http://")=>Some(self.native_session(proxy)?.read_request(&req,service)?),_=>None};
+            let native=match &path{
+                Path::Proxy(proxy)=>{
+                    let r=self.native_session(proxy)?.send_request(&req,upload.as_ref().map(|(v,_)|v.as_slice()),service)?;
+                    if let Some((bytes,guard))=upload.take(){guard.uploaded(bytes.len() as u64);}
+                    Some(r)
+                },_=>None
+            };
             #[cfg(not(windows))] let native:Option<Response>=None;
-            let response=if let Some(r)=native{r}else{match c.execute(req){
+            let response=if let Some(r)=native{r}else{
+                if let Some((raw,guard))=upload.take(){let len=raw.len() as u64;*req.body_mut()=Some(Body::sized(guard.reader(raw),len));}
+                match c.execute(req){
                 Ok(r)=>Response::Http(r),
                 Err(err)=>{
                     network::http_error(service,&err);
@@ -261,14 +269,15 @@ fn receipt(hops:&[serde_json::Value])->serde_json::Value{
     let route=if hops.iter().all(|x|x["route"]==first){first}else{"mixed"};
     serde_json::json!({"route":route,"hops":hops,"tls_verified":!hops.is_empty()&&hops.iter().all(|x|x["tls_verified"]==true)})
 }
-pub struct Builder<'a>{owner:&'a Client,inner:RequestBuilder}
+pub struct Builder<'a>{owner:&'a Client,inner:RequestBuilder,upload:Option<(Vec<u8>,&'a crate::diagnostics::TransferGuard)>}
 impl<'a> Builder<'a>{
     pub fn header(mut self,k:&str,v:impl AsRef<str>)->Self{self.inner=self.inner.header(k,v.as_ref());self}
     pub fn query<T:serde::Serialize+?Sized>(mut self,v:&T)->Self{self.inner=self.inner.query(v);self}
     pub fn json<T:serde::Serialize+?Sized>(mut self,v:&T)->Self{self.inner=self.inner.json(v);self}
     pub fn form<T:serde::Serialize+?Sized>(mut self,v:&T)->Self{self.inner=self.inner.form(v);self}
     pub fn body(mut self,v:Body)->Self{self.inner=self.inner.body(v);self}
-    pub fn send(self)->R<Response>{let req=self.inner.build().map_err(|_|"Invalid HTTPS request")?;self.owner.execute(req)}
+    pub fn gateway_body(mut self,raw:Vec<u8>,guard:&'a crate::diagnostics::TransferGuard)->Self{self.upload=Some((raw,guard));self}
+    pub fn send(self)->R<Response>{let req=self.inner.build().map_err(|_|"Invalid HTTPS request")?;self.owner.execute(req,self.upload)}
 }
 #[cfg(test)]
 mod tests{

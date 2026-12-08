@@ -94,6 +94,7 @@ pub struct TransferGuard(u64);
 impl TransferGuard{
  pub fn new(op:&str,total:u64)->Self{let id=TRANSFER_ID.fetch_add(1,std::sync::atomic::Ordering::Relaxed);let now=std::time::Instant::now();if let Ok(mut m)=transfers().lock(){m.insert(id,Transfer{op:if op.len()<=64&&op.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'_'){op.to_owned()}else{"gateway".into()},up:0,total_up:total,down:0,total_down:None,phase:"upload",start:now,phase_start:now,up_rate:0.});}Self(id)}
  pub fn reader(&self,bytes:Vec<u8>)->TransferReader{TransferReader{cursor:std::io::Cursor::new(bytes),id:self.0}}
+ pub fn uploaded(&self,n:u64){if let Ok(mut m)=transfers().lock(){if let Some(t)=m.get_mut(&self.0){t.up=n.min(t.total_up);if t.up>=t.total_up{t.up_rate=t.up as f64/t.phase_start.elapsed().as_secs_f64().max(0.001);t.phase="wait";}}}}
  pub fn response(&self,total:Option<u64>){if let Ok(mut m)=transfers().lock(){if let Some(t)=m.get_mut(&self.0){if t.phase=="upload"{t.up_rate=t.up as f64/t.phase_start.elapsed().as_secs_f64().max(0.001);}t.phase="download";t.phase_start=std::time::Instant::now();t.total_down=total;}}}
  pub fn received(&self,n:u64){if let Ok(mut m)=transfers().lock(){if let Some(t)=m.get_mut(&self.0){t.down=t.down.saturating_add(n);}}}
 }
