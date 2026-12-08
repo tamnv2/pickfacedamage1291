@@ -378,5 +378,5 @@ function rustSyncPagesV2_(auth,payload){
   if(after>0&&raw!==null&&Number(raw)===after)return {changes:[],latest_seq:after,has_more:false};
   return load({after_seq:after,limit:1000});
  }
- return {products:page(p,'PRODUCT_CHANGE_SEQ_V140',pullProductsV140_),reports:page(r,'REPORT_CHANGE_SEQ_V140',pullReportChangesV1410_),sku_source:p==null?null:pfd214SkuMeta_()};
+ return {products:page(p,'PRODUCT_CHANGE_SEQ_V140',pullProductsV140_),reports:page(r,'REPORT_CHANGE_SEQ_V140',pullReportChangesV1410_),sku_source:p==null?null:{...pfd214SkuMeta_(),receipts:typeof pfd223SkuReceipts_==='function'?pfd223SkuReceipts_():{}}};
 }

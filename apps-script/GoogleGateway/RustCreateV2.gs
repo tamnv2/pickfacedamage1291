@@ -76,8 +76,9 @@ function rustV2Create_(auth,payload) {
       if(r.base_override!==null&&r.base_override!==r.base_unit)throw new Error('Xung đột Base Units của ID phiếu.');
       const fp = buildFingerprintV140_(r,input.images.map(i=>i.sha));
       if (String(old[22]||'') !== fp) throw new Error('Xung đột ID phiếu, không ghi đè.');
+      const saved=existingImagesResultV140_(old);pfd223FinalizeImages_(r,saved);
       rustV2Audit_(auth,r);
-      return {report_id:r.report_id,change_seq:Number(old[20]||0),fingerprint:fp,images:existingImagesResultV140_(old)};
+      return {report_id:r.report_id,change_seq:Number(old[20]||0),fingerprint:fp,images:saved};
     }
     if(auth.device_id&&input.images.length<1)throw new Error('Cần tối thiểu 1 ảnh hiện trạng.');
     if (findHardDeleteAuditV1410_(r.report_id)) throw new Error('Phiếu đã bị xóa trước đó, không tự khôi phục.');
@@ -102,6 +103,7 @@ function rustV2Create_(auth,payload) {
     });
     const result=syncReportV140_(r,images);
     if(result.conflict || result.duplicate) return result;
+    pfd223FinalizeImages_(r,images);
     rustV2Audit_(auth,r);
     return result;
   } finally {lock.releaseLock();}
@@ -135,3 +137,5 @@ function rustEffectiveBaseV2_(master,override,old){
  if(!hit)throw new Error('Base Units không còn trong danh mục.');
  return override;
 }
+
+function pfd223FinalizeImages_(r,images,onlySequences){for(const im of images){if(onlySequences&&!onlySequences.has(Number(im.sequence)))continue;const fid=String(im.file_id||im.drive_file_id||''),sha=String(im.sha256||'');if(!fid||!/^[a-f0-9]{64}$/.test(sha))continue;const file=DriveApp.getFileById(fid);assertHasParent_(file,CFG.IMAGE_FOLDER_ID,'Ảnh phiếu');const mime=file.getMimeType(),ext=rustImageExtension_(mime);const stage='PFDv2_'+r.report_id+'_'+im.sequence+'_'+sha+ext;if(file.getName()!==stage)continue;if(sha256BytesV140_(file.getBlob().getBytes())!==sha)throw Error('IMAGE_NAME_HASH_MISMATCH');const name=buildImageName_(r,im.sequence,mime,'x'+ext);file.setName(ext==='.heif'?name.replace(/\.jpg$/,'.heif'):name);}}
