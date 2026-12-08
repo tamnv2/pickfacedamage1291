@@ -12,11 +12,12 @@ fn wide(s:&str)->Vec<u16>{s.encode_utf16().chain(std::iter::once(0)).collect()}
 fn handle(p:*mut c_void)->R<Handle>{if p.is_null(){Err("WinHTTP handle unavailable".into())}else{Ok(Handle(p))}}
 fn code()->u32{io::Error::last_os_error().raw_os_error().unwrap_or(0) as u32}
 fn error(stage:&'static str,n:u32)->String{
-    let event=match n{12015=>"PROXY_AUTH_REQUIRED",12002=>"HTTP_TIMEOUT",12037|12038|12045|12057|12175=>"TLS_CERTIFICATE_ERROR",_=>"CONNECT_OR_TLS_FAILED"};
+    let event=match n{12015=>"PROXY_AUTH_REQUIRED",12002=>"HTTP_TIMEOUT",12037|12038|12045|12057=>"TLS_CERTIFICATE_ERROR",12175=>"TLS_FAILED",_=>"CONNECT_OR_TLS_FAILED"};
     network::event(stage,event,Some(n),None);
     if event=="PROXY_AUTH_REQUIRED"{"PROXY_AUTH_REQUIRED: Proxy Windows từ chối xác thực".into()}else{"NETWORK_UNAVAILABLE: WinHTTP không phản hồi".into()}
 }
-fn option(h:&Handle,key:u32,value:u32)->bool{unsafe{WinHttpSetOption(h.0,key,(&value as *const u32).cast(),4)}!=0}
+fn option(h:&Handle,key:u32,value:u32)->bool{(unsafe{WinHttpSetOption(h.0,key,(&value as *const u32).cast(),4)})!=0}
+fn proxy_connect_response(h:&Handle)->R<bool>{let mut n=0u32;let mut size=4u32;if unsafe{WinHttpQueryOption(h.0,WINHTTP_OPTION_IS_PROXY_CONNECT_RESPONSE,(&mut n as *mut u32).cast(),&mut size)}==0{return Err("WinHTTP proxy response status unavailable".into())}Ok(n!=0)}
 fn status(h:&Handle)->R<StatusCode>{
     let mut n=0u32;let mut size=4u32;
     if unsafe{WinHttpQueryHeaders(h.0,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,null(),(&mut n as *mut u32).cast(),&mut size,null_mut())}==0{return Err("WinHTTP status unavailable".into())}
@@ -67,16 +68,17 @@ impl Session{
         let mut hdr=String::new();
         for (k,v) in req.headers(){if !matches!(k.as_str(),"accept"|"x-firebase-etag"){return Err("Unexpected native read header".into())}let v=v.to_str().map_err(|_|"Invalid header")?;if v.contains(['\r','\n']){return Err("Invalid header".into())}hdr.push_str(k.as_str());hdr.push_str(": ");hdr.push_str(v);hdr.push_str("\r\n");}
         let hdr=wide(&hdr);
-        let start=Instant::now();let mut attempted=false;
+        let start=Instant::now();let mut attempted=false;let mut resend_count=0;
         loop{
             if start.elapsed()>self.timeout{return Err(error(stage,12002))}
             let sent=unsafe{WinHttpSendRequest(h.0,hdr.as_ptr(),(hdr.len()-1) as u32,null(),0,0,0)};
-            if sent==0{return Err(error(stage,code()))}
-            if unsafe{WinHttpReceiveResponse(h.0,null_mut())}==0{return Err(error(stage,code()))}
+            if sent==0{let n=code();if n==12032&&resend_count<2{resend_count+=1;continue}return Err(error(stage,n))}
+            if unsafe{WinHttpReceiveResponse(h.0,null_mut())}==0{let n=code();if n==12032&&resend_count<2{resend_count+=1;continue}return Err(error(stage,n))}
             let st=status(&h)?;
+            let connect_response=proxy_connect_response(&h)?;
             if st.as_u16()==407{
                 network::event(stage,"PROXY_AUTH_REQUIRED",Some(407),None);
-                if attempted{return Err("PROXY_AUTH_REQUIRED: Proxy từ chối xác thực Windows".into())}
+                if !connect_response||attempted{return Err("PROXY_AUTH_REQUIRED: Proxy từ chối xác thực Windows".into())}
                 let mut supported=0u32;let mut first=0u32;let mut target=0u32;
                 if unsafe{WinHttpQueryAuthSchemes(h.0,&mut supported,&mut first,&mut target)}==0||target!=WINHTTP_AUTH_TARGET_PROXY{return Err("PROXY_AUTH_REQUIRED: Không xác định được xác thực proxy".into())}
                 let scheme=if supported&WINHTTP_AUTH_SCHEME_NEGOTIATE!=0{WINHTTP_AUTH_SCHEME_NEGOTIATE}else if supported&WINHTTP_AUTH_SCHEME_NTLM!=0{WINHTTP_AUTH_SCHEME_NTLM}else{return Err("PROXY_AUTH_REQUIRED: Proxy không hỗ trợ Negotiate/NTLM".into())};
@@ -85,6 +87,7 @@ impl Session{
                 if unsafe{WinHttpSetCredentials(h.0,WINHTTP_AUTH_TARGET_PROXY,scheme,null(),null(),null_mut())}==0{return Err("PROXY_AUTH_REQUIRED: Windows không cấp thông tin xác thực".into())}
                 attempted=true;continue
             }
+            if connect_response{network::event(stage,"SERVICE_ACCESS_DENIED",Some(st.as_u16() as u32),None);return Err("Proxy CONNECT không thành công; không có phản hồi TLS từ dịch vụ".into())}
             if attempted{network::event(stage,"PROXY_AUTH_NEGOTIATED",None,None);}
             let headers=headers(&h)?;
             return Ok(Response::Native(NativeResponse{status:st,headers,h,_conn:conn,_session:self.clone()}))
@@ -94,4 +97,9 @@ impl Session{
 pub struct NativeResponse{pub status:StatusCode,pub headers:HeaderMap,h:Handle,_conn:Handle,_session:Arc<Session>}
 impl Read for NativeResponse{
     fn read(&mut self,b:&mut [u8])->io::Result<usize>{if b.is_empty(){return Ok(0)}let mut n=0u32;let max=b.len().min(u32::MAX as usize) as u32;if unsafe{WinHttpReadData(self.h.0,b.as_mut_ptr().cast(),max,&mut n)}==0{return Err(io::Error::last_os_error())}Ok(n as usize)}
+}
+
+#[cfg(test)]mod tests{
+ use super::*;
+ #[test]fn named_proxy_rejects_credentials_and_non_http(){for p in ["https://proxy.invalid:8080/","http://user:pass@proxy.invalid:8080/","http://proxy.invalid:8080/path","http://proxy.invalid:8080/?q=x"]{assert!(Session::new(p,Duration::from_secs(1)).is_err());}}
 }

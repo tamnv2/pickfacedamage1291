@@ -6,7 +6,7 @@
   "pr": 31,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Owner-approved B/C migration; separate Owner approval required for destructive data actions or access-right changes",
-  "last_checkpoint": "PFD-001-E131",
+  "last_checkpoint": "PFD-001-E132",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2487,6 +2487,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/pull/31"
       ],
       "supersedes": "PFD-001-E130"
+    },
+    {
+      "id": "PFD-001-E132",
+      "date_vn": "2026-12-08",
+      "topic": "PFD-020 E131 Windows compile repair and proxy CONNECT evidence hardening",
+      "kind": "TECHNICAL_FINDING",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Exact E131 workflow 48030876523 failed proxy_http.rs:19 expected expression and E0308; parenthesized unsafe WinHttpSetOption result. No other compiler errors in failed log.",
+        "WinHTTP distinguishes CONNECT response from origin HTTPS response; rejects proxy-generated non-407 responses, bounded same-route resend only on bodyless reads. No proxy address or credential logs. New synthetic validation and diagnostic vocabulary tests.",
+        "Native auth remains scoped to HTTP-proxy GET/HEAD. No automatic mutation replay, no backend/permission changes. Prior physical acceptance gate remains in force."
+      ],
+      "next_action": "Exact E132 CI and artifact verification; no merge/publication before physical DC acceptance.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48030876523",
+        "https://github.com/tamnv2/pickfacedamage1291/pull/31"
+      ],
+      "supersedes": "PFD-001-E131"
     }
   ],
   "resume": {
@@ -2535,7 +2554,7 @@
       "PFD-020 E128 exact candidate CI and artifact byte readback PASS: UI and diagnostics, not physical route acceptance."
     ],
     "in_progress": [
-      "PFD-020 E131 proxy authentication read transport and Firebase actual-session evidence pending exact CI."
+      "PFD-020 E132 Windows compile fix and CONNECT response guard pending CI."
     ],
     "pending_approval": [
       "Any permission change, destructive action or later cloud migration; stable rollout after acceptance"

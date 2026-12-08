@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.6",
-    "candidate_ci": "PENDING_E131",
+    "candidate_ci": "PENDING_E132",
     "candidate_sha": "5bf1a30873acfa08ce15ac4187ab2de307cdba5b",
     "candidate_run": 48023097883,
     "previous_rust_release": {
@@ -157,7 +157,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "PFD-020 requires exact CI and physical dual-network field evidence before official publication; v1.4.33 latest retained, no forced rollout.",
-    "last_checkpoint": "PFD-001-E131"
+    "last_checkpoint": "PFD-001-E132"
   },
   "blockers": [
     "Physical DC acceptance not supplied; proxy integrated authentication for streamed/non-idempotent writes and HTTPS proxy remains unverified."
