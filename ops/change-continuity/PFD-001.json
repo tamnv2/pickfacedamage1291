@@ -6,7 +6,7 @@
   "pr": 32,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E162",
+  "last_checkpoint": "PFD-001-E163",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2494,6 +2494,23 @@
         "rust-preview/src/live.rs",
         "apps-script/GoogleGateway/DeviceV210.gs"
       ]
+    },
+    {
+      "id": "PFD-001-E163",
+      "date_vn": "2026-12-09",
+      "topic": "Same-runner synthetic Windows comparison harness",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Added read-only synthetic comparison of exact published v2.2.5 binary (verified release ZIP digest) and exact v2.2.7 CI artifact on the same Windows runner. Interleaved repeats for isolated EXE self-test and native WebView2 fixture; elapsed median/p95, process CPU/RAM/thread sample and EXE size; no production writes.",
+        "Synthetic comparison is not actual approved-company-device field measurement, not live Gateway or billing evidence, and does not waive release gates. E163 workflow pending."
+      ],
+      "next_action": "Verify E163 exact CI including synthetic comparison; complete approved-device field/operational benchmark and remaining measured release gates. No production deployment or publication until verified.",
+      "evidence": [
+        "tools/Measure-Pfd227Synthetic.ps1",
+        ".github/workflows/pfd021-gateway-check.yml"
+      ]
     }
   ],
   "resume": {
@@ -2539,7 +2556,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Verify exact E162 Windows/Gateway CI, audit functional and security parity, collect comparable approved Windows device before/after measurements. Mandatory measurement gate remains; do not deploy or publish until passed."
+      "Verify E163 exact CI including synthetic comparison; complete approved-device field/operational benchmark and remaining measured release gates. No production deployment or publication until verified."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"

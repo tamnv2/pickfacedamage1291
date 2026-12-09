@@ -75,6 +75,11 @@ jobs:
           Copy-Item Cargo.lock (Join-Path $out 'Cargo.lock')
           $hash=(Get-FileHash (Join-Path $out 'PickfaceDamage1291.exe') -Algorithm SHA256).Hash.ToLower()
           "$hash  PickfaceDamage1291.exe" | Set-Content -Encoding ascii (Join-Path $out 'SHA256.txt')
+      - name: Compare exact v2.2.5 and v2.2.7 synthetic Windows workload
+        shell: pwsh
+        run: |
+          $out=Join-Path $env:RUNNER_TEMP 'pfd-v227'
+          & ../tools/Measure-Pfd227Synthetic.ps1 -Candidate (Join-Path $out 'PickfaceDamage1291.exe') -Output (Join-Path $out 'synthetic-comparison.json')
       - uses: actions/upload-artifact@v4
         with:
           name: pfd-v227-verified-exe
