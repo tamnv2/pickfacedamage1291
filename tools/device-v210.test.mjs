@@ -199,3 +199,41 @@ test('OWNER controls retention; purge requires active OWNER, exact version and t
  const p={lease_nonce,clock_code,session_nonce:f.nonce};const session=f.run(f.a,'owner_start_code',p);assert(session.ttl_ms<=15*60*1000);f.run(f.a,'owner_end',{owner_nonce:f.nonce});assert(f.run(f.a,'owner_start_code',p).ttl_ms>0);
  f.run(f.a,'owner_cancel_verification',{confirmed:true});assert.equal(f.run(f.a,'status').ever_owner,false);assert.throws(()=>f.run(f.a,'owner_start_code',p),/OWNER_REQUIRED/);
  });
+
+
+test('PFD021 legacy image verifies fixed scope once and denies pending/revoked credentials',()=>{
+ const f=fake();f.run(f.a,'enroll');let verifies=0,reads=0;
+ f.c.verifyFixedResources_=()=>verifies++;
+ f.c.getImage_=(id,modified)=>{reads++;return {file_id:id,modified}};
+ assert.throws(()=>f.run(f.a,'get_image',{file_id:'sample'}),/DEVICE_PENDING/);
+ assert.equal(reads,0);assert.equal(verifies,0);
+ f.elevate();f.set(f.a,'approved');verifies=0;
+ assert.equal(f.run(f.a,'get_image',{file_id:'sample',include_modified:true}).modified,true);
+ assert.equal(verifies,1);assert.equal(reads,1);
+ f.set(f.a,'revoked');assert.throws(()=>f.run(f.a,'get_image',{file_id:'sample'}),/DEVICE_REVOKED/);assert.equal(reads,1);
+});
+test('PFD021 batch is bounded, scoped, version/hash checked, and returns partial results',()=>{
+ const f=fake();f.run(f.a,'enroll');f.elevate();f.set(f.a,'approved');
+ let verifies=0,reads=0;f.c.verifyFixedResources_=()=>verifies++;
+ const bytes=Buffer.from('abc'),hash=crypto.createHash('sha256').update(bytes).digest('hex');
+ f.c.CFG={IMAGE_FOLDER_ID:'fixture-root'};
+ f.c.DriveApp={getFileById:id=>({id,getSize:()=>id==='changed'?4:3,getLastUpdated:()=>new Date(123),getBlob:()=>{reads++;return {getBytes:()=>bytes,getContentType:()=> 'image/jpeg'}}})};
+ f.c.assertHasParent_=(file,root)=>{assert.equal(root,'fixture-root');if(file.id==='outside')throw Error('outside scope')};
+ f.c.sha256BytesV140_=b=>crypto.createHash('sha256').update(b).digest('hex');
+ f.c.Utilities.base64Encode=b=>Buffer.from(b).toString('base64');
+ const item=(file_id,size=3)=>({file_id,size,modified:123});
+ const run=items=>f.run(f.a,'get_images_batch_v227',{items});
+ assert.throws(()=>run([]),/IMAGE_BATCH_INVALID/);
+ assert.throws(()=>run([item('same'),item('same')]),/IMAGE_BATCH_INVALID/);
+ assert.throws(()=>run(Array.from({length:11},(_,i)=>item('f'+i))),/IMAGE_BATCH_INVALID/);
+ assert.throws(()=>run([item('a',2000001),item('b',2000000)]),/IMAGE_BATCH_TOO_LARGE/);
+ assert.throws(()=>run([item('a',40*1024*1024+1)]),/IMAGE_BATCH_INVALID/);
+ assert.equal(reads,0);
+ verifies=0;
+ const r=run([{...item('good'),sha256:hash},item('outside'),item('changed'),{...item('hash'),sha256:'0'.repeat(64)},{...item('version'),modified:999}]);
+ assert.equal(verifies,1);assert.equal(r.original_bytes,3);assert.equal(reads,2);
+ assert.equal(r.items[0].data_base64,'YWJj');assert.equal(r.items[0].sha256,hash);
+ assert.equal(r.items[1].status,'error');assert.equal(r.items[1].data_base64,undefined);
+ assert.equal(r.items[2].error_code,'IMAGE_METADATA_CHANGED');assert.equal(r.items[3].error_code,'IMAGE_HASH_CHANGED');assert.equal(r.items[4].error_code,'IMAGE_METADATA_CHANGED');
+ f.set(f.a,'revoked');assert.throws(()=>run([item('good')]),/DEVICE_REVOKED/);
+});

@@ -2,11 +2,11 @@
   "schema_version": 1,
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
-  "working_branch": "main",
+  "working_branch": "pfd021-v227-standard-network",
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E154",
+  "last_checkpoint": "PFD-001-E155",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2329,6 +2329,28 @@
         "ops/project-state.json",
         "docs/handovers/HANDOVER_CURRENT.md"
       ]
+    },
+    {
+      "id": "PFD-001-E155",
+      "date_vn": "2026-12-09",
+      "topic": "PFD-021 clean candidate; initial scoped image batch and legacy verification",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER reaffirmed PFD-021 implementation/release and supplied Office/PDA SSIDs privately. Keep actual corporate SSIDs out of the public repository; use local configuration with an existing permitted Windows profile, explicit user confirmation, and 30/60/90/120 minute reminders. No new network authorization inferred.",
+        "Verified main at E154, memory guard run 48204350665 success, v2.2.5 latest official release, v2.2.6 withdrawn draft, PR #15/#23 open. Clean PFD-021 branch from E154.",
+        "Initial Gateway source change only: remove duplicate fixed-resource verification in legacy get_image; add approved-device bounded batch operation and synthetic tests. New operation is not deployed or consumed by Rust yet. No capability/release change, no production writes.",
+        "Container cannot clone GitHub or build Rust/Windows; connector access works. Exact CI and Windows benchmark/field evidence remain required. Do not publish or merge this partial candidate."
+      ],
+      "next_action": "Continue A2/A3 network cleanup and compliant reminder, A4/A6-A9 local-first batch client, scheduling and reconciliation; run exact CI, verify performance and all release gates before deployment/release.",
+      "evidence": [
+        "OWNER 2026-12-09",
+        "main 033e865d018575666e438accf331fc09617ebb7d",
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "tools/device-v210.test.mjs",
+        "GitHub Actions memory guard 48204350665"
+      ]
     }
   ],
   "resume": {
@@ -2348,7 +2370,8 @@
       "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
       "2026-12-09 definitive standard OS networking, existing Gateway, local-first, no Network Switch/Cloud Run; earlier contradictory approvals superseded.",
       "E153 OWNER approves offline reminder (30/60/90/120 minutes), user-confirmed approved Windows Wi-Fi connect, first full then delta sync.",
-      "E154 OWNER approved measured-usage recommendations and implementation/official v2.2.7 release subject to release gates."
+      "E154 OWNER approved measured-usage recommendations and implementation/official v2.2.7 release subject to release gates.",
+      "OWNER reaffirmed E154 and provided private Office/PDA Wi-Fi names for local configuration; no policy bypass."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2372,7 +2395,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "PFD-021 approved; source implementation pending; handover"
+      "Continue A2/A3 network cleanup and compliant reminder, A4/A6-A9 local-first batch client, scheduling and reconciliation; run exact CI, verify performance and all release gates before deployment/release."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
