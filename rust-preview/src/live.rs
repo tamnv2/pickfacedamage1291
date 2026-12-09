@@ -14,20 +14,28 @@ fn gateway()->R<reqwest::Url>{
  let u=reqwest::Url::parse(cfg["google_gateway_url"].as_str().ok_or("Thiếu URL Gateway")?).map_err(|_|"URL Gateway sai")?;
  if u.scheme()!="https"||u.host_str()!=Some("script.google.com")||!u.path().starts_with("/macros/s/")||!u.path().ends_with("/exec")||u.port().is_some()||!u.username().is_empty()||u.password().is_some()||u.query().is_some()||u.fragment().is_some(){return Err("Gateway ngoài phạm vi".into());} Ok(u)
 }
-pub(crate) fn client(gas:bool,route:&crate::network::Route)->R<crate::network::Managed>{
- let mut b=Client::builder().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(35)).pool_idle_timeout(Duration::from_secs(90));
- b=if gas{b.redirect(reqwest::redirect::Policy::custom(|a|{
-  if a.previous().len()<4&&a.url().scheme()=="https"&&matches!(a.url().host_str(),Some("script.google.com"|"script.googleusercontent.com"))&&a.url().port().is_none(){a.follow()}else{a.stop()}
- }))}else{b.redirect(reqwest::redirect::Policy::none())};
- crate::network::build(b,route)
+// Share the compatible HTTPS pool across device and business/read workers.
+pub(crate) fn client()->R<Client>{
+ static CLIENT:std::sync::OnceLock<Mutex<Option<Client>>>=std::sync::OnceLock::new();
+ let mut cached=CLIENT.get_or_init(||Mutex::new(None)).lock().map_err(|_|"Khóa HTTP client lỗi")?;
+ if let Some(c)=cached.as_ref(){return Ok(c.clone())}
+ let c=Client::builder().connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(35))
+  .pool_idle_timeout(Duration::from_secs(90)).pool_max_idle_per_host(2)
+  .redirect(reqwest::redirect::Policy::custom(|a|{
+   if a.previous().len()<4&&a.url().scheme()=="https"&&matches!(a.url().host_str(),Some("script.google.com"|"script.googleusercontent.com"))&&a.url().port().is_none()&&a.url().username().is_empty()&&a.url().password().is_none(){a.follow()}else{a.stop()}
+  })).build().map_err(|_|"Không tạo được HTTP client")?;
+ *cached=Some(c.clone());Ok(c)
 }
 
 use std::sync::{Mutex,OnceLock,atomic::{AtomicBool,Ordering}};
 static AUTO_DOWNLOAD:AtomicBool=AtomicBool::new(true);
-thread_local!{static AUTO_JOB:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+#[derive(Clone,Copy,PartialEq,Eq)]enum RequestClass{Manual,Regular,Bootstrap,Upload}
+thread_local!{static REQUEST_CLASS:std::cell::Cell<RequestClass>=const{std::cell::Cell::new(RequestClass::Manual)};}
 fn auto_enabled()->bool{AUTO_DOWNLOAD.load(Ordering::Acquire)}
-fn automatic_context(on:bool){AUTO_JOB.with(|v|v.set(on));}
-fn automatic_job()->bool{AUTO_JOB.with(|v|v.get())}
+fn automatic_context(on:bool){set_request_class(if on{RequestClass::Regular}else{RequestClass::Manual})}
+fn set_request_class(c:RequestClass){REQUEST_CLASS.with(|v|v.set(c));}
+fn request_class()->RequestClass{REQUEST_CLASS.with(|v|v.get())}
+fn automatic_job()->bool{request_class()!=RequestClass::Manual}
 fn auto_pref_load()->bool{crate::storage::path("auto-sync-v224.json").ok().and_then(|p|std::fs::read(p).ok()).and_then(|v|serde_json::from_slice::<bool>(&v).ok()).unwrap_or(true)}
 fn auto_pref_save(on:bool)->R<()>{use std::io::Write;let p=crate::storage::path("auto-sync-v224.json")?;let tmp=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));let result=(||->R<()>{let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(|e|e.to_string())?;f.write_all(if on{b"true"}else{b"false"}).map_err(|e|e.to_string())?;f.sync_all().map_err(|e|e.to_string())?;drop(f);crate::secure::replace(&tmp,&p)})();if result.is_err(){let _=std::fs::remove_file(&tmp);}result}
 #[derive(Default)]struct QuotaBackoff{until:Option<Instant>,strikes:u32}
@@ -36,30 +44,71 @@ static QUOTA:OnceLock<Mutex<QuotaBackoff>>=OnceLock::new();
 fn quota()->&'static Mutex<QuotaBackoff>{QUOTA.get_or_init(||Mutex::new(QuotaBackoff::default()))}
 fn quota_wait()->u64{quota().lock().map(|q|q.remaining(Instant::now())).unwrap_or(60)}
 fn quota_text(s:&str)->bool{let s=s.to_ascii_lowercase();["quota","rate limit","rate_limit","ratelimit","too many requests","too_many_requests","resource_exhausted","service invoked too many","limit exceeded","daily limit","too many times","429"].iter().any(|v|s.contains(v))}
+// Per-device candidate safety limits; retain the regular background allowance,
+// reserve an independent bootstrap and upload allowance, and cap total
+// automatic requests. Manual requests still share pacing/in-flight limits.
 #[derive(Default)]struct AutoBudget{calls:std::collections::VecDeque<Instant>}
-impl AutoBudget{fn wait(&mut self,now:Instant)->u64{while self.calls.front().is_some_and(|t|now.saturating_duration_since(*t)>=Duration::from_secs(3600)){self.calls.pop_front();}if self.calls.len()>=120{3600u64.saturating_sub(now.saturating_duration_since(*self.calls.front().unwrap()).as_secs()).max(1)}else{0}}fn reserve(&mut self,now:Instant)->bool{if self.wait(now)>0{return false}self.calls.push_back(now);true}}
-static AUTO_BUDGET:OnceLock<Mutex<AutoBudget>>=OnceLock::new();
-fn auto_budget()->&'static Mutex<AutoBudget>{AUTO_BUDGET.get_or_init(||Mutex::new(AutoBudget::default()))}
-fn auto_wait()->u64{auto_budget().lock().map(|mut b|b.wait(Instant::now())).unwrap_or(60)}
+impl AutoBudget{
+ fn wait_limit(&mut self,now:Instant,limit:usize)->u64{while self.calls.front().is_some_and(|t|now.saturating_duration_since(*t)>=Duration::from_secs(3600)){self.calls.pop_front();}if self.calls.len()>=limit{3600u64.saturating_sub(now.saturating_duration_since(*self.calls.front().unwrap()).as_secs()).max(1)}else{0}}
+ #[cfg(test)]fn wait(&mut self,now:Instant)->u64{self.wait_limit(now,120)}
+ #[cfg(test)]fn reserve(&mut self,now:Instant)->bool{if self.wait(now)>0{return false}self.calls.push_back(now);true}
+}
+#[derive(Default)]struct Scheduler{regular:AutoBudget,bootstrap:AutoBudget,upload:AutoBudget,total:AutoBudget,inflight:u8,last:Option<Instant>,pace_ms:u64}
+impl Scheduler{
+ fn lane(&mut self,c:RequestClass)->Option<(&mut AutoBudget,usize)>{match c{RequestClass::Manual=>None,RequestClass::Regular=>Some((&mut self.regular,120)),RequestClass::Bootstrap=>Some((&mut self.bootstrap,360)),RequestClass::Upload=>Some((&mut self.upload,240))}}
+ fn wait(&mut self,c:RequestClass,t:Instant)->u64{let Some((b,cap))=self.lane(c)else{return 0};let lane=b.wait_limit(t,cap);lane.max(self.total.wait_limit(t,600))}
+ fn spacing(&self,c:RequestClass)->Duration{Duration::from_millis(if c==RequestClass::Manual{250}else{self.pace_ms.clamp(1000,5000)})}
+ fn observe(&mut self,elapsed:Duration,wire_bytes:u64,ok:bool){let current=self.pace_ms.clamp(1000,5000);let target=if ok{1000+(elapsed.as_millis().saturating_sub(1000)/4).min(3000)as u64+(wire_bytes/4_000_000).min(2)*500}else{current.saturating_add(1000).min(5000)};self.pace_ms=((current*3+target.clamp(1000,5000))/4).clamp(1000,5000);}
+ fn reserve(&mut self,c:RequestClass,t:Instant){if let Some((b,_))=self.lane(c){b.calls.push_back(t);self.total.calls.push_back(t)}self.inflight+=1;self.last=Some(t);}
+}
+static SCHEDULER:OnceLock<Mutex<Scheduler>>=OnceLock::new();
+static PRIORITY_WAIT:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);
+fn scheduler()->&'static Mutex<Scheduler>{SCHEDULER.get_or_init(||Mutex::new(Scheduler::default()))}
+fn lane_wait(c:RequestClass)->u64{scheduler().lock().map(|mut b|b.wait(c,Instant::now())).unwrap_or(60)}
+fn auto_wait()->u64{lane_wait(if automatic_job(){request_class()}else{RequestClass::Regular})}
 fn network_gate()->R<()>{if automatic_job()&&!auto_enabled(){return Err("SYNC_PAUSED: Tự đồng bộ đã tắt".into())}let sec=quota_wait();if sec>0{return Err(format!("QUOTA_BACKOFF: Thử lại sau {sec} giây"))}if automatic_job(){let wait=auto_wait();if wait>0{return Err(format!("AUTO_COOLDOWN: Thử lại sau {wait} giây"))}}Ok(())}
-fn request_gate()->R<()>{network_gate()?;if automatic_job(){loop{network_gate()?;let wait={let mut b=auto_budget().lock().map_err(|_|"Khóa hạn mức lỗi")?;let now=Instant::now();if b.calls.back().is_none_or(|t|now.saturating_duration_since(*t)>=Duration::from_secs(1)){if !b.reserve(now){return Err("AUTO_COOLDOWN: Đã đạt giới hạn đồng bộ tự động".into())}Duration::ZERO}else{Duration::from_millis(100)}};if wait.is_zero(){break}std::thread::sleep(wait);}}Ok(())}
-fn quota_hit(retry:u64)->String{if let Ok(mut q)=quota().lock(){q.hit(Instant::now(),retry);}format!("QUOTA_BACKOFF: Tạm dừng yêu cầu {} giây",quota_wait())}
+struct RequestPermit{started:Option<Instant>,wire_bytes:u64,ok:bool}
+impl RequestPermit{fn start(&mut self,bytes:u64){self.started=Some(Instant::now());self.wire_bytes=bytes;}fn received(&mut self,n:u64){self.wire_bytes=self.wire_bytes.saturating_add(n);}fn success(&mut self){self.ok=true;}}
+impl Drop for RequestPermit{fn drop(&mut self){if let Ok(mut s)=scheduler().lock(){s.inflight=s.inflight.saturating_sub(1);if let Some(start)=self.started{s.observe(start.elapsed(),self.wire_bytes,self.ok);}}}}
+struct PriorityWait(bool);
+impl Drop for PriorityWait{fn drop(&mut self){if self.0{PRIORITY_WAIT.fetch_sub(1,Ordering::AcqRel);}}}
+fn request_gate()->R<RequestPermit>{
+ let c=request_class();let priority=matches!(c,RequestClass::Manual|RequestClass::Upload);
+ if priority{PRIORITY_WAIT.fetch_add(1,Ordering::AcqRel);}let _waiting=PriorityWait(priority);let started=Instant::now();
+ loop{network_gate()?;let now=Instant::now();{
+  let mut s=scheduler().lock().map_err(|_|"Khóa hạn mức lỗi")?;
+  if s.wait(c,now)>0{return Err("AUTO_COOLDOWN: Đã đạt hạn mức đồng bộ".into())}
+  let spacing=s.spacing(c);
+  if s.inflight<2&&(priority||PRIORITY_WAIT.load(Ordering::Acquire)==0)&&s.last.is_none_or(|t|now.saturating_duration_since(t)>=spacing){s.reserve(c,now);return Ok(RequestPermit{started:None,wire_bytes:0,ok:false})}
+ }
+ if started.elapsed()>=Duration::from_secs(90){return Err("Gateway đang bận; giữ dữ liệu và thử lại".into())}
+ std::thread::sleep(Duration::from_millis(100));
+ }
+}
+fn quota_hit(retry:u64)->String{if let Ok(mut q)=quota().lock(){let now=Instant::now();let fresh=q.remaining(now)==0;q.hit(now,retry);if fresh{if let Some(t)=q.until{let jitter=u64::from(uuid::Uuid::new_v4().as_bytes()[0]%16);q.until=Some(t+Duration::from_secs(jitter));}}}format!("QUOTA_BACKOFF: Tạm dừng yêu cầu {} giây",quota_wait())}
 fn quota_success(){if let Ok(mut q)=quota().lock(){q.success(Instant::now());}}
 fn response_retry(r:&reqwest::blocking::Response)->u64{r.headers().get("retry-after").and_then(|x|x.to_str().ok()).and_then(|s|s.parse::<u64>().ok().or_else(||chrono::DateTime::parse_from_rfc2822(s).ok().map(|d|(d.timestamp()-chrono::Utc::now().timestamp()).max(0) as u64))).unwrap_or(0)}
 #[cfg(test)]mod pfd224_tests{use super::*;#[test]fn quota_exponential_and_retry_after(){let n=Instant::now();let mut b=QuotaBackoff::default();b.hit(n,120);assert_eq!(b.remaining(n),121);b.hit(n,0);assert_eq!(b.strikes,1);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),121);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),241);b.success(n+Duration::from_secs(841));assert_eq!(b.strikes,0);assert!(quota_text("Service invoked too many times for one day"));assert!(quota_text("RESOURCE_EXHAUSTED"));assert!(!quota_text("DEVICE_INVALID"));}#[test]fn budget_is_rolling_and_never_reserves_past_limit(){let n=Instant::now();let mut b=AutoBudget::default();for _ in 0..120{assert!(b.reserve(n))}assert!(!b.reserve(n));assert_eq!(b.wait(n),3600);assert!(b.reserve(n+Duration::from_secs(3600)));assert_eq!(b.calls.len(),1);}}
 
 pub(crate) fn post(c:&Client,body:Value)->R<Value>{
- request_gate()?;
+ let mut permit=request_gate()?;
  let body=crate::device::wrap(body)?;
- let limit=if body["action"]=="get_image"||body["operation"]=="get_image"{80*1024*1024u64}else{16*1024*1024u64};
+ let limit=if body["action"]=="get_image"||body["operation"]=="get_image"||body["operation"]=="get_images_batch_v227"{80*1024*1024u64}else{16*1024*1024u64};
  let raw=serde_json::to_vec(&body).map_err(|_|"Không tạo được request")?;
  crate::diagnostics::meter("apps_script_requests",1);crate::diagnostics::meter("apps_script_upload_bytes",raw.len() as u64);
  let transfer=crate::diagnostics::TransferGuard::new(body["operation"].as_str().or_else(||body["action"].as_str()).unwrap_or("gateway"),raw.len() as u64);let len=raw.len() as u64;
- let r=c.post(gateway()?).header("Content-Type","application/json").body(reqwest::blocking::Body::sized(transfer.reader(raw),len)).send().map_err(|_|"NETWORK_UNAVAILABLE: Gateway chưa phản hồi")?;
+ let op=body["operation"].as_str().or_else(||body["action"].as_str()).unwrap_or("");
+ let timeout=if matches!(op,"get_image"|"get_images_batch_v227"|"rust_create_report_v2"|"rust_edit_report_v2"|"sync_report"){180}else if matches!(op,"full_sync_preflight_v222"|"report_snapshot_v227"|"log_page_v218"|"upload_log"){90}else{35};
+ permit.start(len);
+ let r=c.post(gateway()?).timeout(Duration::from_secs(timeout)).header("Content-Type","application/json").body(reqwest::blocking::Body::sized(transfer.reader(raw),len)).send().map_err(|e|{
+  // Never suggest changing Wi-Fi for a certificate, redirect or request error.
+  let kind=e.to_string().to_ascii_lowercase();
+  if e.is_redirect()||["certificate","tls","ssl","invalid peer"].iter().any(|x|kind.contains(x)){"Gateway từ chối kết nối bảo mật"}else if e.is_timeout()||e.is_connect()||e.is_body(){"NETWORK_UNAVAILABLE: Gateway chưa phản hồi"}else{"Gateway không thể gửi yêu cầu"}
+ })?;
  if !r.status().is_success(){let status=r.status().as_u16();let retry=response_retry(&r);if status==429||status==503||retry>0{return Err(quota_hit(retry))}if status==403{let body=r.text().unwrap_or_default();if quota_text(&body){return Err(quota_hit(0))}}return Err(format!("Gateway HTTP {status}"));}
- transfer.response(r.content_length());let mut bytes=Vec::new();use std::io::Read;let mut reader=r.take(limit+1);let mut buf=[0u8;65536];loop{let n=reader.read(&mut buf).map_err(|_|"NETWORK_UNAVAILABLE: Không đọc được phản hồi Gateway")?;if n==0{break}transfer.received(n as u64);bytes.extend_from_slice(&buf[..n]);}crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=match serde_json::from_slice(&bytes){Ok(v)=>v,Err(_)=>{if quota_text(&String::from_utf8_lossy(&bytes)){return Err(quota_hit(0))}return Err("Gateway không trả JSON hợp lệ".into())}};
+ transfer.response(r.content_length());let mut bytes=Vec::new();use std::io::Read;let mut reader=r.take(limit+1);let mut buf=[0u8;65536];loop{let n=reader.read(&mut buf).map_err(|_|"NETWORK_UNAVAILABLE: Không đọc được phản hồi Gateway")?;if n==0{break}transfer.received(n as u64);permit.received(n as u64);bytes.extend_from_slice(&buf[..n]);}crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=match serde_json::from_slice(&bytes){Ok(v)=>v,Err(_)=>{if quota_text(&String::from_utf8_lossy(&bytes)){return Err(quota_hit(0))}return Err("Gateway không trả JSON hợp lệ".into())}};
  if !enabled(&j,"ok"){let e=j["error"].as_str().unwrap_or("");if quota_text(e){return Err(quota_hit(j["retry_after"].as_u64().unwrap_or(0)))}for code in ["DEVICE_REVOKED","DEVICE_INVALID","DEVICE_PENDING"]{if e.contains(code){if body["action"]=="device_v210"{if let Ok(id)=crate::device::identity(){if body["device"]["device_id"]==id.id{id.forget_approval();}}}return Err(format!("AUTH_REVOKED: {code}"))}}for code in ["OWNER_REQUIRED","OWNER_EXPIRED","OWNER_DENIED","OWNER_INVALID","OWNER_CLOCK_INVALID","OWNER_HISTORY_REQUIRED","DEVICE_REGISTRY_FULL","DEVICE_OPERATION_DENIED"]{if e.contains(code){return Err(code.into())}}return Err("Gateway từ chối yêu cầu hoặc phiên đã hết hạn.".into());}
- quota_success();Ok(j)
+ permit.success();quota_success();Ok(j)
 }
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct Profile{username:String,role:String,read:bool,entry:bool,import:bool,sync:bool,display:String,email:String}
@@ -76,7 +125,7 @@ fn device_profile(id:&str)->Profile{Profile{username:id.into(),role:"device".int
 fn business(p:&Profile)->bool{p.role.eq_ignore_ascii_case("admin")||p.role=="device"}
 fn visible(s:&Session)->Profile{let mut p=s.profile.clone();if s.offline{p.import=false;}p}
 fn direct_profile(c:&Client,uid:&str,token:&str,user:&str)->R<Profile>{
- request_gate()?;
+ let _permit=request_gate()?;
  if uid.is_empty()||!uid.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'||c==b'_'){return Err("UID không hợp lệ".into());}
  crate::diagnostics::meter("firebase_rtdb_reads",1);
  let r=c.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",token)]).send().map_err(|_|"Không đọc được Firebase trực tiếp")?;
@@ -101,7 +150,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
   return Ok(())
  }
  if s.offline||s.expires.saturating_duration_since(now)<=Duration::from_secs(90){
-  request_gate()?;crate::diagnostics::meter("firebase_auth_requests",1);
+  let _permit=request_gate()?;crate::diagnostics::meter("firebase_auth_requests",1);
   let response=c.post("https://securetoken.googleapis.com/v1/token").query(&[("key",firebase_key()?)])
    .form(&[("grant_type","refresh_token"),("refresh_token",s.refresh.as_str())]).send().map_err(|_|"Không làm mới được phiên Firebase")?;
   if !response.status().is_success(){if response.status().as_u16()==429||response.status().as_u16()==503||response_retry(&response)>0{return Err(quota_hit(response_retry(&response)))}return Err(if matches!(response.status().as_u16(),400|401|403){"AUTH_REVOKED: Phiên đã hết hạn hoặc bị thu hồi"}else{"Firebase chưa làm mới được phiên"}.into());}
@@ -109,7 +158,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
   if string(&j,"user_id")!=s.uid{return Err("UID phiên mới không khớp".into());}
   let token=string(&j,"id_token");let refresh=string(&j,"refresh_token");
   if token.is_empty()||refresh.is_empty(){return Err("Thiếu thông tin phiên mới".into());}
-  let p=direct_profile(c,&s.uid,&token,&s.profile.username)?;
+  drop(_permit);let p=direct_profile(c,&s.uid,&token,&s.profile.username)?;
   let expires=j["expires_in"].as_u64().or_else(||j["expires_in"].as_str().and_then(|x|x.parse().ok())).unwrap_or(3600).clamp(60,3600);
   s.token=token;s.refresh=refresh;s.profile=p;s.expires=Instant::now()+Duration::from_secs(expires.saturating_sub(30));s.last_verified=Instant::now();s.offline=false;if s.remember{let _=save_session(s);}
  }else if check_profile&&s.last_verified.elapsed()>=Duration::from_secs(30*60){
@@ -211,7 +260,7 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
 enum ReadKind{Local,Data{products:bool,reports:bool,trash:bool,audit:bool},Logs,FullPlan,FullExecute(crate::full_sync::Plan,std::sync::Arc<std::sync::atomic::AtomicBool>,std::sync::Arc<std::sync::atomic::AtomicU64>),FullAuto}
 struct ReadRequest{uid:String,kind:ReadKind,owner:bool,automatic:bool}
 #[derive(Default)]
-struct ReadUpdate{products:Option<(u64,Page)>,reports:Option<(u64,Page)>,snapshot:Option<crate::cache::Snapshot>,trash:Option<Value>,audit_changed:bool,audit_more:bool,log_changed:bool,log_more:bool,owner:Option<bool>,full_plan:Option<crate::full_sync::Plan>,full_finished:Option<Value>,image_more:bool}
+struct ReadUpdate{products:Option<(u64,Page)>,reports:Option<(u64,Page)>,snapshot:Option<crate::cache::Snapshot>,trash:Option<Value>,audit_changed:bool,audit_more:bool,log_changed:bool,log_more:bool,owner:Option<bool>,full_plan:Option<crate::full_sync::Plan>,full_finished:Option<Value>,image_more:bool,reconciled:bool}
 fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
  let uid=&request.uid;let mut archive=crate::local_store::Archive::open()?;let mut out=ReadUpdate::default();
  if matches!(&request.kind,ReadKind::Local){
@@ -258,14 +307,14 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    let v=post(c,id.envelope("log_page_v218",json!({"since":prior["since"],"cursor":prior["cursor"],"known":archive.log_versions(uid)?})))?;
    out.log_changed=archive.apply_logs(uid,&prior,&v)?;out.log_more=v["has_more"]==true||v["restart"]==true;
   }
-  ReadKind::FullPlan=>{out.full_plan=Some(crate::full_sync::preflight(c,&id,uid)?);}
+  ReadKind::FullPlan=>{crate::full_sync::bootstrap_phase(uid,"planning",None)?;let plan=crate::full_sync::preflight(c,&id,uid)?;crate::full_sync::bootstrap_phase(uid,"metadata",Some(&plan))?;out.full_plan=Some(plan);}
   ReadKind::FullAuto=>{out.image_more=crate::full_sync::auto_batch(c,&id,uid)?;}
   ReadKind::FullExecute(approved,cancel,progress)=>{
    use std::sync::atomic::Ordering;
    let check=||if cancel.load(Ordering::Relaxed){Err("Đã dừng đồng bộ; các dữ liệu đã tải được giữ lại".to_owned())}else{Ok(())};
-   check()?;let plan=crate::full_sync::preflight(c,&id,uid)?;
+   check()?;let plan=if request.automatic{approved.clone()}else{crate::full_sync::preflight(c,&id,uid)?};
    if plan.total>approved.total||plan.meta["missing_remote"].as_u64().unwrap_or(0)>approved.meta["missing_remote"].as_u64().unwrap_or(0)||plan.meta["owner"]!=approved.meta["owner"]{out.full_plan=Some(plan);return Ok(out)}
-   plan.check_disk()?;crate::full_sync::pin(uid)?;
+   plan.check_disk()?;crate::full_sync::pin(uid)?;crate::full_sync::incomplete(uid)?;crate::full_sync::bootstrap_phase(uid,"data",Some(&plan))?;
    let owner=plan.meta["owner"]==true;
    let(mut products,mut reports,mut trash,mut audit)=(true,true,true,owner);
    for _ in 0..1000{
@@ -279,15 +328,24 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    }
    if products||reports||trash||audit{return Err("Chưa tải hết dữ liệu; thử lại để tiếp tục".into())}
    if owner{
-    let mut more=true;
+    crate::full_sync::bootstrap_phase(uid,"logs",None)?;let mut more=true;
     for _ in 0..1000{check()?;if !more{break}let req=ReadRequest{uid:uid.clone(),owner:true,automatic:request.automatic,kind:ReadKind::Logs};let u=read_one(Some(c),&req)?;more=u.log_more;out.log_changed|=u.log_changed;}
     if more{return Err("Chưa tải hết nhật ký; thử lại để tiếp tục".into())}
    }
-   let mut downloaded=0u64;
-   for im in &plan.missing{check()?;if crate::full_sync::download(c,&id,uid,im)?{downloaded+=1}progress.fetch_add(1,Ordering::Relaxed);}
+   crate::full_sync::bootstrap_phase(uid,"images",None)?;let mut downloaded=0u64;
+   if plan.meta["image_batch_v227"]==true{
+    for batch in crate::full_sync::batches(&plan.missing)?{check()?;
+     let count=crate::full_sync::download_batch(c,&id,uid,&batch)?;
+     downloaded+=count;progress.fetch_add(batch.len() as u64,Ordering::Relaxed);
+    }
+   }else{for im in &plan.missing{check()?;if crate::full_sync::download(c,&id,uid,im)?{downloaded+=1}progress.fetch_add(1,Ordering::Relaxed);}}
    check()?;
-   let remote_missing=plan.meta["missing_remote"].as_u64().unwrap_or(0);
-   crate::full_sync::enable(uid)?;
+   // Verify source again after committing pages and image bodies; no success marker for a missing/changed source or a new delta.
+   crate::full_sync::bootstrap_phase(uid,"reconcile",None)?;let final_plan=crate::full_sync::preflight(c,&id,uid)?;check()?;
+   let remote_missing=final_plan.meta["missing_remote"].as_u64().unwrap_or(1);
+   if remote_missing>0||!final_plan.missing.is_empty()||final_plan.meta["data_count"].as_u64().unwrap_or(1)>0||final_plan.meta["log_count"].as_u64().unwrap_or(1)>0||final_plan.meta["owner"]!=plan.meta["owner"]{return Err(format!("Đồng bộ chưa hoàn tất: {remote_missing} ảnh nguồn thiếu hoặc có dữ liệu thay đổi; đã giữ dữ liệu local"))}
+   out.reconciled=crate::full_sync::reconcile_source(c,&id,uid,&final_plan.meta["report_state"],cancel)?;
+   crate::full_sync::enable(uid,final_plan.meta["image_batch_v227"]==true)?;crate::full_sync::bootstrap_phase(uid,"complete",Some(&final_plan))?;
    out.snapshot=Some(crate::cache::Cache::open()?.snapshot(uid,true)?);
    out.trash=crate::local_store::Archive::open()?.trash(uid)?;
    out.audit_changed|=owner;out.log_changed|=owner;out.full_finished=Some(json!({"downloaded":downloaded,"missing_remote":remote_missing,"total":plan.meta["images_total"]}));
@@ -296,14 +354,14 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
  Ok(out)
 }
 fn read_worker(rx:mpsc::Receiver<ReadRequest>,tx:mpsc::Sender<(ReadRequest,R<ReadUpdate>)>,ctx:egui::Context){
- let mut resolver=crate::network::Resolver::new();let mut route=None;let mut client_result:Option<R<crate::network::Managed>>=None;
+ let mut client_result:Option<R<Client>>=None;
  while let Ok(req)=rx.recv(){
-  automatic_context(req.automatic);
+  automatic_context(req.automatic);if req.automatic&&matches!(&req.kind,ReadKind::FullPlan|ReadKind::FullExecute(..)){set_request_class(RequestClass::Bootstrap);}
   let result=if matches!(&req.kind,ReadKind::Local){read_one(None,&req)}else{
-   let selected=resolver.route();
-   if route.as_ref()!=Some(&selected)||client_result.as_ref().is_none_or(|v|v.is_err()){client_result=Some(selected.as_ref().map_err(Clone::clone).and_then(|r|client(true,r)));route=Some(selected);}
+   if client_result.as_ref().is_none_or(|v|v.is_err()){client_result=Some(client());}
    match client_result.as_ref(){Some(Ok(c))=>read_one(Some(c),&req),_=>Err("NETWORK_UNAVAILABLE: Không thể tạo kết nối nền".into())}
   };
+  if result.is_err()&&matches!(&req.kind,ReadKind::FullPlan|ReadKind::FullExecute(..)){let paused=matches!(&req.kind,ReadKind::FullExecute(_,cancel,_) if cancel.load(Ordering::Relaxed));let _=crate::full_sync::bootstrap_phase(&req.uid,if paused{"paused"}else{"error"},None);}
   if tx.send((req,result)).is_err(){break}ctx.request_repaint();
  }
 }
@@ -317,8 +375,8 @@ fn save_local_report(uid:&str,username:&str,input:Input)->R<(Vec<Pending>,String
  queue::preserve_originals(uid,p["report"]["report_id"].as_str().ok_or("Thiếu ID")?,&paths,p["images"].as_array().ok_or("Thiếu ảnh")?)?;
  let id=q.save(uid,&p)?;Ok((q.list(uid)?,format!("Đã lưu local: {id}. Chưa gửi Google.")))
 }
-enum Job{Automatic(Box<Job>),NetworkChanged,DeviceConnect,DeviceOpenLocal,Trash(u64),Restore(Value),Login(String,String,bool),LoginCached,ResumeOnline(bool),Reconnect,Pull(bool,u64),PullBoth(u64,u64),RefreshSource(u64),Logout,QueueList,Save(Input),Send(String),SyncPending,PrepareExport(bool),Export(bool,std::path::PathBuf,Vec<Value>,String,String,String,bool),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits,Logs(bool),OpenLogs,Usage(bool)}
-enum Event{Progress(String),CachedTrash(Vec<Value>,Option<u64>,u64),NetworkChanged,DevicePending(String),ConnectionLost(String),Trash(Vec<Value>,Option<u64>,u64),Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Pages(Page,Page),Logout,Error(String),Queue(Vec<Pending>,String),ExportPrepared(ExportPlan,Option<u64>),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String),UsageReady(Value,String)}
+enum Job{Automatic(Box<Job>),DeviceConnect,DeviceOpenLocal,Trash(u64),Restore(Value),Login(String,String,bool),LoginCached,ResumeOnline(bool),Reconnect,Pull(bool,u64),PullBoth(u64,u64),RefreshSource(u64),Logout,QueueList,Save(Input),Send(String),SyncPending,PrepareExport(bool),Export(bool,std::path::PathBuf,Vec<Value>,String,String,String,bool),Import(std::path::PathBuf,BTreeMap<String,Value>),CommitCatalog(crate::import::Preview,Vec<Value>,String),Edit(EditDraft),ResetPassword(String),AdminRead(bool,Option<u64>),Delete(Value,String),DeleteMany(Vec<Value>,String),Account(u8,String,String),SaveUser(UserDraft,String),FlushAudit,EditList,RetryEdit(String),ArchiveEdit(String),ViewImage(Value),MigrateLegacy,DeleteAudit(String,String,String),SaveLocalSku(crate::import::Preview,Vec<Value>),ReadLocalSku,ApproveSku(Value),RebaseEdit(String,Value),SaveImage(Value,std::path::PathBuf),SyncEdits,Logs(bool),OpenLogs,Usage(bool)}
+enum Event{Progress(String),CachedTrash(Vec<Value>,Option<u64>,u64),DevicePending(String),ConnectionLost(String),Trash(Vec<Value>,Option<u64>,u64),Permissions(Profile),Login(Profile,crate::cache::Snapshot,bool),Reconnected(Profile,crate::cache::Snapshot),SessionInvalid(String),Page(bool,Page),Pages(Page,Page),Logout,Error(String),Queue(Vec<Pending>,String),ExportPrepared(ExportPlan,Option<u64>),Exported(String),ImportPreview(crate::import::Preview),CatalogCommitted(String),Edited(String),AdminData(bool,Vec<Value>,Option<u64>),ResetSent,Deleted(String),AccountChanged(String),UserSaved(String),AuditFlushed,EditQueue(Vec<(String,Value,String,String)>,String,bool),ImageReady(egui::ColorImage,String),AuditDeleted(String),LocalSkuSaved(Vec<Value>,String),LogStatus(String),UsageReady(Value,String)}
 fn sync_one(c:&Client,s:&mut Session,q:&Queue,id:&str)->R<String>{
  let payload=q.payload(&s.uid,id)?;if !supports_create(c,s)?{return Err("Gateway chưa hỗ trợ ghi Rust v2; phiếu vẫn ở local.".into());}
  match post(c,json!({"action":"rust_create_report_v2","id_token":s.token,"payload":payload})){
@@ -375,31 +433,15 @@ fn combine_audit_delta(old:&Value,new:&Value)->R<Value>{
 }
 fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  let mut session:Option<Session>=None;
- let mut resolver=crate::network::Resolver::new();
- let mut current:Option<R<crate::network::Route>>=None;
- let mut gas:R<crate::network::Managed>=Err("Chưa tạo HTTP client".into());
- let mut direct:R<crate::network::Managed>=Err("Chưa tạo HTTP client".into());
+ let mut gas:R<Client>=Err("Chưa tạo HTTP client".into());
+ let mut direct:R<Client>=Err("Chưa tạo HTTP client".into());
  while let Ok(job)=rx.recv(){
-  let (job,is_auto)=match job{Job::Automatic(j)=>(*j,true),j=>(j,false)};automatic_context(is_auto);
-  if matches!(&job,Job::NetworkChanged){
-   // UI permits the switch only while no business job is in flight. Release
-   // both previous pools immediately; keep the authenticated session intact.
-   gas=Err("Chưa tạo HTTP client".into());direct=Err("Chưa tạo HTTP client".into());current=None;resolver=crate::network::Resolver::new();
-   if tx.send(Event::NetworkChanged).is_err(){break}ctx.request_repaint();continue;
-  }
+  let (job,is_auto)=match job{Job::Automatic(j)=>(*j,true),j=>(j,false)};automatic_context(is_auto);if is_auto&&matches!(&job,Job::SyncPending|Job::SyncEdits){set_request_class(RequestClass::Upload);}
   let local_only=matches!(&job,Job::DeviceOpenLocal|Job::LoginCached|Job::QueueList|Job::Save(..)|Job::EditList|Job::ArchiveEdit(..)|Job::ReadLocalSku|Job::MigrateLegacy|Job::OpenLogs|Job::Logs(false))||session.as_ref().is_some_and(|s|s.profile.role=="device"&&(matches!(&job,Job::Edit(..))||s.offline&&matches!(&job,Job::ViewImage(..)|Job::SaveImage(..)|Job::PrepareExport(..)|Job::Export(..))));
-  if !local_only{
-  let selected=resolver.route();
-  if current.as_ref()!=Some(&selected)||gas.is_err()||direct.is_err(){
-   // Jobs are serial: in-flight writes finish before the route/pool changes.
-   gas=selected.as_ref().map_err(Clone::clone).and_then(|r|client(true,r));
-   direct=selected.as_ref().map_err(Clone::clone).and_then(|r|client(true,r));
-   current=Some(selected);
-  }
-  }
+  if !local_only&&(gas.is_err()||direct.is_err()){gas=client();direct=gas.clone();}
   let started=Instant::now();let operation=match &job{Job::Login(..)=>"LOGIN",Job::LoginCached=>"OFFLINE_LOGIN",Job::Logout=>"LOGOUT",Job::Save(..)=>"SAVE_LOCAL",Job::SyncPending|Job::Send(..)=>"SYNC_REPORT",Job::Pull(..)=>"PULL_CHANGES",Job::Edit(..)|Job::SyncEdits|Job::RetryEdit(..)=>"EDIT_REPORT",Job::PrepareExport(..)|Job::Export(..)=>"EXPORT",Job::Import(..)|Job::CommitCatalog(..)=>"SKU_IMPORT",_=>"OPERATION"};let prior_uid=session.as_ref().map(|s|s.uid.clone());
   let result: R<Event>=(|| {if !matches!(&job,Job::Login(..)|Job::LoginCached|Job::ResumeOnline(..)|Job::Logout|Job::Reconnect|Job::ResetPassword(..)){if let Some(s)=session.as_ref(){if s.offline&&s.profile.role!="device"&&s.last_verified.elapsed()>=Duration::from_secs(OFFLINE_LIMIT){return Err("AUTH_REVOKED: Phiên offline đã hết hạn; dữ liệu đã lưu vẫn được giữ".into());}}}match job{
-   Job::Automatic(_)|Job::NetworkChanged=>unreachable!(),
+   Job::Automatic(_)=>unreachable!(),
    kind @ (Job::DeviceConnect|Job::DeviceOpenLocal)=>{
     let id=crate::device::identity()?;
     let (offline,age)=if matches!(kind,Job::DeviceOpenLocal){(true,id.business_approval_age()?)}else{let outcome=gas.as_ref().map_err(|_|"NETWORK_UNAVAILABLE: Không có tuyến kết nối Gateway".to_owned()).and_then(|c|crate::device::status(c,&id,"enroll"));match outcome{
@@ -598,7 +640,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::ViewImage(im)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.offline{fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
     if !s.profile.read{return Err("Không có quyền xem ảnh".into())}
-    let bytes=cached_image(gas.as_ref().ok().map(|c|&**c),s,&im,false)?;
+    let bytes=cached_image(gas.as_ref().ok(),s,&im,false)?;
     let format=image::guess_format(&bytes).map_err(|_|"Định dạng ảnh chưa hỗ trợ xem; dùng tải ảnh gốc")?;
     let mut reader=image::ImageReader::with_format(std::io::Cursor::new(bytes),format);let mut lim=image::Limits::default();lim.max_alloc=Some(256*1024*1024);lim.max_image_width=Some(12000);lim.max_image_height=Some(12000);reader.limits(lim);
     let img=reader.decode().map_err(|_|"Không giải mã được ảnh; dùng tải ảnh gốc")?.resize(2560,2560,image::imageops::FilterType::Triangle).to_rgba8();
@@ -608,7 +650,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
    Job::SaveImage(im,path)=>{
     let s=session.as_mut().ok_or("Chưa đăng nhập")?;if !s.offline{fresh(direct.as_ref().map_err(Clone::clone)?,s,true)?;}
     if !s.profile.read{return Err("Không có quyền tải ảnh".into())}
-    let bytes=cached_image(gas.as_ref().ok().map(|c|&**c),s,&im,false)?;
+    let bytes=cached_image(gas.as_ref().ok(),s,&im,false)?;
     std::fs::write(path,bytes).map_err(|e|e.to_string())?;Ok(Event::Exported("Đã lưu ảnh gốc từ Google/cache".into()))
    }
    Job::FlushAudit=>{
@@ -761,7 +803,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
      if plans.is_empty(){return Err("Không có dữ liệu hư hỏng trong phạm vi đã chọn.".into())}for (target,group) in plans{let _=tx.send(Event::Progress(format!("Đang tạo BBBG Inventory {}",group.first().map(|v|string(v,"shift")).unwrap_or_default())));ctx.request_repaint();crate::export::word_for_day(&target,&group,&from)?;count+=group.len();files+=1;}
      return Ok(Event::Exported(format!("Đã xuất {files} file BBBG Inventory, {count} phiếu theo ca.")))
     }else{
-     let c=gas.as_ref().ok().map(|v|&**v);
+     let c=gas.as_ref().ok();
      let total:usize=rows.iter().map(|r|r["_images"].as_array().map_or(0,|a|a.len())).sum();let mut n=0;crate::export::excel(&path,&rows,&from,&to,&shift,|im|{n+=1;let _=tx.send(Event::Progress(format!("Đang tải ảnh xuất Excel {n}/{total}")));ctx.request_repaint();cached_image(c,s,im,local)})?;    }
     Ok(Event::Exported(format!("Đã xuất {} phiếu",rows.len())))
    }
@@ -795,6 +837,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  }
 }
 pub struct LiveUi{
+ network_fault:bool,network_failures:u32,
  manual_read:bool,manual_edits:bool,next_archive_read:Instant,idle_cycles:u32,last_sync_at:Option<String>,report_days:u32,full_plan:Option<crate::full_sync::Plan>,full_request:Option<ReadKind>,full_running:bool,full_status:String,full_cancel:std::sync::Arc<std::sync::atomic::AtomicBool>,full_progress:std::sync::Arc<std::sync::atomic::AtomicU64>,full_seen:u64,full_auto_due:bool,full_auto_bootstrap:bool,next_image_read:Instant,
  web_save_counter:u64,web_edit_counter:u64,web_revision:u64,web_image:Option<String>,export_plan:Option<ExportPlan>,export_dates:std::collections::BTreeSet<String>,export_picker_shift:String,export_local_confirm:bool,
  next_device:Instant,trash_view:bool,trash_rows:Vec<Value>,trash_next:Option<u64>,trash_retention:u64,restore_target:Option<Value>,
@@ -808,11 +851,9 @@ impl LiveUi{
  pub fn ready_for_update(&self)->bool{self.can_exit()&&self.pending.iter().all(|p|p.status=="SYNCED")&&self.edit_queue.iter().all(|(_,_,s,_)|s=="SYNCED")}
  pub fn idle_for_exit(&self)->bool{!self.busy&&!self.read_inflight&&self.local_save.is_none()&&!self.saving&&self.paste_rx.is_none()&&self.edit_paste_rx.is_none()}
  pub fn can_exit(&self)->bool{self.idle_for_exit()&&self.input.sku.trim().is_empty()&&self.input.location.trim().is_empty()&&self.input.paths.is_empty()&&self.edit.is_none()}
- pub fn network_change_allowed(&self)->bool{!self.busy&&!self.read_inflight&&self.local_save.is_none()&&!self.saving}
- pub fn network_changed(&mut self,ctx:&egui::Context){if self.worker.is_some()&&!self.busy{self.send(Job::NetworkChanged,ctx);}}
  pub fn new()->Self{#[cfg(not(test))]AUTO_DOWNLOAD.store(auto_pref_load(),Ordering::Release);Self::with_preferences(true,true)}
- fn with_preferences(allow_offline:bool,remember:bool)->Self{Self{manual_read:false,manual_edits:false,next_archive_read:Instant::now(),idle_cycles:0,full_plan:None,full_request:None,full_running:false,full_status:"Chưa kiểm tra".into(),full_cancel:Default::default(),full_progress:Default::default(),full_seen:0,full_auto_due:true,full_auto_bootstrap:false,report_days:0,last_sync_at:None,next_image_read:Instant::now(),web_save_counter:0,web_edit_counter:0,web_revision:0,web_image:None,export_plan:None,export_dates:Default::default(),export_picker_shift:"Tất cả".into(),export_local_confirm:false,next_device:Instant::now(),trash_view:false,trash_rows:vec![],trash_next:None,trash_retention:30,restore_target:None,user:String::new(),password:String::new(),profile:None,status:"Đang tự xác minh ID máy".into(),entry_selected:0,preview_path:None,entry_photo:None,preview_rx:None,preview_error:String::new(),paste_rx:None,edit_paste_rx:None,report_all:false,report_date:chrono::Local::now().format("%Y-%m-%d").to_string(),report_all_confirm:false,logs_view:false,logs_status:"Chưa làm mới".into(),logs_confirm:false,next_telemetry:Instant::now()+Duration::from_secs(3600),usage_due:false,logs_due:false,usage_aggregate:Value::Null,usage_status:"Chưa tổng hợp".into(),selected_reports:std::collections::BTreeSet::new(),delete_many:vec![],worker:None,busy:false,saving:false,worker_background:false,queued_foreground:None,local_save:None,reload_queue:false,read_worker:None,read_inflight:false,read_local_needed:true,read_trash_due:true,read_audit_due:true,audit_more:false,log_more:false,next_read:Instant::now(),next_log_read:Instant::now(),hidden_since:Instant::now(),archive_revision:0,log_revision:0,sync_status:"Chưa đồng bộ".into(),next_refresh:Instant::now()+Duration::from_secs(300),next_catalog_check:Instant::now()+Duration::from_secs(3600),next_report_check:Instant::now(),report_focus:false,background:false,next_edit:Instant::now(),load_edits:false,products:BTreeMap::new(),reports:BTreeMap::new(),sku_source:Value::Null,product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember,allow_offline,auto_resume:remember,account_view:false,account_kind:1,account_value:String::new(),account_password:String::new(),account_confirm:false,user_draft:None,admin_password:String::new(),admin_confirm:false,edit_queue:vec![],archive_confirm:None,catalog_refresh:false,report_refresh:false,audit_due:false,view_image:None,image_zoom:1.0,image_report:None,migration_confirm:false,audit_delete_confirm:false,audit_from:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_to:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_password:String::new(),local_skus:vec![],sku_approve:None,rebase_confirm:None}}
- fn clear(&mut self){self.manual_read=false;self.manual_edits=false;self.idle_cycles=0;self.next_archive_read=Instant::now();self.full_cancel.store(true,std::sync::atomic::Ordering::Relaxed);self.full_plan=None;self.full_request=None;self.full_running=false;self.full_status="Chưa kiểm tra".into();self.full_auto_due=true;self.full_auto_bootstrap=false;self.report_days=0;self.last_sync_at=None;self.next_image_read=Instant::now();self.queued_foreground=None;self.worker_background=false;self.reload_queue=false;self.read_worker=None;self.read_inflight=false;self.read_local_needed=true;self.read_trash_due=true;self.read_audit_due=true;self.audit_more=false;self.log_more=false;self.next_read=Instant::now();self.next_log_read=Instant::now();self.archive_revision=self.archive_revision.wrapping_add(1);self.log_revision=self.log_revision.wrapping_add(1);self.sync_status="Chưa đồng bộ".into();self.export_plan=None;self.export_dates.clear();self.export_local_confirm=false;self.trash_view=false;self.trash_rows.clear();self.trash_next=None;self.restore_target=None;self.entry_selected=0;self.preview_path=None;self.entry_photo=None;self.preview_rx=None;self.preview_error.clear();self.paste_rx=None;self.edit_paste_rx=None;self.report_all=false;self.report_all_confirm=false;self.logs_view=false;self.logs_status="Chưa làm mới".into();self.logs_confirm=false;self.usage_due=false;self.logs_due=false;self.usage_aggregate=Value::Null;self.usage_status="Chưa tổng hợp".into();self.next_telemetry=Instant::now()+Duration::from_secs(3600);self.selected_reports.clear();self.delete_many.clear();self.report_date=chrono::Local::now().format("%Y-%m-%d").to_string();self.products.clear();self.reports.clear();self.sku_source=Value::Null;self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.saving=false;self.load_edits=false;self.next_refresh=Instant::now()+Duration::from_secs(if self.background{900}else{300});self.next_catalog_check=Instant::now()+Duration::from_secs(3600);self.next_edit=Instant::now();self.account_view=false;self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.edit_queue.clear();self.archive_confirm=None;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.view_image=None;self.image_report=None;self.migration_confirm=false;self.audit_delete_confirm=false;self.audit_password.clear();self.local_skus.clear();self.sku_approve=None;self.rebase_confirm=None;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}
+ fn with_preferences(allow_offline:bool,remember:bool)->Self{Self{network_fault:false,network_failures:0,manual_read:false,manual_edits:false,next_archive_read:Instant::now(),idle_cycles:0,full_plan:None,full_request:None,full_running:false,full_status:"Chưa kiểm tra".into(),full_cancel:Default::default(),full_progress:Default::default(),full_seen:0,full_auto_due:true,full_auto_bootstrap:false,report_days:0,last_sync_at:None,next_image_read:Instant::now(),web_save_counter:0,web_edit_counter:0,web_revision:0,web_image:None,export_plan:None,export_dates:Default::default(),export_picker_shift:"Tất cả".into(),export_local_confirm:false,next_device:Instant::now(),trash_view:false,trash_rows:vec![],trash_next:None,trash_retention:30,restore_target:None,user:String::new(),password:String::new(),profile:None,status:"Đang tự xác minh ID máy".into(),entry_selected:0,preview_path:None,entry_photo:None,preview_rx:None,preview_error:String::new(),paste_rx:None,edit_paste_rx:None,report_all:false,report_date:chrono::Local::now().format("%Y-%m-%d").to_string(),report_all_confirm:false,logs_view:false,logs_status:"Chưa làm mới".into(),logs_confirm:false,next_telemetry:Instant::now()+Duration::from_secs(3600),usage_due:false,logs_due:false,usage_aggregate:Value::Null,usage_status:"Chưa tổng hợp".into(),selected_reports:std::collections::BTreeSet::new(),delete_many:vec![],worker:None,busy:false,saving:false,worker_background:false,queued_foreground:None,local_save:None,reload_queue:false,read_worker:None,read_inflight:false,read_local_needed:true,read_trash_due:true,read_audit_due:true,audit_more:false,log_more:false,next_read:Instant::now(),next_log_read:Instant::now(),hidden_since:Instant::now(),archive_revision:0,log_revision:0,sync_status:"Chưa đồng bộ".into(),next_refresh:Instant::now()+Duration::from_secs(300),next_catalog_check:Instant::now()+Duration::from_secs(3600),next_report_check:Instant::now(),report_focus:false,background:false,next_edit:Instant::now(),load_edits:false,products:BTreeMap::new(),reports:BTreeMap::new(),sku_source:Value::Null,product_cursor:0,report_cursor:0,product_more:false,report_more:false,requests:0,filter:String::new(),show_products:true,entry_view:false,input:Input::default(),pending:vec![],confirm:None,auto_sync:false,next_sync:Instant::now(),export_from:chrono::Local::now().format("%Y-%m-%d").to_string(),export_to:chrono::Local::now().format("%Y-%m-%d").to_string(),export_shift:"Tất cả".into(),report_loaded:false,import_preview:None,import_choices:std::collections::BTreeSet::new(),import_confirm:false,import_batch:String::new(),edit:None,edit_confirm:false,admin_view:false,admin_rows:vec![],audit_next:None,audit_view:false,reset_confirm:false,delete_target:None,delete_password:String::new(),offline:false,remember,allow_offline,auto_resume:remember,account_view:false,account_kind:1,account_value:String::new(),account_password:String::new(),account_confirm:false,user_draft:None,admin_password:String::new(),admin_confirm:false,edit_queue:vec![],archive_confirm:None,catalog_refresh:false,report_refresh:false,audit_due:false,view_image:None,image_zoom:1.0,image_report:None,migration_confirm:false,audit_delete_confirm:false,audit_from:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_to:chrono::Local::now().format("%Y-%m-%d").to_string(),audit_password:String::new(),local_skus:vec![],sku_approve:None,rebase_confirm:None}}
+ fn clear(&mut self){self.network_fault=false;self.network_failures=0;self.manual_read=false;self.manual_edits=false;self.idle_cycles=0;self.next_archive_read=Instant::now();self.full_cancel.store(true,std::sync::atomic::Ordering::Relaxed);self.full_plan=None;self.full_request=None;self.full_running=false;self.full_status="Chưa kiểm tra".into();self.full_auto_due=true;self.full_auto_bootstrap=false;self.report_days=0;self.last_sync_at=None;self.next_image_read=Instant::now();self.queued_foreground=None;self.worker_background=false;self.reload_queue=false;self.read_worker=None;self.read_inflight=false;self.read_local_needed=true;self.read_trash_due=true;self.read_audit_due=true;self.audit_more=false;self.log_more=false;self.next_read=Instant::now();self.next_log_read=Instant::now();self.archive_revision=self.archive_revision.wrapping_add(1);self.log_revision=self.log_revision.wrapping_add(1);self.sync_status="Chưa đồng bộ".into();self.export_plan=None;self.export_dates.clear();self.export_local_confirm=false;self.trash_view=false;self.trash_rows.clear();self.trash_next=None;self.restore_target=None;self.entry_selected=0;self.preview_path=None;self.entry_photo=None;self.preview_rx=None;self.preview_error.clear();self.paste_rx=None;self.edit_paste_rx=None;self.report_all=false;self.report_all_confirm=false;self.logs_view=false;self.logs_status="Chưa làm mới".into();self.logs_confirm=false;self.usage_due=false;self.logs_due=false;self.usage_aggregate=Value::Null;self.usage_status="Chưa tổng hợp".into();self.next_telemetry=Instant::now()+Duration::from_secs(3600);self.selected_reports.clear();self.delete_many.clear();self.report_date=chrono::Local::now().format("%Y-%m-%d").to_string();self.products.clear();self.reports.clear();self.sku_source=Value::Null;self.product_cursor=0;self.report_cursor=0;self.product_more=false;self.report_more=false;self.report_loaded=false;self.import_preview=None;self.import_choices.clear();self.import_confirm=false;self.import_batch.clear();self.edit=None;self.edit_confirm=false;self.admin_view=false;self.admin_rows.clear();self.audit_next=None;self.audit_view=false;self.reset_confirm=false;self.delete_target=None;self.delete_password.clear();self.profile=None;self.offline=false;self.saving=false;self.load_edits=false;self.next_refresh=Instant::now()+Duration::from_secs(if self.background{900}else{300});self.next_catalog_check=Instant::now()+Duration::from_secs(3600);self.next_edit=Instant::now();self.account_view=false;self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.edit_queue.clear();self.archive_confirm=None;self.catalog_refresh=false;self.report_refresh=false;self.audit_due=false;self.view_image=None;self.image_report=None;self.migration_confirm=false;self.audit_delete_confirm=false;self.audit_password.clear();self.local_skus.clear();self.sku_approve=None;self.rebase_confirm=None;self.filter.clear();self.pending.clear();self.input=Input::default();self.confirm=None;self.entry_view=false;self.auto_sync=false;self.next_sync=Instant::now();}
  fn send(&mut self,job:Job,ctx:&egui::Context){
   if self.busy{if self.worker_background&&self.queued_foreground.is_none(){self.queued_foreground=Some(job);self.web_revision=self.web_revision.wrapping_add(1);}return;}
   self.web_revision=self.web_revision.wrapping_add(1);
@@ -820,8 +861,8 @@ impl LiveUi{
    let (a,b)=mpsc::channel();let (c,d)=mpsc::channel();let ctx=ctx.clone();
    std::thread::spawn(move||run_worker(b,c,ctx));self.worker=Some((a,d));
   }
-  let count=match &job{Job::Automatic(_)|Job::NetworkChanged|Job::DeviceOpenLocal=>0,Job::DeviceConnect|Job::Trash(..)|Job::Restore(..)=>1,Job::Login(..)=>2,Job::LoginCached=>0,Job::ResumeOnline(..)|Job::Reconnect=>2,Job::Pull(..)|Job::PullBoth(..)|Job::RefreshSource(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::SyncEdits|Job::PrepareExport(..)|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)|Job::DeleteMany(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit|Job::EditList|Job::ArchiveEdit(..)=>0,Job::RetryEdit(..)|Job::ViewImage(..)=>1,Job::MigrateLegacy=>0,Job::DeleteAudit(..)=>2,Job::SaveLocalSku(..)|Job::ReadLocalSku=>0,Job::ApproveSku(..)|Job::RebaseEdit(..)|Job::SaveImage(..)=>1,Job::ResetPassword(..)|Job::AdminRead(..)=>1,Job::Logs(..)|Job::OpenLogs|Job::Usage(..)=>0};
-  let label=match &job{Job::Automatic(_)=>"Đang tự đồng bộ",Job::DeviceOpenLocal=>"Đang mở dữ liệu local",Job::DeviceConnect|Job::Reconnect=>"Đang xác minh kết nối và ID máy",Job::Save(..)=>"Đang kiểm tra và lưu phiếu cùng ảnh",Job::SyncPending|Job::Send(..)=>"Đang gửi phiếu và ảnh lên Google",Job::SyncEdits|Job::Edit(..)|Job::RetryEdit(..)|Job::RebaseEdit(..)=>"Đang lưu và đồng bộ chỉnh sửa",Job::Pull(true,..)|Job::RefreshSource(..)=>"Đang đồng bộ danh mục SKU",Job::Pull(false,..)=>"Đang đồng bộ danh sách hư hỏng",Job::PullBoth(..)=>"Đang đồng bộ danh mục và hư hỏng",Job::PrepareExport(true)=>"Đang tải dữ liệu mới nhất để xuất BBBG",Job::PrepareExport(false)=>"Đang tải dữ liệu mới nhất để xuất Excel",Job::Export(true,..)=>"Đang tạo biên bản bàn giao theo ca",Job::Export(false,..)=>"Đang tải ảnh và tạo file Excel",Job::Trash(..)=>"Đang tải thùng rác",Job::Restore(..)=>"Đang khôi phục phiếu",Job::Delete(..)|Job::DeleteMany(..)=>"Đang chuyển phiếu vào thùng rác",Job::AdminRead(..)=>"Đang tải lịch sử",Job::FlushAudit=>"Đang đồng bộ lịch sử chờ",Job::Logs(true)=>"Đang gửi nhật ký hệ thống",Job::Logs(false)=>"Đang đọc nhật ký local",Job::ViewImage(..)|Job::SaveImage(..)=>"Đang tải ảnh hiện trạng",Job::Import(..)=>"Đang phân tích Excel danh mục",Job::CommitCatalog(..)=>"Đang cập nhật danh mục",Job::Usage(..)=>"Đang tổng hợp usage",Job::QueueList|Job::EditList=>"Đang đọc hàng đợi local",Job::NetworkChanged=>"Đang cập nhật kết nối",Job::OpenLogs=>"Đang mở thư mục nhật ký",_=>"Đang thực hiện yêu cầu quản trị"};let saving=matches!(&job,Job::Save(..));if self.worker.as_ref().unwrap().0.send(job).is_ok(){self.busy=true;self.worker_background=false;self.saving=saving;self.requests+=count;self.status=label.into();}else{self.worker=None;self.clear();self.status="Luồng kết nối đã dừng".into();}
+  let count=match &job{Job::Automatic(_)|Job::DeviceOpenLocal=>0,Job::DeviceConnect|Job::Trash(..)|Job::Restore(..)=>1,Job::Login(..)=>2,Job::LoginCached=>0,Job::ResumeOnline(..)|Job::Reconnect=>2,Job::Pull(..)|Job::PullBoth(..)|Job::RefreshSource(..)=>1,Job::Logout|Job::QueueList|Job::Save(..)=>0,Job::Send(..)=>2,Job::SyncPending|Job::SyncEdits|Job::PrepareExport(..)|Job::Export(..)|Job::Import(..)=>0,Job::CommitCatalog(..)|Job::Edit(..)=>2,Job::Delete(..)|Job::DeleteMany(..)=>3,Job::Account(..)|Job::SaveUser(..)=>3,Job::FlushAudit|Job::EditList|Job::ArchiveEdit(..)=>0,Job::RetryEdit(..)|Job::ViewImage(..)=>1,Job::MigrateLegacy=>0,Job::DeleteAudit(..)=>2,Job::SaveLocalSku(..)|Job::ReadLocalSku=>0,Job::ApproveSku(..)|Job::RebaseEdit(..)|Job::SaveImage(..)=>1,Job::ResetPassword(..)|Job::AdminRead(..)=>1,Job::Logs(..)|Job::OpenLogs|Job::Usage(..)=>0};
+  let label=match &job{Job::Automatic(_)=>"Đang tự đồng bộ",Job::DeviceOpenLocal=>"Đang mở dữ liệu local",Job::DeviceConnect|Job::Reconnect=>"Đang xác minh kết nối và ID máy",Job::Save(..)=>"Đang kiểm tra và lưu phiếu cùng ảnh",Job::SyncPending|Job::Send(..)=>"Đang gửi phiếu và ảnh lên Google",Job::SyncEdits|Job::Edit(..)|Job::RetryEdit(..)|Job::RebaseEdit(..)=>"Đang lưu và đồng bộ chỉnh sửa",Job::Pull(true,..)|Job::RefreshSource(..)=>"Đang đồng bộ danh mục SKU",Job::Pull(false,..)=>"Đang đồng bộ danh sách hư hỏng",Job::PullBoth(..)=>"Đang đồng bộ danh mục và hư hỏng",Job::PrepareExport(true)=>"Đang tải dữ liệu mới nhất để xuất BBBG",Job::PrepareExport(false)=>"Đang tải dữ liệu mới nhất để xuất Excel",Job::Export(true,..)=>"Đang tạo biên bản bàn giao theo ca",Job::Export(false,..)=>"Đang tải ảnh và tạo file Excel",Job::Trash(..)=>"Đang tải thùng rác",Job::Restore(..)=>"Đang khôi phục phiếu",Job::Delete(..)|Job::DeleteMany(..)=>"Đang chuyển phiếu vào thùng rác",Job::AdminRead(..)=>"Đang tải lịch sử",Job::FlushAudit=>"Đang đồng bộ lịch sử chờ",Job::Logs(true)=>"Đang gửi nhật ký hệ thống",Job::Logs(false)=>"Đang đọc nhật ký local",Job::ViewImage(..)|Job::SaveImage(..)=>"Đang tải ảnh hiện trạng",Job::Import(..)=>"Đang phân tích Excel danh mục",Job::CommitCatalog(..)=>"Đang cập nhật danh mục",Job::Usage(..)=>"Đang tổng hợp usage",Job::QueueList|Job::EditList=>"Đang đọc hàng đợi local",Job::OpenLogs=>"Đang mở thư mục nhật ký",_=>"Đang thực hiện yêu cầu quản trị"};let saving=matches!(&job,Job::Save(..));if self.worker.as_ref().unwrap().0.send(job).is_ok(){self.busy=true;self.worker_background=false;self.saving=saving;self.requests+=count;self.status=label.into();}else{self.worker=None;self.clear();self.status="Luồng kết nối đã dừng".into();}
  }
  fn send_background(&mut self,job:Job,ctx:&egui::Context){
   if self.busy{return}
@@ -835,13 +876,13 @@ impl LiveUi{
   let automatic=!matches!(&kind,ReadKind::Local)&&!self.manual_read&&(!matches!(&kind,ReadKind::FullPlan|ReadKind::FullExecute(..))||self.full_auto_bootstrap);let req=ReadRequest{uid:p.username.clone(),owner:self.web_owner_uid().is_some(),kind,automatic};
   if self.read_worker.as_ref().unwrap().0.send(req).is_ok(){self.read_inflight=true;self.web_revision=self.web_revision.wrapping_add(1);}else{self.read_worker=None;self.next_read=Instant::now()+Duration::from_secs(30);}
  }
- fn sync_period(&self)->u64{let base=if !self.background{120}else if self.hidden_since.elapsed()<Duration::from_secs(1800){300}else{900};(base*(1+u64::from(self.idle_cycles.min(4)))).min(1800)}
+ fn sync_period(&self)->u64{if self.background{900}else{300}}
  fn request_read(&mut self,products:bool,reports:bool,trash:bool,audit:bool,logs:bool){
   if !auto_enabled()&&!self.manual_read{self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;self.next_log_read=Instant::now()+Duration::from_secs(3600);}self.manual_read=true;self.catalog_refresh|=products;self.report_refresh|=reports;self.read_trash_due|=trash;self.read_audit_due|=audit;
   if logs{self.next_log_read=Instant::now();}self.next_read=Instant::now();
  }
  fn tick_reads(&mut self,ctx:&egui::Context){
-  let progress=self.full_progress.load(std::sync::atomic::Ordering::Relaxed);if self.full_running&&progress!=self.full_seen{self.full_seen=progress;self.web_revision=self.web_revision.wrapping_add(1);}
+  let progress=self.full_progress.load(std::sync::atomic::Ordering::Relaxed);if self.full_running&&progress!=self.full_seen{self.full_seen=progress;}
   let answer=self.read_worker.as_ref().map(|(_,rx)|rx.try_recv());
   match answer{
    Some(Ok((req,result)))=>{
@@ -861,7 +902,7 @@ impl LiveUi{
       if req.owner&&u.owner==Some(false){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();self.archive_revision=self.archive_revision.wrapping_add(1);self.log_revision=self.log_revision.wrapping_add(1);dirty=true;}
       if let Some(s)=u.snapshot.take(){
        if s.product_cursor>=self.product_cursor{dirty|=self.products!=s.products||self.product_more==s.products_complete;self.products=s.products;self.product_cursor=s.product_cursor;self.product_more=!s.products_complete;}
-       if s.report_cursor>=self.report_cursor{dirty|=self.reports!=s.reports||self.report_more==s.reports_complete;self.reports=s.reports;self.report_cursor=s.report_cursor;self.report_more=!s.reports_complete;self.report_loaded=s.reports_complete;}
+       if s.report_cursor>=self.report_cursor||u.reconciled{dirty|=self.reports!=s.reports||self.report_more==s.reports_complete;self.reports=s.reports;self.report_cursor=s.report_cursor;self.report_more=!s.reports_complete;self.report_loaded=s.reports_complete;}
       }
       for (is_product,part) in [(true,u.products),(false,u.reports)]{
        if let Some((after,page))=part{
@@ -885,9 +926,9 @@ impl LiveUi{
       if matches!(&req.kind,ReadKind::FullAuto){self.full_auto_due=true;self.next_image_read=Instant::now()+Duration::from_secs(300);self.full_status=format!("Ảnh mới chờ đồng bộ: {e}");}
       if e.starts_with("AUTH_REVOKED:"){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();if let Ok(id)=crate::device::identity(){id.forget_approval();}let draft=std::mem::take(&mut self.input);self.clear();self.input=draft;self.status=e.clone();self.next_device=Instant::now()+crate::device::retry_interval();}
       else if e.contains("OWNER_HISTORY_REQUIRED"){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();self.audit_more=false;self.log_more=false;}
-      else if e.starts_with("NETWORK_UNAVAILABLE:")&&!matches!(&req.kind,ReadKind::Logs){self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();}
+      else if e.starts_with("NETWORK_UNAVAILABLE:")&&!matches!(&req.kind,ReadKind::Logs){self.note_network_failure();}
       if let ReadKind::Data{products,reports,trash,audit}=&req.kind{self.catalog_refresh|=*products;self.report_refresh|=*reports;self.read_trash_due|=*trash;self.read_audit_due|=*audit;}
-      self.sync_status=format!("Giữ dữ liệu local: {e}");self.next_read=Instant::now()+Duration::from_secs(quota_wait().max(if req.automatic{auto_wait()}else{0}).max(30));if !auto_enabled(){self.manual_read=false;self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;}self.next_log_read=Instant::now()+Duration::from_secs(60);self.web_revision=self.web_revision.wrapping_add(1);
+      self.sync_status=format!("Giữ dữ liệu local: {e}");self.next_read=Instant::now()+Duration::from_secs(quota_wait().max(30));if !auto_enabled(){self.manual_read=false;self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;}self.next_log_read=Instant::now()+Duration::from_secs(60);self.web_revision=self.web_revision.wrapping_add(1);
      }
     }
    }
@@ -897,20 +938,20 @@ impl LiveUi{
   if self.read_inflight||self.profile.as_ref().is_none_or(|p|p.role!="device"){return}
   if self.read_local_needed{self.read_local_needed=false;self.launch_read(ReadKind::Local,ctx);return;}
   if self.offline||quota_wait()>0||Instant::now()<self.next_read{return}
-  if let Some(kind)=self.full_request.take(){self.launch_read(kind,ctx);return}
+  if self.full_request.is_some(){if !self.full_auto_bootstrap||lane_wait(RequestClass::Bootstrap)==0{if let Some(kind)=self.full_request.take(){self.launch_read(kind,ctx);return}}}
   if !auto_enabled()&&!self.manual_read{return}
   if self.manual_read&&(self.manual_edits||self.busy){return}
-  if !self.manual_read&&auto_wait()>0{return}
+  let regular_allowed=self.manual_read||lane_wait(RequestClass::Regular)==0;
   let now=Instant::now();let due=auto_enabled()&&now>=self.next_refresh;
   if auto_enabled()&&now>=self.next_catalog_check{self.next_catalog_check=now+Duration::from_secs(3600);self.catalog_refresh=true;}
   if due{self.next_refresh=now+Duration::from_secs(self.sync_period());self.report_refresh=true;}
   if auto_enabled()&&now>=self.next_archive_read{self.next_archive_read=now+Duration::from_secs(900);self.read_trash_due=true;self.read_audit_due=true;}
   let owner=self.web_owner_uid().is_some();
   let products=self.catalog_refresh;let reports=self.report_refresh;let trash=self.read_trash_due;let audit=owner&&(self.read_audit_due||self.audit_more);
-  if products||reports||trash||audit{self.read_trash_due=false;self.read_audit_due=false;self.launch_read(ReadKind::Data{products,reports,trash,audit},ctx);return}
-  if owner&&now>=self.next_log_read{self.launch_read(ReadKind::Logs,ctx);return;}
+  if regular_allowed&&(products||reports||trash||audit){self.read_trash_due=false;self.read_audit_due=false;self.launch_read(ReadKind::Data{products,reports,trash,audit},ctx);return}
+  if regular_allowed&&owner&&now>=self.next_log_read{self.launch_read(ReadKind::Logs,ctx);return;}
   self.manual_read=false;if !auto_enabled(){return}
-  if self.full_auto_due&&now>=self.next_image_read&&!self.full_running&&self.full_plan.is_none(){let enabled=self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username));if enabled{self.launch_read(ReadKind::FullAuto,ctx);}else{self.full_auto_bootstrap=true;self.full_running=true;self.full_cancel=Default::default();self.full_progress=Default::default();self.full_seen=0;self.full_status="Đang kiểm tra dung lượng đồng bộ tự động".into();self.web_revision=self.web_revision.wrapping_add(1);self.launch_read(ReadKind::FullPlan,ctx);}}
+  if now>=self.next_image_read&&!self.full_running&&self.full_plan.is_none(){let reconcile=self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username)&&crate::full_sync::reconciliation_due(&p.username));if !self.full_auto_due&&!reconcile{self.next_image_read=now+Duration::from_secs(300);return}let enabled=!reconcile&&self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username));if enabled{if regular_allowed{self.launch_read(ReadKind::FullAuto,ctx);}}else if lane_wait(RequestClass::Bootstrap)==0{self.full_auto_bootstrap=true;self.full_running=true;self.full_cancel=Default::default();self.full_progress=Default::default();self.full_seen=0;self.full_status="Đang kiểm tra dung lượng đồng bộ tự động".into();self.web_revision=self.web_revision.wrapping_add(1);self.launch_read(ReadKind::FullPlan,ctx);}}
  }
  fn start_local_save(&mut self,input:Input,ctx:&egui::Context)->R<()>{
   if self.local_save.is_some(){return Err("Đang lưu phiếu local".into())}
@@ -934,15 +975,14 @@ impl LiveUi{
     Event::Progress(msg)=>self.status=msg,
     Event::CachedTrash(rows,next,days)=>{self.trash_rows=rows;self.trash_next=next;self.trash_retention=days;},
     Event::DevicePending(msg)=>{self.status=msg;self.next_device=Instant::now()+crate::device::retry_interval();},
-    Event::ConnectionLost(msg)=>{self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();self.status=msg;self.load_edits=true;},
+    Event::ConnectionLost(msg)=>{self.note_network_failure();self.status=msg;self.load_edits=true;},
     Event::Trash(rows,next,days)=>{self.trash_rows=rows;self.trash_next=next;self.trash_retention=days;self.status="Đã tải thùng rác".into();},
-    Event::NetworkChanged=>{self.status="Đã đổi chính sách kết nối; phiên đăng nhập được giữ nguyên".into();},
     Event::Permissions(p)=>{if self.profile.is_some(){if !p.read{self.export_plan=None;self.selected_reports.clear();self.delete_many.clear();self.reports.clear();self.report_loaded=false;self.edit=None;self.edit_confirm=false;self.image_report=None;self.view_image=None;self.edit_queue.clear();}if !business(&p){self.admin_rows.clear();self.admin_view=false;self.delete_target=None;self.delete_password.clear();}if !p.entry{self.pending.clear();self.auto_sync=false;self.confirm=None;}if !p.entry&&self.entry_view{self.entry_view=false;self.show_products=!p.read&&p.import;self.account_view=!p.read&&!p.import;}if !self.entry_view&&!self.admin_view&&!self.account_view&&((self.show_products&&!p.import)||(!self.show_products&&!p.read)){self.show_products=p.import;self.account_view=!p.read&&!p.import;}self.profile=Some(p);}ctx.request_repaint();},
     Event::Login(p,cached,offline)=>{let draft=std::mem::take(&mut self.input);self.clear();self.input=draft;self.report_days=crate::cache::Cache::open().and_then(|c|c.report_days(&p.username)).unwrap_or(0);self.offline=offline;self.auto_sync=!offline;self.catalog_refresh=!offline;self.report_refresh=!offline&&p.read;self.load_edits=p.read;self.audit_due=!offline;self.usage_due=!offline;self.logs_due=!offline;self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=cached.reports_complete;self.next_refresh=Instant::now();self.next_catalog_check=Instant::now();self.status=format!("Thiết bị đã duyệt: {} | dữ liệu local đã nạp",p.username);self.entry_view=p.entry;self.show_products=!p.read&&p.import;self.account_view=!p.entry&&!p.read&&!p.import;self.profile=Some(p);if offline{self.status="Offline · Nhập và sửa dữ liệu trên máy".into();self.next_device=Instant::now();}self.send(Job::QueueList,ctx);}
-    Event::Reconnected(p,cached)=>{self.report_days=crate::cache::Cache::open().and_then(|c|c.report_days(&p.username)).unwrap_or(0);self.offline=false;self.next_sync=Instant::now();self.next_edit=Instant::now();self.auto_sync=true;self.catalog_refresh=true;self.report_refresh=p.read;self.load_edits=p.read;self.audit_due=true;self.usage_due=true;self.logs_due=true;self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=cached.reports_complete;self.read_local_needed=true;self.next_refresh=Instant::now();self.next_catalog_check=Instant::now();self.profile=Some(p);self.status="Đã xác minh lại ID máy online".into();self.send(Job::QueueList,ctx);},
+    Event::Reconnected(p,cached)=>{self.network_fault=false;self.network_failures=0;self.report_days=crate::cache::Cache::open().and_then(|c|c.report_days(&p.username)).unwrap_or(0);self.offline=false;self.next_sync=Instant::now();self.next_edit=Instant::now();self.auto_sync=true;self.catalog_refresh=true;self.report_refresh=p.read;self.load_edits=p.read;self.audit_due=true;self.usage_due=true;self.logs_due=true;self.products=cached.products;self.reports=cached.reports;self.product_cursor=cached.product_cursor;self.report_cursor=cached.report_cursor;self.product_more=!cached.products_complete;self.report_more=!cached.reports_complete;self.report_loaded=cached.reports_complete;self.read_local_needed=true;self.next_refresh=Instant::now();self.next_catalog_check=Instant::now();self.profile=Some(p);self.status="Đã xác minh lại ID máy online".into();self.send(Job::QueueList,ctx);},
     Event::SessionInvalid(msg)=>{crate::device::set_ever_owner(false);let draft=self.input.clone();self.clear();self.input=draft;self.status=msg;self.next_device=Instant::now()+crate::device::retry_interval();},
     Event::Logout=>{self.clear();self.status="Đã đăng xuất".into();}
-    Event::Error(e)=>{if !background{self.audit_due=false;}if e.starts_with("SYNC_PAUSED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("AUTO_COOLDOWN:"){self.reload_queue=true;self.load_edits=true;}self.status=e;},
+    Event::Error(e)=>{self.network_fault=false;if !background{self.audit_due=false;}if e.starts_with("SYNC_PAUSED:")||e.starts_with("QUOTA_BACKOFF:")||e.starts_with("AUTO_COOLDOWN:"){self.reload_queue=true;self.load_edits=true;}self.status=e;},
     Event::LogStatus(msg)=>self.logs_status=msg,
     Event::UsageReady(v,msg)=>{if !v.is_null(){self.usage_aggregate=v;}self.usage_status=msg;},
     Event::ExportPrepared(plan,cursor)=>{if let Some(c)=cursor.filter(|c|*c>=self.report_cursor){self.reports=plan.rows.iter().map(|r|(string(r,"report_id"),r.clone())).collect();self.report_cursor=c;self.report_loaded=true;self.report_more=false;self.report_refresh=false;self.next_report_check=Instant::now()+Duration::from_secs(60);}self.export_dates.clear();let today=chrono::Local::now().format("%Y-%m-%d").to_string();let default=plan.choices.iter().find(|x|x["date"]==today).or_else(||plan.choices.first());if let Some(d)=default{self.export_dates.insert(string(d,"date"));}self.export_picker_shift="Tất cả".into();self.export_local_confirm=false;self.status=if plan.local{plan.warning.clone()}else{"Đã nhận dữ liệu mới nhất; chọn ngày và ca xuất".into()};self.export_plan=Some(plan);},
@@ -950,7 +990,7 @@ impl LiveUi{
     Event::AccountChanged(msg)=>{self.account_value.clear();self.account_password.clear();self.account_confirm=false;self.status=msg;},
     Event::UserSaved(msg)=>{self.user_draft=None;self.admin_password.clear();self.admin_confirm=false;self.admin_rows.clear();self.status=msg;},
     Event::ImageReady(img,label)=>{#[cfg(all(windows,feature="webview"))] {self.web_image=crate::webview::color_image(&img).ok();}let tex=ctx.load_texture("report_photo",img,egui::TextureOptions::LINEAR);self.view_image=Some((tex,label));self.image_zoom=1.;self.status="Đã tải ảnh".into();},
-    Event::EditQueue(rows,msg,clear)=>{if msg.contains("NETWORK_UNAVAILABLE:"){self.offline=true;self.next_device=Instant::now()+crate::device::retry_interval();}self.edit_queue=rows;if clear{self.web_edit_counter=self.web_edit_counter.wrapping_add(1);self.edit=None;self.edit_confirm=false;}if !self.offline&&!msg.starts_with("Đã tải"){self.report_refresh=true;self.read_audit_due=true;self.next_refresh=Instant::now();}self.status=msg;},
+    Event::EditQueue(rows,msg,clear)=>{if msg.contains("NETWORK_UNAVAILABLE:"){self.note_network_failure();}self.edit_queue=rows;if clear{self.web_edit_counter=self.web_edit_counter.wrapping_add(1);self.edit=None;self.edit_confirm=false;}if !self.offline&&!msg.starts_with("Đã tải"){self.report_refresh=true;self.read_audit_due=true;self.next_refresh=Instant::now();}self.status=msg;},
     Event::LocalSkuSaved(rows,msg)=>{self.local_skus=rows;self.import_confirm=false;self.sku_approve=None;if msg.starts_with("Đã xác nhận"){self.catalog_refresh=true;}self.status=msg;},
     Event::AuditDeleted(msg)=>{self.audit_delete_confirm=false;self.audit_password.clear();self.admin_rows.clear();self.status=msg;},
     Event::AuditFlushed=>{self.audit_due=false;self.status="Đã đồng bộ nhật ký chờ".into();},
@@ -1259,16 +1299,17 @@ impl LiveUi{
   if self.busy||self.profile.is_none(){return;}
   if self.reload_queue{self.reload_queue=false;self.send_background(Job::QueueList,ctx);return;}
   if self.load_edits{self.load_edits=false;self.send_background(Job::EditList,ctx);return;}
-  if self.offline{if auto_enabled()&&quota_wait()==0&&auto_wait()==0&&Instant::now()>=self.next_device{self.next_device=Instant::now()+crate::device::retry_interval();self.send_background(Job::Reconnect,ctx);}ctx.request_repaint_after(crate::device::retry_interval());return;}
+  if self.offline{let now=Instant::now();if auto_enabled()&&quota_wait()==0&&auto_wait()==0&&now>=self.next_device{self.next_device=now+Duration::from_secs(self.sync_period());self.send_background(Job::Reconnect,ctx);}let wake=self.next_device.saturating_duration_since(now).max(Duration::from_secs(1)).min(Duration::from_secs(self.sync_period()));ctx.request_repaint_after(wake);return;}
   if quota_wait()>0{return}if self.manual_edits{self.manual_edits=false;if self.edit_queue.iter().any(|(_,_,s,_)|matches!(s.as_str(),"PENDING"|"ERROR")){self.send(Job::SyncEdits,ctx);return;}}
-  if !auto_enabled()||auto_wait()>0{return}
+  if !auto_enabled(){return}
   let now=Instant::now();if now>=self.next_telemetry{self.next_telemetry=now+Duration::from_secs(3600);self.usage_due=true;self.logs_due=true;}
   let device=self.profile.as_ref().is_some_and(|p|p.role=="device");
   if !device&&now>=self.next_catalog_check{self.next_catalog_check=now+Duration::from_secs(3600);self.catalog_refresh=true;}if !device&&now>=self.next_refresh{self.next_refresh=now+Duration::from_secs(self.sync_period());self.report_refresh=self.profile.as_ref().is_some_and(|p|p.read);self.audit_due=true;}ctx.request_repaint_after(self.next_refresh.saturating_duration_since(now));
-  if self.auto_sync&&self.edit_queue.iter().any(|(_,_,s,_)|matches!(s.as_str(),"PENDING"|"ERROR")){if now>=self.next_edit{self.next_edit=now+Duration::from_secs(120);self.send_background(Job::SyncEdits,ctx);return;}ctx.request_repaint_after(self.next_edit.saturating_duration_since(now));}
+  if self.auto_sync&&self.edit_queue.iter().any(|(_,_,s,_)|matches!(s.as_str(),"PENDING"|"ERROR")){if now>=self.next_edit&&lane_wait(RequestClass::Upload)==0{self.next_edit=now+Duration::from_secs(120);self.send_background(Job::SyncEdits,ctx);return;}ctx.request_repaint_after(self.next_edit.saturating_duration_since(now));}
   if self.auto_sync&&self.pending.iter().any(|p|matches!(p.status.as_str(),"PENDING"|"ERROR"))&&self.confirm.is_none(){
-   if Instant::now()>=self.next_sync{self.next_sync=Instant::now()+Duration::from_secs(120);self.send_background(Job::SyncPending,ctx);return;}else{ctx.request_repaint_after(self.next_sync.saturating_duration_since(Instant::now()));}
+   if Instant::now()>=self.next_sync&&lane_wait(RequestClass::Upload)==0{self.next_sync=Instant::now()+Duration::from_secs(120);self.send_background(Job::SyncPending,ctx);return;}else{ctx.request_repaint_after(self.next_sync.saturating_duration_since(Instant::now()));}
   }
+  if auto_wait()>0{return}
   if !device&&self.catalog_refresh&&self.report_refresh&&self.profile.as_ref().is_some_and(|p|p.read){self.send(Job::PullBoth(self.product_cursor,self.report_cursor),ctx);return;}
   if !device&&self.catalog_refresh{self.send(Job::Pull(true,self.product_cursor),ctx);return;}
   if !device&&self.report_refresh&&self.profile.as_ref().is_some_and(|p|p.read){self.send(Job::Pull(false,self.report_cursor),ctx);return;}
@@ -1463,7 +1504,11 @@ impl LiveUi{
 // network code as the original GUI. Never exposes device credentials to JS.
 impl LiveUi{
  pub fn web_revision(&self)->u64{self.web_revision}
+ pub fn web_full_progress(&self)->u64{self.full_seen}
  pub fn web_offline(&self)->bool{self.offline}
+ pub fn wifi_fault(&self)->bool{self.offline&&self.network_fault&&self.profile.is_some()&&auto_enabled()&&quota_wait()==0}
+ pub fn wifi_reconnect(&mut self){self.network_failures=0;self.next_device=Instant::now()+Duration::from_secs(5);}
+ fn note_network_failure(&mut self){self.network_fault=true;self.offline=true;self.network_failures=self.network_failures.saturating_add(1);let jitter=u64::from(uuid::Uuid::new_v4().as_bytes()[0]%16);self.next_device=Instant::now()+Duration::from_secs(reconnect_delay(self.network_failures,self.background,jitter));}
  pub fn archive_revisions(&self)->(u64,u64){(self.archive_revision,self.log_revision)}
  pub fn web_owner_uid(&self)->Option<String>{if crate::device::ever_owner()&&(!self.offline||crate::device::identity().and_then(|i|i.cached_age()).is_ok()){self.profile.as_ref().filter(|p|p.role=="device").map(|p|p.username.clone())}else{None}}
  pub fn owner_archive_activated(&mut self){if !auto_enabled(){return}self.read_audit_due=true;self.next_log_read=Instant::now();self.next_read=Instant::now();}
@@ -1533,3 +1578,10 @@ impl LiveUi{
 }
 
 #[cfg(test)]mod export_refresh_tests{use super::*;#[test]fn export_pull_commits_only_after_final_page(){let d=tempfile::tempdir().unwrap();let mut c=crate::cache::Cache::at(d.path().join("cache.db")).unwrap();let row=|seq,id|json!({"change_seq":seq,"report":{"report_id":id},"images":[]});c.apply("u",false,0,1,false,&[row(1,"old")]).unwrap();let r=pull_export_reports(&mut c,"u",|a|if a==1{Ok(Page{changes:vec![row(2,"new")],cursor:2,more:true,sku_source:Value::Null})}else{Err("NETWORK_UNAVAILABLE: test".into())});assert!(r.is_err());assert_eq!(c.report_snapshot("u").unwrap().0,1);let (seq,rows)=pull_export_reports(&mut c,"u",|a|if a==1{Ok(Page{changes:vec![row(2,"new")],cursor:2,more:true,sku_source:Value::Null})}else{Ok(Page{changes:vec![json!({"change_seq":3,"deleted":true,"report":{"report_id":"old"}})],cursor:3,more:false,sku_source:Value::Null})}).unwrap();assert_eq!(seq,3);assert_eq!(rows.len(),1);assert_eq!(rows[0]["report_id"],"new");}}
+
+fn reconnect_delay(failures:u32,background:bool,jitter:u64)->u64{let cap=if background{900}else{300};let exponential=60u64.saturating_mul(1u64<<failures.saturating_sub(1).min(4));exponential.saturating_add(jitter.min(15)).min(cap)}
+#[cfg(test)]mod pfd227_reconnect_tests{use super::*;#[test]fn bounded_backoff(){assert_eq!(reconnect_delay(1,false,0),60);assert_eq!(reconnect_delay(2,false,0),120);assert_eq!(reconnect_delay(3,false,15),255);assert_eq!(reconnect_delay(100,false,15),300);assert_eq!(reconnect_delay(100,true,15),900);}}
+
+#[cfg(test)]mod pfd227_scheduler_tests{use super::*;#[test]fn independent_rolling_lanes_and_total_budget(){let t=Instant::now();let mut s=Scheduler::default();for _ in 0..120{s.reserve(RequestClass::Regular,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Regular,t),3600);assert_eq!(s.wait(RequestClass::Bootstrap,t),0);assert_eq!(s.wait(RequestClass::Upload,t),0);for _ in 0..360{s.reserve(RequestClass::Bootstrap,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Bootstrap,t),3600);for _ in 0..120{s.reserve(RequestClass::Upload,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Upload,t),3600);assert_eq!(s.wait(RequestClass::Manual,t),0);assert_eq!(s.wait(RequestClass::Upload,t+Duration::from_secs(3600)),0);}}
+
+#[cfg(test)]mod adaptive_pacing_tests{use super::*;#[test]fn increases_for_slow_large_transfers_and_recovers_with_success(){let mut s=Scheduler::default();assert_eq!(s.spacing(RequestClass::Bootstrap),Duration::from_secs(1));for _ in 0..12{s.observe(Duration::from_secs(20),12_000_000,true)}assert!(s.spacing(RequestClass::Bootstrap)>Duration::from_secs(3));for _ in 0..20{s.observe(Duration::from_secs(2),0,false)}assert!(s.spacing(RequestClass::Regular)<=Duration::from_secs(5));assert_eq!(s.spacing(RequestClass::Manual),Duration::from_millis(250));for _ in 0..40{s.observe(Duration::from_millis(300),2000,true)}assert!(s.spacing(RequestClass::Regular)<=Duration::from_millis(1010));}}

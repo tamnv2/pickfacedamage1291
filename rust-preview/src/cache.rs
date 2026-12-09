@@ -1,5 +1,6 @@
 use rusqlite::{Connection,params};
-use serde_json::Value;
+use serde_json::{Value,json};
+use sha2::{Digest,Sha256};
 use std::{collections::BTreeMap,path::PathBuf,time::Duration};
 type R<T>=Result<T,String>;
 fn err(e:impl std::fmt::Display)->String{e.to_string()}
@@ -31,6 +32,32 @@ impl Cache{
  fn scoped_reports(&self,uid:&str)->R<BTreeMap<String,Value>>{let days=self.report_days(uid)?;let mut rows=self.load(uid,1)?;rows.retain(|_,r|in_report_range(r,days));Ok(rows)}
  pub fn report_snapshot(&self,uid:&str)->R<(u64,bool,BTreeMap<String,Value>)>{let (cursor,complete)=self.position(uid,1)?;Ok((cursor,complete,self.scoped_reports(uid)?))}
  pub fn snapshot(&self,uid:&str,read:bool)->R<Snapshot>{let (pc,pp)=self.position(uid,0)?;let (rc,rp)=if read{self.position(uid,1)?}else{(0,false)};Ok(Snapshot{products:self.load(uid,0)?,reports:if read{self.scoped_reports(uid)?}else{BTreeMap::new()},product_cursor:pc,report_cursor:rc,products_complete:pp,reports_complete:rp})}
+ // Replace only proven stale report cache entries, not pending outbox, images,
+ // history, products or reports outside the current requested range.
+ pub fn reconcile_reports(&mut self,uid:&str,expected_local:u64,days:u32,state:&Value,rows:&[Value])->R<()>{
+  let cursor=state["cursor"].as_u64().ok_or("Cursor đối soát không hợp lệ")?;
+  if state["schema"]!=1||state["days"].as_u64()!=Some(u64::from(days))||state["count"].as_u64()!=Some(rows.len() as u64){return Err("Metadata đối soát không hợp lệ".into())}
+  let mut verified=BTreeMap::new();let mut seqs=Vec::new();
+  for x in rows{let n=x["change_seq"].as_u64().filter(|n|*n<=cursor).ok_or("Sequence đối soát không hợp lệ")?;
+   let mut r=x["report"].clone();let id=r["report_id"].as_str().filter(|s|!s.is_empty()).ok_or("Thiếu ID đối soát")?.to_owned();
+   if x["deleted"]==true||r["sku"]=="__DELETED__"||!r.is_object()||!x["images"].is_array()||!in_report_range(&r,days){return Err("Phiếu đối soát ngoài phạm vi".into())}
+   r["_images"]=x["images"].clone();if verified.insert(id,r).is_some(){return Err("Trùng ID đối soát".into())}if n>0{seqs.push(n);}
+  }
+  if state["digest"].as_str()!=Some(report_digest(&verified)?.as_str()){return Err("Hash ảnh chụp nguồn không khớp".into())}
+  let t=self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(err)?;
+  let current:u64=t.query_row("SELECT COALESCE((SELECT seq FROM cursor WHERE uid=?1 AND kind=1),0)",params![uid],|r|r.get(0)).map_err(err)?;
+  let current_days:u32=t.query_row("SELECT COALESCE((SELECT days FROM sync_scope WHERE uid=?1),0)",params![uid],|r|r.get(0)).map_err(err)?;
+  if current!=expected_local||current_days!=days{return Err("Cache đã đổi từ phiên khác; đối soát lại".into())}
+  let mut absent=vec![];
+  {let mut q=t.prepare("SELECT id,body FROM cache WHERE uid=?1 AND kind=1").map_err(err)?;let mut old=q.query(params![uid]).map_err(err)?;while let Some(x)=old.next().map_err(err)?{let id:String=x.get(0).map_err(err)?;if verified.contains_key(&id){continue}let body:String=x.get(1).map_err(err)?;let r:Value=serde_json::from_str(&body).map_err(err)?;if in_report_range(&r,days){absent.push(id);}}}
+  for id in absent{t.execute("DELETE FROM cache WHERE uid=?1 AND kind=1 AND id=?2",params![uid,id]).map_err(err)?;}
+  for (id,r) in &verified{t.execute("INSERT INTO cache(uid,kind,id,body) VALUES (?1,1,?2,?3) ON CONFLICT(uid,kind,id) DO UPDATE SET body=excluded.body",params![uid,id,r.to_string()]).map_err(err)?;}
+  t.execute("DELETE FROM report_seen WHERE uid=?1",params![uid]).map_err(err)?;
+  t.execute("INSERT INTO report_coverage(uid,all_through) VALUES (?1,?2) ON CONFLICT(uid) DO UPDATE SET all_through=excluded.all_through",params![uid,if days==0{cursor}else{0}]).map_err(err)?;
+  if days!=0{for n in seqs{t.execute("INSERT OR IGNORE INTO report_seen(uid,seq) VALUES (?1,?2)",params![uid,n]).map_err(err)?;}}
+  t.execute("INSERT INTO cursor(uid,kind,seq,complete) VALUES (?1,1,?2,1) ON CONFLICT(uid,kind) DO UPDATE SET seq=excluded.seq,complete=1",params![uid,cursor]).map_err(err)?;
+  t.commit().map_err(err)
+ }
  pub fn apply(&mut self,uid:&str,products:bool,after:u64,cursor:u64,more:bool,rows:&[Value])->R<()>{
   self.apply_pages(uid,&[(products,after,cursor,more,rows)])
  }
@@ -69,3 +96,32 @@ impl Cache{
 
 pub fn in_report_range(r:&Value,days:u32)->bool{if days==0{return true}let tz=chrono::FixedOffset::east_opt(7*3600).unwrap();let now=chrono::Utc::now().with_timezone(&tz).date_naive();let cutoff=now-chrono::Duration::days(i64::from(days)-1);r["created_at"].as_str().and_then(|s|chrono::DateTime::parse_from_rfc3339(s).ok()).map_or(true,|d|d.with_timezone(&tz).date_naive()>=cutoff)}
 #[cfg(test)]mod range_tests{use super::*;use serde_json::json;#[test]fn range_reset_keeps_rows_and_advances_skip(){let d=tempfile::tempdir().unwrap();let mut c=Cache::at(d.path().join("db")).unwrap();let old=json!({"change_seq":1,"report":{"report_id":"old","created_at":"2020-01-01T00:00:00Z"},"images":[]});c.apply("a",false,0,1,false,&[old]).unwrap();c.set_report_days("a",30).unwrap();assert_eq!(c.position("a",1).unwrap(),(1,true));c.apply("a",false,1,2,false,&[json!({"change_seq":2,"skip_cache":true})]).unwrap();assert!(c.report_snapshot("a").unwrap().2.is_empty());c.set_report_days("a",0).unwrap();assert_eq!(c.position("a",1).unwrap(),(0,false));assert_eq!(c.report_snapshot("a").unwrap().2.len(),1);assert_eq!(c.report_known("a",0).unwrap(),json!([[1,1]]));c.apply("a",false,0,2,false,&[json!({"change_seq":1,"skip_cache":true}),json!({"change_seq":2,"report":{"report_id":"new","created_at":"2020-01-02T00:00:00Z"},"images":[]})]).unwrap();assert_eq!(c.report_snapshot("a").unwrap().2.len(),2);assert_eq!(c.report_known("a",2).unwrap(),json!([]));}}
+
+fn digest_text(v:&Value)->String{match v{Value::String(s)=>s.clone(),Value::Number(n)=>n.to_string(),Value::Bool(b)=>b.to_string(),_=>String::new()}}
+pub fn report_digest(rows:&BTreeMap<String,Value>)->R<String>{
+ const FIELDS:[&str;15]=["report_id","occurred_date","hour","minute","shift","sku","product_name","location","quantity","base_unit","created_at","created_by","version","updated_at","updated_by"];
+ let mut ordered=rows.iter().collect::<Vec<_>>();ordered.sort_by(|(a,_),(b,_)|a.encode_utf16().cmp(b.encode_utf16()));
+ let canonical=ordered.into_iter().map(|(_,r)|{
+  let fields=FIELDS.iter().map(|k|digest_text(&r[*k])).collect::<Vec<_>>();
+  let images=r["_images"].as_array().into_iter().flatten().map(|im|["sequence","url","file_id","sha256"].iter().map(|k|digest_text(&im[*k])).collect::<Vec<_>>()).collect::<Vec<_>>();
+  json!([fields,images])
+ }).collect::<Vec<_>>();
+ Ok(format!("{:x}",Sha256::digest(serde_json::to_vec(&canonical).map_err(err)?)))
+}
+#[cfg(test)]mod reconcile_tests{use super::*;
+ #[test]fn reconcile_reset_only_report_cache_and_reject_stale_snapshot(){
+  let d=tempfile::tempdir().unwrap();let mut c=Cache::at(d.path().join("db")).unwrap();
+  let old=json!({"change_seq":10,"report":{"report_id":"old","sku":"10000001","quantity":1},"images":[]});
+  c.apply("a",false,0,10,false,&[old]).unwrap();c.apply("b",false,0,1,false,&[json!({"change_seq":1,"report":{"report_id":"other"},"images":[]})]).unwrap();
+  c.apply("a",true,0,1,false,&[json!({"change_seq":1,"sku":"10000001"})]).unwrap();
+  let row=json!({"change_seq":2,"report":{"report_id":"new","sku":"10000001","quantity":3},"images":[]});
+  let mut body=row["report"].clone();body["_images"]=json!([]);let expected=BTreeMap::from([("new".to_owned(),body)]);
+  let mut state=json!({"schema":1,"days":0,"cursor":2,"count":1,"digest":report_digest(&expected).unwrap()});
+  assert!(c.reconcile_reports("a",9,0,&state,&[row.clone()]).is_err());state["digest"]=json!("wrong");assert!(c.reconcile_reports("a",10,0,&state,&[row.clone()]).is_err());
+  assert!(c.snapshot("a",true).unwrap().reports.contains_key("old"));state["digest"]=json!(report_digest(&expected).unwrap());
+  c.reconcile_reports("a",10,0,&state,&[row]).unwrap();assert_eq!(c.position("a",1).unwrap(),(2,true));assert_eq!(c.snapshot("a",true).unwrap().reports,expected);assert_eq!(c.snapshot("a",true).unwrap().products.len(),1);assert!(c.snapshot("b",true).unwrap().reports.contains_key("other"));
+ }
+ #[test]fn canonical_cross_language(){let r=json!({"report_id":"a","sku":"10000001","quantity":3,"version":2,"product_name":"Hàng mẫu","_images":[{"sequence":1,"file_id":"x","sha256":"a".repeat(64),"url":"https://example.invalid/x"}]});
+ let canonical=json!([[["a","","","","","10000001","Hàng mẫu","","3","","","","2","",""],[["1","https://example.invalid/x","x","a".repeat(64)]]]]);
+ let expected=format!("{:x}",Sha256::digest(serde_json::to_vec(&canonical).unwrap()));assert_eq!(report_digest(&BTreeMap::from([("a".into(),r)])).unwrap(),expected);}
+}

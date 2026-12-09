@@ -313,6 +313,7 @@ function deviceV210Dispatch_(request){
  if(op==='owner_trash_purge')return pfd214OwnerPurge_(d,p);
  if(op==='local_sync_v218')return pfd218LocalSync_(d,p);
  if(op==='full_sync_preflight_v222')return pfd222Preflight_(d,p);
+ if(op==='report_snapshot_v227')return pfd227ReportSnapshot_(d,p);
  if(op==='log_page_v218')return pfd218LogPage_(d,p);
  if(op==='usage_snapshot_v218')return pfd218UsageUpsert_(d,p);
  if(op==='audit_view_v217')return withGatewayLockV2_(()=>{const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);deviceV213RequireHistory_(deviceV210Read_(d.device_id));return pfd217AuditView_(p);});
@@ -329,7 +330,8 @@ function deviceV210Dispatch_(request){
   case 'pull_changes':return withGatewayLockV2_(()=>pullReportChangesV1410_(p));
   case 'pull_products':return withGatewayLockV2_(()=>pullProductsV140_(p));
   case 'sku_source_status':return {sku_source:pfd214SkuMeta_()};
-  case 'get_image':verifyFixedResources_();return getImage_(String(p.file_id||''),p.include_modified===true);
+  case 'get_image':return getImage_(String(p.file_id||''),p.include_modified===true);
+  case 'get_images_batch_v227':return pfd227GetImagesBatch_(auth,p);
   case 'list_audit':return withGatewayLockV2_(()=>{deviceV210AssertApproved_(auth);deviceV213RequireHistory_(deviceV210Read_(d.device_id));verifyFixedResources_();return listAuditV140_(p);});
   case 'append_audit':{
    // Client telemetry may not forge business or owner events.
@@ -343,3 +345,59 @@ function deviceV210Dispatch_(request){
   default:throw Error('DEVICE_OPERATION_DENIED');
  }
 }
+
+ // PFD-021: one request, bounded original-byte budget. Device dispatch verifies
+ // the fixed resources and the credential before reaching this read-only helper.
+ function pfd227GetImagesBatch_(auth,p){
+  const items=p.items,normalLimit=4000000,hardLimit=40*1024*1024,delta=p.delta===true;
+  if(!Array.isArray(items)||items.length<1||items.length>10)throw Error('IMAGE_BATCH_INVALID');
+  const seen=new Set();
+  let planned=0;
+  for(const x of items){
+   if(!x||typeof x.file_id!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(x.file_id)||seen.has(x.file_id)||
+      (!(delta&&x.size==null)&&(!Number.isSafeInteger(x.size)||x.size<1||x.size>hardLimit))||
+      (x.modified!=null&&(!Number.isSafeInteger(x.modified)||x.modified<0))||
+      (x.sha256!=null&&x.sha256!==''&&(typeof x.sha256!=='string'||!/^[0-9a-f]{64}$/i.test(x.sha256))))throw Error('IMAGE_BATCH_INVALID');
+   seen.add(x.file_id);planned+=x.size||0;
+  }
+  const limit=items.length===1?hardLimit:normalLimit;
+  if(!delta&&planned>limit)throw Error('IMAGE_BATCH_TOO_LARGE');
+  let used=0,served=0;
+  const results=[];
+  for(const x of items){
+   // A device revoked while the batch is running cannot read the remaining files.
+   deviceV210AssertApproved_(auth);
+   let result={file_id:x.file_id,status:'error',error_code:'IMAGE_READ_FAILED'};
+   try{
+    const file=DriveApp.getFileById(x.file_id);
+    assertHasParent_(file,CFG.IMAGE_FOLDER_ID,'Ảnh hư hỏng');
+    const size=file.getSize(),modified=file.getLastUpdated().getTime();
+    if(!Number.isSafeInteger(size)||size<1||size>hardLimit||(x.size!=null&&size!==x.size)||(x.modified!=null&&modified!==x.modified)){
+     result.error_code='IMAGE_METADATA_CHANGED';
+    }else if(size>limit-used&&!(delta&&served===0&&used===0)){
+     result=delta?{file_id:x.file_id,status:'deferred'}:{file_id:x.file_id,status:'error',error_code:'IMAGE_BATCH_BYTE_LIMIT'};
+    }else{
+     const blob=file.getBlob(),bytes=blob.getBytes();
+     // Recheck metadata and exact bytes after reading; never trust client sizes.
+     if(bytes.length!==size||file.getSize()!==size||file.getLastUpdated().getTime()!==modified){
+      result.error_code='IMAGE_METADATA_CHANGED';
+     }else{
+      assertHasParent_(file,CFG.IMAGE_FOLDER_ID,'Ảnh hư hỏng');
+      const sha256=sha256BytesV140_(bytes);
+      if(x.sha256&&sha256!==x.sha256.toLowerCase()){
+       result.error_code='IMAGE_HASH_CHANGED';
+      }else{
+       deviceV210AssertApproved_(auth);
+       used+=size;served++;
+       result={file_id:x.file_id,status:'ok',size,modified,sha256,mime_type:blob.getContentType()||'application/octet-stream',data_base64:Utilities.base64Encode(bytes)};
+      }
+     }
+    }
+   }catch(e){
+    // Do not mask device revocation or quota errors as a retryable per-file miss.
+    if(/DEVICE_REVOKED|quota|rate.?limit|too many|resource.exhausted|limit exceeded|service invoked/i.test(String(e&&e.message||e)))throw e;
+   }
+   results.push(result);
+  }
+  return {schema:1,items:results,original_bytes:used};
+ }
