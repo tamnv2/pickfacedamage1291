@@ -92,3 +92,20 @@ jobs:
       - run: node --test tools/rust-v2-gateway.test.mjs tools/device-v210.test.mjs tools/legacy-coexistence.test.mjs tools/sku-source-v214.test.mjs tools/read-views-v217.test.mjs tools/local-sync-v218.test.mjs tools/full-sync-v222.test.mjs tools/pfd017-v223.test.mjs tools/pfd018-v224.test.mjs
 
       - run: python3 tools/project_memory_guard.py
+      - name: Checkout exact v2.2.5 Gateway source for new comparison only
+        uses: actions/checkout@v4
+        with:
+          repository: tamnv2/pickfacedamage1291
+          ref: b99e057cef59c94ffd8a289014f3408bb428bae6
+          path: .pfd225-baseline
+          persist-credentials: false
+      - name: Measure synthetic 750 reports and 780 images on both Gateway versions
+        env:
+          PFD225_SOURCE: .pfd225-baseline/apps-script/GoogleGateway
+          PFD227_USAGE_OUTPUT: pfd227-usage-comparison.json
+        run: node --test --test-name-pattern='PFD227 synthetic 750 reports 780 images' tools/device-v210.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfd227-usage-comparison
+          path: pfd227-usage-comparison.json
+          if-no-files-found: error

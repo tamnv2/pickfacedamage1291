@@ -6,7 +6,7 @@
   "pr": 32,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E166",
+  "last_checkpoint": "PFD-001-E167",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2565,6 +2565,27 @@
         "rust-preview/src/full_sync.rs",
         "tools/full-sync-v222.test.mjs"
       ]
+    },
+    {
+      "id": "PFD-001-E167",
+      "date_vn": "2026-12-09",
+      "topic": "Exact-source synthetic usage comparison and lightweight image progress IPC",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Added same-adapter comparison of exact published v2.2.5 Gateway source against candidate, 750 synthetic reports / 780 synthetic images plus incremental 40-image case. Actual dispatcher/handler execution verifies content and counts requests, validation, blob reads and JSON bytes; does not assert real quota or company-device usage.",
+        "Image progress now uses small dedicated IPC instead of rebuilding and cloning complete report/product snapshots on every batch, with status labels for new operations; unchanged transfer state not reserialized to UI on each revision.",
+        "E167 checks pending; no deployment/publication."
+      ],
+      "next_action": "Verify E167 exact CI and usage comparison, inspect actual benchmark numbers and any regressions, complete field/operational gate before official release.",
+      "evidence": [
+        "tools/device-v210.test.mjs",
+        ".github/workflows/pfd021-gateway-check.yml",
+        "rust-preview/src/live.rs",
+        "rust-preview/src/webview.rs",
+        "rust-preview/ui/runtime.js"
+      ]
     }
   ],
   "resume": {
@@ -2610,7 +2631,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Verify E166 source-digest parity, cache repair, snapshot permissions and build; compare 750/780 fixture and operational performance; no production deployment before mandatory gates."
+      "Verify E167 exact CI and usage comparison, inspect actual benchmark numbers and any regressions, complete field/operational gate before official release."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"

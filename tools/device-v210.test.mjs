@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-function fake(){
+function fake(source=fs.readFileSync('apps-script/GoogleGateway/DeviceV210.gs','utf8')){
  const props=new Map(),audit=[],calls=[];
  let lock=false;
  const c=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)??null,setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k),getKeys:()=>[...props.keys()]})},
@@ -18,7 +18,7 @@ function fake(){
   rustEditReportV2_:(a,p)=>{calls.push({a,p});return {updated_by:a.uid}},
   rustCommitCatalogV2_:(a,p)=>{calls.push({a,p});return {updated_by:a.uid}},
  });
- vm.runInContext(fs.readFileSync('apps-script/GoogleGateway/DeviceV210.gs','utf8'),c);
+ vm.runInContext(source,c);
  const a={device_id:'pc-'+'a'.repeat(32),secret:'b'.repeat(64)},b={device_id:'pc-'+'c'.repeat(32),secret:'d'.repeat(64)},nonce='e'.repeat(64);
  const run=(device,operation,payload={})=>c.deviceV210Dispatch_({device,operation,payload});
  const elevate=()=>run(a,'owner_start',{username:'admin',password:'synthetic-test',session_nonce:nonce});
@@ -249,4 +249,59 @@ test('PFD021 incremental batch resolves unknown size server side, defers over bu
  const a=run(['a','b','outside']);assert.equal(a.original_bytes,2100000);assert.equal(a.items[0].status,'ok');assert.equal(a.items[1].status,'deferred');assert.equal(a.items[2].status,'error');assert.deepEqual(seen,['a']);
  const b=run(['large','a']);assert.equal(b.original_bytes,5000000);assert.equal(b.items[0].status,'ok');assert.equal(b.items[1].status,'deferred');assert.deepEqual(seen,['a','large']);
  assert.throws(()=>f.run(f.a,'get_images_batch_v227',{items:[{file_id:'a'}]}),/IMAGE_BATCH_INVALID/);
+});
+
+test('PFD227 synthetic 750 reports 780 images baseline versus candidate',{skip:!process.env.PFD225_SOURCE},()=>{
+ // Both actual Gateway dispatchers and image handlers run against the same
+ // isolated in-memory Drive adapter. No Apps Script, Google API or live data.
+ const reports=Array.from({length:750},(_,i)=>({id:'fixture-'+i,images:i<30?[i,750+i]:[i]}));
+ const ids=reports.flatMap(r=>r.images);
+ assert.equal(ids.length,780);assert.equal(new Set(ids).size,780);
+ const files=new Map(ids.map(i=>{
+  const size=i%195===0?5000000:120000+(i*7919)%760000;
+  return ['fixture-'+i,{i,size,modified:123,sha256:crypto.createHash('sha256').update(Buffer.alloc(size,i%251)).digest('hex')}];
+ }));
+ const inputs=[...files].map(([file_id,m])=>({file_id,size:m.size,modified:m.modified,sha256:m.sha256}));
+ const originalBytes=inputs.reduce((n,x)=>n+x.size,0);
+ function make(root){
+  const source=fs.readFileSync(root+'/DeviceV210.gs','utf8'),code=fs.readFileSync(root+'/Code.gs','utf8');
+  const start=code.indexOf('function getImage_('),end=code.indexOf('\nfunction syncReport_(',start);
+  assert.ok(start>=0&&end>start);
+  const f=fake(source);f.run(f.a,'enroll');f.elevate();f.set(f.a,'approved');
+  const count={requests:0,fixed_resource_checks:0,blob_reads:0,metadata_reads:0,parent_checks:0,response_bytes:0};
+  f.c.CFG={IMAGE_FOLDER_ID:'fixture-root'};f.c.verifyFixedResources_=()=>count.fixed_resource_checks++;
+  f.c.assertHasParent_=(file,parent)=>{assert.equal(parent,'fixture-root');assert.ok(files.has(file.id));count.parent_checks++};
+  f.c.DriveApp={getFileById:id=>{const m=files.get(id);if(!m)throw Error('unknown fixture');return {id,getId:()=>id,getName:()=>id+'.jpg',getSize:()=>{count.metadata_reads++;return m.size},getLastUpdated:()=>{count.metadata_reads++;return new Date(m.modified)},getBlob:()=>{count.blob_reads++;return {getBytes:()=>Buffer.alloc(m.size,m.i%251),getContentType:()=> 'image/jpeg'}}}}};
+  f.c.sha256BytesV140_=b=>crypto.createHash('sha256').update(b).digest('hex');f.c.Utilities.base64Encode=b=>Buffer.from(b).toString('base64');
+  vm.runInContext(code.slice(start,end),f.c);
+  const call=(op,p)=>{count.requests++;const v=f.run(f.a,op,p);count.response_bytes+=Buffer.byteLength(JSON.stringify(v));return v};
+  return {call,count};
+ }
+ const verify=(r,id)=>{const m=files.get(id);assert.equal(r.file_id,id);assert.equal(r.modified,m.modified);const body=Buffer.from(r.data_base64,'base64');assert.equal(body.length,m.size);assert.equal(crypto.createHash('sha256').update(body).digest('hex'),m.sha256)};
+ const baseline=make(process.env.PFD225_SOURCE),candidate=make('apps-script/GoogleGateway');
+ const start=performance.now();
+ for(const x of inputs)verify(baseline.call('get_image',{file_id:x.file_id,include_modified:true}),x.file_id);
+ const baseline_ms=performance.now()-start;
+ const batches=[];let batch=[],bytes=0;
+ for(const x of inputs){if(batch.length&&(batch.length===10||bytes+x.size>4000000)){batches.push(batch);batch=[];bytes=0}batch.push(x);bytes+=x.size;if(x.size>4000000){batches.push(batch);batch=[];bytes=0}}
+ if(batch.length)batches.push(batch);
+ const startNew=performance.now(),completed=new Set();
+ for(const items of batches){
+  const r=candidate.call('get_images_batch_v227',{items});assert.equal(r.items.length,items.length);
+  for(const item of r.items){assert.equal(item.status,'ok');assert.ok(!completed.has(item.file_id));verify(item,item.file_id);completed.add(item.file_id)}
+ }
+ const candidate_ms=performance.now()-startNew;
+ assert.equal(completed.size,780);assert.equal(baseline.count.blob_reads,780);assert.equal(candidate.count.blob_reads,780);
+ assert.equal(baseline.count.fixed_resource_checks,1560);assert.equal(candidate.count.fixed_resource_checks,candidate.count.requests);
+ const reduction=1-candidate.count.requests/baseline.count.requests;assert.ok(reduction>=0.30);
+ const delta=make('apps-script/GoogleGateway');let pending=inputs.slice(-40),deltaComplete=new Set();
+ while(pending.length){
+  const r=delta.call('get_images_batch_v227',{delta:true,items:pending.slice(0,10).map(x=>({file_id:x.file_id,sha256:x.sha256}))});
+  let n=0;for(const item of r.items){if(item.status==='deferred')continue;assert.equal(item.status,'ok');assert.ok(!deltaComplete.has(item.file_id));verify(item,item.file_id);deltaComplete.add(item.file_id);n++}
+  assert.ok(n>0);pending=pending.filter(x=>!deltaComplete.has(x.file_id));
+ }
+ assert.equal(deltaComplete.size,40);assert.equal(delta.count.blob_reads,40);
+ const result={schema:1,scope:'same_mock_drive_adapter_exact_gateway_source',reports:750,images:780,original_bytes:originalBytes,baseline:{...baseline.count,in_memory_ms:Math.round(baseline_ms)},candidate:{...candidate.count,in_memory_ms:Math.round(candidate_ms)},delta_40:delta.count,request_reduction_pct:Math.round(reduction*10000)/100,live_writes:false,limitations:'No network latency, real Google quota/billing, local disk, or physical device resource measurement. Mock transport response sizes are JSON before HTTP compression.'};
+ console.log('PFD227_USAGE_BENCHMARK '+JSON.stringify(result));
+ if(process.env.PFD227_USAGE_OUTPUT)fs.writeFileSync(process.env.PFD227_USAGE_OUTPUT,JSON.stringify(result,null,2)+'\n');
 });

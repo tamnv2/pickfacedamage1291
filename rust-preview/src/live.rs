@@ -871,7 +871,7 @@ impl LiveUi{
   if logs{self.next_log_read=Instant::now();}self.next_read=Instant::now();
  }
  fn tick_reads(&mut self,ctx:&egui::Context){
-  let progress=self.full_progress.load(std::sync::atomic::Ordering::Relaxed);if self.full_running&&progress!=self.full_seen{self.full_seen=progress;self.web_revision=self.web_revision.wrapping_add(1);}
+  let progress=self.full_progress.load(std::sync::atomic::Ordering::Relaxed);if self.full_running&&progress!=self.full_seen{self.full_seen=progress;}
   let answer=self.read_worker.as_ref().map(|(_,rx)|rx.try_recv());
   match answer{
    Some(Ok((req,result)))=>{
@@ -1493,6 +1493,7 @@ impl LiveUi{
 // network code as the original GUI. Never exposes device credentials to JS.
 impl LiveUi{
  pub fn web_revision(&self)->u64{self.web_revision}
+ pub fn web_full_progress(&self)->u64{self.full_seen}
  pub fn web_offline(&self)->bool{self.offline}
  pub fn wifi_fault(&self)->bool{self.offline&&self.network_fault&&self.profile.is_some()&&auto_enabled()&&quota_wait()==0}
  pub fn wifi_reconnect(&mut self){self.network_failures=0;self.next_device=Instant::now()+Duration::from_secs(5);}
