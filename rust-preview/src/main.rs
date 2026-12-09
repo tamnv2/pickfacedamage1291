@@ -19,6 +19,7 @@ mod tray;
 mod icon_art;
 mod design;
 #[cfg(all(windows,feature="webview"))]mod webview;
+#[cfg(any(test,all(windows,feature="webview")))]mod wifi_reminder;
 use eframe::egui;
 use std::{sync::mpsc,time::{Duration,Instant}};
 fn main() -> eframe::Result<()> {

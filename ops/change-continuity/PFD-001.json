@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E157",
+  "last_checkpoint": "PFD-001-E158",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2394,6 +2394,26 @@
         "rust-preview/ui/runtime-shell.html",
         "rust-preview/Cargo.toml"
       ]
+    },
+    {
+      "id": "PFD-001-E158",
+      "date_vn": "2026-12-09",
+      "topic": "Office reminder candidate and fix transport compile regression",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "E157 Gateway PASS; Windows compile failed E0614 (3 obsolete client dereferences); corrected those references.",
+        "Added local SSID/profile configuration, 30/60/90/120 consent reminder, ordinary existing Windows WLAN profile connect, timer and strict SSID parser tests. Private network names not committed. No policy override.",
+        "Actual Windows WLAN behavior, exact CI, benchmark and remaining synchronization gates are unverified; do not release."
+      ],
+      "next_action": "Complete incremental batch queue, persisted bootstrap/resume, delta reconciliation and scheduler budgets; verify exact Windows CI, regression, actual authorized Wi-Fi/profile and measured benchmark before deployment or publication.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48207905446",
+        "rust-preview/src/wifi_reminder.rs",
+        "rust-preview/src/webview.rs",
+        "rust-preview/ui/runtime.js"
+      ]
     }
   ],
   "resume": {
@@ -2438,7 +2458,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Complete compliant Office reminder, incremental batch queue, persisted bootstrap/resume, delta reconciliation and scheduler budgets; verify exact Windows CI, regression and benchmark before deployment or publication."
+      "Complete incremental batch queue, persisted bootstrap/resume, delta reconciliation and scheduler budgets; verify exact Windows CI, regression, actual authorized Wi-Fi/profile and measured benchmark before deployment or publication."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
