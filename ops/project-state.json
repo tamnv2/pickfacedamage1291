@@ -144,7 +144,7 @@
     },
     "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
     "proposed_next_version": "2.2.7",
-    "governance_checkpoint": "PFD-001-E153",
+    "governance_checkpoint": "PFD-001-E154",
     "governance_decision_commit": "6e70b884d2248809618a655799ba602b19a300fc",
     "governance_guard": {
       "run": 48126485312,
@@ -157,7 +157,9 @@
       "run": 47981408063
     },
     "sync_direction": "OWNER_APPROVED_ALL_FIRST_THEN_DELTA_AND_MISSING_IMAGES",
-    "offline_reminder": "OWNER_APPROVED_30_60_90_120_MIN_USER_CONFIRMED_AUTHORIZED_WINDOWS_WIFI_ONLY"
+    "offline_reminder": "OWNER_APPROVED_30_60_90_120_MIN_USER_CONFIRMED_AUTHORIZED_WINDOWS_WIFI_ONLY",
+    "pfd021_approval": "OWNER_APPROVED_IMPLEMENTATION_AND_RELEASE_SUBJECT_TO_GATES",
+    "pfd021_status": "SOURCE_IMPLEMENTATION_PENDING"
   },
   "change_control": {
     "serial_order": [
@@ -167,8 +169,8 @@
       "EXACT_CI_AND_FIELD_EVIDENCE"
     ],
     "must_finish_current_before_next": true,
-    "release_boundary": "Do not merge or publish v2.2.6/PR31/PR22. New clean candidate only after exact CI, business/security regressions and evidence; no new release in governance checkpoint.",
-    "last_checkpoint": "PFD-001-E153"
+    "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout.",
+    "last_checkpoint": "PFD-001-E154"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
@@ -177,10 +179,9 @@
     "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
   ],
   "next_actions": [
-    "Implement OWNER-approved offline reminder and initial all-data then cursor-delta sync; benchmark image request/metadata overhead, retain security.",
-    "Implement PFD-021 from clean main after comprehensive source and workflow audit; proposed version v2.2.7.",
-    "Review #15 and #23 as historical branches before deciding any reusable business-only changes.",
-    "Owner-scoped read-only inventory of Cloud Run and associated costs; no deletion or permission changes.",
-    "Keep v2.2.6 draft unpublished; release metadata mutation unavailable in current connector."
+    "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",
+    "Measure comparable before/after resource and request metrics; exact CI and regression/security tests, then authorized release if gates pass.",
+    "Reconcile image references and scoped logs metadata; verify cloud inventory read-only if authorized access available; no deletion or permission changes.",
+    "Review historical PR #15/#23 for business-only relevance; never merge obsolete network code; keep draft v2.2.6 unpublished."
   ]
 }

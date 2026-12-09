@@ -151,3 +151,8 @@ NEXT ACTION:
 2. Tạo 1 phiếu thử với PNG lớn và kiểm tra ảnh trên Drive + khả năng zoom thực tế.
 3. Đối chiếu log `IMAGE_UPLOAD_OPTIMIZED` để xem dung lượng trước/sau.
 4. Nếu ảnh thực tế đạt chất lượng, giữ cấu hình 2560 px / JPEG 90%.
+
+
+## Latest handover — E154 (09/12/2026)
+
+OWNER approved implementation and release of PFD-021 v2.2.7 after live usage review. Read canonical plan `docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md` including E153 and E154; source not yet changed. Next session must start from main, check state/CI and implement/test/release continuously within scope. Prior PR #31/#22 closed; draft v2.2.6 withdrawn; v2.2.5 remains latest published Rust. Do not treat approved design as done.

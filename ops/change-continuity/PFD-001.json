@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E153",
+  "last_checkpoint": "PFD-001-E154",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2308,6 +2308,27 @@
         "apps-script/GoogleGateway/FullSyncV222.gs",
         "OWNER 2026-12-09"
       ]
+    },
+    {
+      "id": "PFD-001-E154",
+      "date_vn": "2026-12-09",
+      "topic": "OWNER approves all live usage optimization proposals and v2.2.7 implementation/release; handover",
+      "kind": "OWNER_COMMAND",
+      "status": "APPROVED",
+      "owner_approval": true,
+      "facts": [
+        "OWNER explicitly approves all recommendations from the live data/usage review and requests implementation, testing and official release v2.2.7. This is authorization to proceed within the fixed project scope and existing release gates, not evidence of implementation or publication. Keep the withdrawn v2.2.6 draft unpublished. Start from main, not the superseded network branch.",
+        "Bounded image batches max 10 / target 4 MB raw; one lane, second only benchmark-safe; 5/15 minute active/idle checks; adaptive scoped budgets, all-first and delta-only, preserve authorization and durable state.",
+        "Live read-only review completed; detailed metrics private to OWNER; mixed telemetry counters incomplete, image-reference discrepancy and logs inventory unresolved.",
+        "No application code change, build, deploy or new release in this checkpoint."
+      ],
+      "next_action": "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",
+      "evidence": [
+        "OWNER 2026-12-09 approval",
+        "docs/plans/PFD-021_STANDARD_NETWORK_OPTIMIZATION.md",
+        "ops/project-state.json",
+        "docs/handovers/HANDOVER_CURRENT.md"
+      ]
     }
   ],
   "resume": {
@@ -2326,7 +2347,8 @@
       "PFD-018 OWNER requests six enhancements and official v2.2.4 release.",
       "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
       "2026-12-09 definitive standard OS networking, existing Gateway, local-first, no Network Switch/Cloud Run; earlier contradictory approvals superseded.",
-      "E153 OWNER approves offline reminder (30/60/90/120 minutes), user-confirmed approved Windows Wi-Fi connect, first full then delta sync."
+      "E153 OWNER approves offline reminder (30/60/90/120 minutes), user-confirmed approved Windows Wi-Fi connect, first full then delta sync.",
+      "E154 OWNER approved measured-usage recommendations and implementation/official v2.2.7 release subject to release gates."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2350,7 +2372,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "PFD-021 source audit and implementation pending"
+      "PFD-021 approved; source implementation pending; handover"
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
@@ -2362,12 +2384,11 @@
       "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
     ],
     "next_actions": [
-      "Implement OWNER-approved offline reminder and initial all-data then cursor-delta sync; benchmark image request/metadata overhead, retain security.",
-      "Implement PFD-021 from clean main after comprehensive source and workflow audit; proposed version v2.2.7.",
-      "Review #15 and #23 as historical branches before deciding any reusable business-only changes.",
-      "Owner-scoped read-only inventory of Cloud Run and associated costs; no deletion or permission changes.",
-      "Keep v2.2.6 draft unpublished; release metadata mutation unavailable in current connector."
+      "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",
+      "Measure comparable before/after resource and request metrics; exact CI and regression/security tests, then authorized release if gates pass.",
+      "Reconcile image references and scoped logs metadata; verify cloud inventory read-only if authorized access available; no deletion or permission changes.",
+      "Review historical PR #15/#23 for business-only relevance; never merge obsolete network code; keep draft v2.2.6 unpublished."
     ],
-    "release_boundary": "Do not merge or publish v2.2.6/PR31/PR22. New clean candidate only after exact CI, business/security regressions and evidence; no new release in governance checkpoint."
+    "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout."
   }
 }
