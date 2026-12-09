@@ -144,7 +144,7 @@
     },
     "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
     "proposed_next_version": "2.2.7",
-    "governance_checkpoint": "PFD-001-E158",
+    "governance_checkpoint": "PFD-001-E159",
     "governance_decision_commit": "6e70b884d2248809618a655799ba602b19a300fc",
     "governance_guard": {
       "run": 48126485312,
@@ -159,11 +159,21 @@
     "sync_direction": "OWNER_APPROVED_ALL_FIRST_THEN_DELTA_AND_MISSING_IMAGES",
     "offline_reminder": "LOCAL_CONFIG_AND_CONSENT_CANDIDATE_UNVERIFIED",
     "pfd021_approval": "OWNER_APPROVED_IMPLEMENTATION_AND_RELEASE_SUBJECT_TO_GATES",
-    "pfd021_status": "CANDIDATE_NETWORK_REMINDER_AND_BOOTSTRAP_BATCH_UNVERIFIED",
+    "pfd021_status": "CANDIDATE_OFFLINE_RETRY_AND_REMINDER_UNVERIFIED",
     "pfd021_gateway_initial_ci": {
       "sha": "872fb3cbf78bb6b3f0b1fa67d37f4e725ee7b5a4",
       "run": 48207120668,
       "conclusion": "success"
+    },
+    "pfd021_bootstrap_batch_ci": {
+      "sha": "65ae6781d15a9abec6b96131674cca44c0c3c9ce",
+      "run": 48207718883,
+      "conclusion": "gateway_and_windows_jobs_success"
+    },
+    "pfd021_e158_ci": {
+      "sha": "620a82b1c1b73a06639163a5241ca627c6168d43",
+      "run": 48208841322,
+      "conclusion": "gateway_success_windows_in_progress_at_observation"
     }
   },
   "change_control": {
@@ -175,17 +185,17 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout.",
-    "last_checkpoint": "PFD-001-E158"
+    "last_checkpoint": "PFD-001-E159"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
     "Physical Windows field acceptance and before/after resource measurements unverified.",
     "Main still contains optional Wi-Fi and localhost relay code; removal not implemented.",
     "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock.",
-    "PFD-021 initial Gateway code not integrated, tested, deployed or released; Windows benchmark unavailable in local container."
+    "PFD-021 candidate source on branch only; exact final Windows CI and resource comparison incomplete; no deployment or release."
   ],
   "next_actions": [
-    "Complete incremental batch queue, persisted bootstrap/resume, delta reconciliation and scheduler budgets; verify exact Windows CI, regression, actual authorized Wi-Fi/profile and measured benchmark before deployment or publication.",
+    "Complete persisted incremental image queue, bootstrap resume/watermark, delta reconciliation, measured scheduler budgets and comparable Windows benchmark, then all exact CI/release gates.",
     "Complete standard networking cleanup, compliant reminder, incremental batch queue, bootstrap resume and delta reconciliation, scheduler budgets and measured full CI/release gates.",
     "Continue A2/A3 network cleanup and compliant reminder, A4/A6-A9 local-first batch client, scheduling and reconciliation; run exact CI, verify performance and all release gates before deployment/release.",
     "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",

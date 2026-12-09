@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E158",
+  "last_checkpoint": "PFD-001-E159",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2414,6 +2414,26 @@
         "rust-preview/src/webview.rs",
         "rust-preview/ui/runtime.js"
       ]
+    },
+    {
+      "id": "PFD-001-E159",
+      "date_vn": "2026-12-09",
+      "topic": "Bound offline retries and avoid repeated tray reminder activation",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "E156 exact bootstrap batch CI Gateway and Windows jobs passed; E158 Gateway job passed, Windows build/test still in progress at observation.",
+        "Added bounded exponential reconnect backoff with jitter (60s starting, capped 5 min active / 15 min background), no change to authorization or quota gates. Confirmed user action schedules reconnect; tray opens at most once per reminder.",
+        "No final release: incremental image queue, durable bootstrap watermark/reconciliation, measured scheduler and same-machine before/after benchmark remain required."
+      ],
+      "next_action": "Complete persisted incremental image queue, bootstrap resume/watermark, delta reconciliation, measured scheduler budgets and comparable Windows benchmark, then all exact CI/release gates.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48207718883",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48208841322",
+        "rust-preview/src/live.rs",
+        "rust-preview/src/webview.rs"
+      ]
     }
   ],
   "resume": {
@@ -2458,7 +2478,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Complete incremental batch queue, persisted bootstrap/resume, delta reconciliation and scheduler budgets; verify exact Windows CI, regression, actual authorized Wi-Fi/profile and measured benchmark before deployment or publication."
+      "Complete persisted incremental image queue, bootstrap resume/watermark, delta reconciliation, measured scheduler budgets and comparable Windows benchmark, then all exact CI/release gates."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
