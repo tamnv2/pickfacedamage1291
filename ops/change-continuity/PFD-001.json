@@ -6,7 +6,7 @@
   "pr": 32,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E164",
+  "last_checkpoint": "PFD-001-E165",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2530,6 +2530,22 @@
         "rust-preview/src/full_sync.rs",
         "rust-preview/src/live.rs"
       ]
+    },
+    {
+      "id": "PFD-001-E165",
+      "date_vn": "2026-12-09",
+      "topic": "Fix queue serialization without new dependency",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "E164 Gateway PASS; Windows compile failed E0433/E0277 because serde is not a direct crate dependency. Reuse existing serde_json Value with explicit typed parsing/validation; no new dependency, no change to queue schema or approved scope."
+      ],
+      "next_action": "Verify E165 build fix and durable queue, then source reconciliation and realistic synthetic 750/780 workload.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48214317247",
+        "rust-preview/src/full_sync.rs"
+      ]
     }
   ],
   "resume": {
@@ -2575,7 +2591,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Verify new durable queue and lane scheduling, measure realistic synthetic 750/780 workload and investigate idle overhead. Keep release gates, no live publication yet."
+      "Verify E165 build fix and durable queue, then source reconciliation and realistic synthetic 750/780 workload."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"

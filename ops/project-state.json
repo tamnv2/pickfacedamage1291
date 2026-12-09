@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.7",
-    "candidate_ci": "E164_PENDING",
+    "candidate_ci": "E165_PENDING",
     "candidate_sha": null,
     "candidate_run": null,
     "previous_rust_release": {
@@ -144,7 +144,7 @@
     },
     "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
     "proposed_next_version": "2.2.7",
-    "governance_checkpoint": "PFD-001-E164",
+    "governance_checkpoint": "PFD-001-E165",
     "governance_decision_commit": "6e70b884d2248809618a655799ba602b19a300fc",
     "governance_guard": {
       "run": 48126485312,
@@ -218,6 +218,11 @@
         ]
       },
       "field": "NOT_ASSESSED"
+    },
+    "pfd021_e164_ci": {
+      "sha": "9ca07b1dfa705d36e339fba968088544d0b22c5e",
+      "run": 48214317247,
+      "conclusion": "gateway_success_windows_failed_missing_direct_serde_dependency"
     }
   },
   "change_control": {
@@ -229,7 +234,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout.",
-    "last_checkpoint": "PFD-001-E164"
+    "last_checkpoint": "PFD-001-E165"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
@@ -239,7 +244,7 @@
     "PFD-021 candidate source on branch only; exact final Windows CI and resource comparison incomplete; no deployment or release."
   ],
   "next_actions": [
-    "Verify new durable queue and lane scheduling, measure realistic synthetic 750/780 workload and investigate idle overhead. Keep release gates, no live publication yet.",
+    "Verify E165 build fix and durable queue, then source reconciliation and realistic synthetic 750/780 workload.",
     "Complete standard networking cleanup, compliant reminder, incremental batch queue, bootstrap resume and delta reconciliation, scheduler budgets and measured full CI/release gates.",
     "Continue A2/A3 network cleanup and compliant reminder, A4/A6-A9 local-first batch client, scheduling and reconciliation; run exact CI, verify performance and all release gates before deployment/release.",
     "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",

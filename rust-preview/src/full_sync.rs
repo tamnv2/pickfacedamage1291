@@ -163,15 +163,15 @@ fn download_batch_inner(c:&Client,id:&crate::device::Identity,uid:&str,images:&[
 // It can be rebuilt from SQLite at any point; it never replaces the outbox
 // or the authoritative report/trash cache.
 const QUEUE_LIMIT:u64=16*1024*1024;
-#[derive(serde::Serialize,serde::Deserialize)]
 struct ImageQueue{schema:u8,report_cursor:u64,days:u32,trash_version:String,after:String,pending:BTreeMap<String,Value>}
 impl ImageQueue{
  fn load(p:&Path,cursor:u64,days:u32,version:&str)->Option<Self>{
   let m=checked_meta(p).ok()?;if !m.is_file()||m.len()>QUEUE_LIMIT{return None}
-  let q:Self=serde_json::from_slice(&fs::read(p).ok()?).ok()?;
+  let v:Value=serde_json::from_slice(&fs::read(p).ok()?).ok()?;
+  let q=Self{schema:u8::try_from(v["schema"].as_u64()?).ok()?,report_cursor:v["report_cursor"].as_u64()?,days:u32::try_from(v["days"].as_u64()?).ok()?,trash_version:v["trash_version"].as_str()?.to_owned(),after:v["after"].as_str()?.to_owned(),pending:v["pending"].as_object()?.iter().map(|(k,v)|(k.clone(),v.clone())).collect()};
   if q.schema!=1||q.report_cursor!=cursor||q.days!=days||q.trash_version!=version||version.is_empty()||q.pending.iter().any(|(id,v)|!valid_id(id)||id!=val(v,"file_id")){return None}Some(q)
  }
- fn save(&self,p:&Path)->R<()>{let bytes=serde_json::to_vec(self).map_err(err)?;if bytes.len() as u64>QUEUE_LIMIT{return Err("Hàng đợi ảnh vượt giới hạn; giữ dữ liệu local".into())}atomic(p,&bytes)}
+ fn save(&self,p:&Path)->R<()>{let bytes=serde_json::to_vec(&json!({"schema":self.schema,"report_cursor":self.report_cursor,"days":self.days,"trash_version":self.trash_version,"after":self.after,"pending":self.pending})).map_err(err)?;if bytes.len() as u64>QUEUE_LIMIT{return Err("Hàng đợi ảnh vượt giới hạn; giữ dữ liệu local".into())}atomic(p,&bytes)}
  fn select(&self,n:usize)->Vec<Value>{self.pending.iter().filter(|(k,_)|k.as_str()>self.after.as_str()).chain(self.pending.iter().filter(|(k,_)|k.as_str()<=self.after.as_str())).take(n).map(|(_,v)|v.clone()).collect()}
  fn build<'a>(dir:&Path,cursor:u64,days:u32,version:&str,images:impl Iterator<Item=&'a Value>)->R<Self>{
   let mut refs=BTreeMap::<String,Value>::new();
