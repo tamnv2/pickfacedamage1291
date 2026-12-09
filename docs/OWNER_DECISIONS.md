@@ -200,3 +200,7 @@ Status: OWNER_APPROVED / SOURCE_IMPLEMENTATION_PENDING / RELEASE_NOT_PUBLISHED.
 ## 2026-12-09 — E155 PFD-021 continuation
 
 OWNER reaffirmed E154 release authorization subject to all gates and provided the actual Office/PDA SSIDs privately. Retain names in per-device local configuration, not public source or logs. The approved 30/60/90/120-minute reminder and confirmed ordinary Windows profile connection remain the sole allowed network switching behavior; no inferred network permission, no automatic switch-back, no proxy or forced routing.
+
+
+## 2026-12-09 — E160 configurable network roles
+OWNER requests the ability to select and later change which Wi-Fi is internal and which is ordinary Internet. Store locally; do not hardcode private SSIDs, export network names, collect passwords, or change network policy. Use ordinary existing authorized Windows profiles with explicit user consent only.

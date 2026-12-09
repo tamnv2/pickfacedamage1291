@@ -12,7 +12,7 @@
   },
   "working": {
     "branch": "pfd021-v227-standard-network",
-    "pr": 30,
+    "pr": 32,
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "CANCELLED_OWNER_2026_12_09_HISTORY_RETAINED",
     "usage_dashboard_c": "CANCELLED_CLOUD_RUN_DASHBOARD",
@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.7",
-    "candidate_ci": "WINDOWS_AND_GATEWAY_PENDING",
+    "candidate_ci": "E160_PENDING",
     "candidate_sha": null,
     "candidate_run": null,
     "previous_rust_release": {
@@ -144,7 +144,7 @@
     },
     "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
     "proposed_next_version": "2.2.7",
-    "governance_checkpoint": "PFD-001-E159",
+    "governance_checkpoint": "PFD-001-E160",
     "governance_decision_commit": "6e70b884d2248809618a655799ba602b19a300fc",
     "governance_guard": {
       "run": 48126485312,
@@ -157,7 +157,7 @@
       "run": 47981408063
     },
     "sync_direction": "OWNER_APPROVED_ALL_FIRST_THEN_DELTA_AND_MISSING_IMAGES",
-    "offline_reminder": "LOCAL_CONFIG_AND_CONSENT_CANDIDATE_UNVERIFIED",
+    "offline_reminder": "EDITABLE_NETWORK_ROLE_SELECTION_CANDIDATE",
     "pfd021_approval": "OWNER_APPROVED_IMPLEMENTATION_AND_RELEASE_SUBJECT_TO_GATES",
     "pfd021_status": "CANDIDATE_OFFLINE_RETRY_AND_REMINDER_UNVERIFIED",
     "pfd021_gateway_initial_ci": {
@@ -174,6 +174,11 @@
       "sha": "620a82b1c1b73a06639163a5241ca627c6168d43",
       "run": 48208841322,
       "conclusion": "gateway_success_windows_in_progress_at_observation"
+    },
+    "pfd021_e159_ci": {
+      "sha": "ede62e7e16354746b9cfadefe2fe5188f633d2ef",
+      "run": 48209147294,
+      "conclusion": "success"
     }
   },
   "change_control": {
@@ -185,7 +190,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout.",
-    "last_checkpoint": "PFD-001-E159"
+    "last_checkpoint": "PFD-001-E160"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
@@ -195,7 +200,7 @@
     "PFD-021 candidate source on branch only; exact final Windows CI and resource comparison incomplete; no deployment or release."
   ],
   "next_actions": [
-    "Complete persisted incremental image queue, bootstrap resume/watermark, delta reconciliation, measured scheduler budgets and comparable Windows benchmark, then all exact CI/release gates.",
+    "Finish durable delta image reconciliation/bootstrap resume and distinct budgets; exact candidate Windows/Gateway CI and comparative Windows benchmark before release.",
     "Complete standard networking cleanup, compliant reminder, incremental batch queue, bootstrap resume and delta reconciliation, scheduler budgets and measured full CI/release gates.",
     "Continue A2/A3 network cleanup and compliant reminder, A4/A6-A9 local-first batch client, scheduling and reconciliation; run exact CI, verify performance and all release gates before deployment/release.",
     "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",

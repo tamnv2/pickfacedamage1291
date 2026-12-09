@@ -3,10 +3,10 @@
   "change_id": "PFD-001",
   "source_repo": "tamnv2/pickfacedamage1291",
   "working_branch": "pfd021-v227-standard-network",
-  "pr": 30,
+  "pr": 32,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E159",
+  "last_checkpoint": "PFD-001-E160",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2434,6 +2434,26 @@
         "rust-preview/src/live.rs",
         "rust-preview/src/webview.rs"
       ]
+    },
+    {
+      "id": "PFD-001-E160",
+      "date_vn": "2026-12-09",
+      "topic": "OWNER requests editable Wi-Fi role assignment",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER requests selectable/reassignable internal and ordinary Internet Wi-Fi for future corporate renames.",
+        "E159 exact CI completed success run 48209147294.",
+        "Settings now shows role names and interval; on-demand local Windows SSID and saved profile names, editable manual fallback, current network assignment to either role, separate profile field, reset approval on Internet/profile edit. No secret or actual enterprise SSID committed. No automatic scan on startup or periodic settings refresh. Added parser and native DOM fixture tests; E160 verification pending."
+      ],
+      "next_action": "Finish durable delta image reconciliation/bootstrap resume and distinct budgets; exact candidate Windows/Gateway CI and comparative Windows benchmark before release.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48209147294",
+        "rust-preview/src/wifi_reminder.rs",
+        "rust-preview/src/webview.rs",
+        "rust-preview/ui/runtime.js"
+      ]
     }
   ],
   "resume": {
@@ -2454,7 +2474,8 @@
       "2026-12-09 definitive standard OS networking, existing Gateway, local-first, no Network Switch/Cloud Run; earlier contradictory approvals superseded.",
       "E153 OWNER approves offline reminder (30/60/90/120 minutes), user-confirmed approved Windows Wi-Fi connect, first full then delta sync.",
       "E154 OWNER approved measured-usage recommendations and implementation/official v2.2.7 release subject to release gates.",
-      "OWNER reaffirmed E154 and provided private Office/PDA Wi-Fi names for local configuration; no policy bypass."
+      "OWNER reaffirmed E154 and provided private Office/PDA Wi-Fi names for local configuration; no policy bypass.",
+      "E160 OWNER approves editable Wi-Fi role assignment, including future renamed internal/Internet networks; preserve explicit consent and permitted Windows profiles."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2478,7 +2499,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Complete persisted incremental image queue, bootstrap resume/watermark, delta reconciliation, measured scheduler budgets and comparable Windows benchmark, then all exact CI/release gates."
+      "Finish durable delta image reconciliation/bootstrap resume and distinct budgets; exact candidate Windows/Gateway CI and comparative Windows benchmark before release."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
