@@ -302,7 +302,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
   ReadKind::FullExecute(approved,cancel,progress)=>{
    use std::sync::atomic::Ordering;
    let check=||if cancel.load(Ordering::Relaxed){Err("Đã dừng đồng bộ; các dữ liệu đã tải được giữ lại".to_owned())}else{Ok(())};
-   check()?;let plan=crate::full_sync::preflight(c,&id,uid)?;
+   check()?;let plan=if request.automatic{approved.clone()}else{crate::full_sync::preflight(c,&id,uid)?};
    if plan.total>approved.total||plan.meta["missing_remote"].as_u64().unwrap_or(0)>approved.meta["missing_remote"].as_u64().unwrap_or(0)||plan.meta["owner"]!=approved.meta["owner"]{out.full_plan=Some(plan);return Ok(out)}
    plan.check_disk()?;crate::full_sync::pin(uid)?;crate::full_sync::incomplete(uid)?;
    let owner=plan.meta["owner"]==true;
@@ -916,7 +916,7 @@ impl LiveUi{
       else if e.contains("OWNER_HISTORY_REQUIRED"){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();self.audit_more=false;self.log_more=false;}
       else if e.starts_with("NETWORK_UNAVAILABLE:")&&!matches!(&req.kind,ReadKind::Logs){self.note_network_failure();}
       if let ReadKind::Data{products,reports,trash,audit}=&req.kind{self.catalog_refresh|=*products;self.report_refresh|=*reports;self.read_trash_due|=*trash;self.read_audit_due|=*audit;}
-      self.sync_status=format!("Giữ dữ liệu local: {e}");self.next_read=Instant::now()+Duration::from_secs(quota_wait().max(if req.automatic{auto_wait()}else{0}).max(30));if !auto_enabled(){self.manual_read=false;self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;}self.next_log_read=Instant::now()+Duration::from_secs(60);self.web_revision=self.web_revision.wrapping_add(1);
+      self.sync_status=format!("Giữ dữ liệu local: {e}");self.next_read=Instant::now()+Duration::from_secs(quota_wait().max(30));if !auto_enabled(){self.manual_read=false;self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;}self.next_log_read=Instant::now()+Duration::from_secs(60);self.web_revision=self.web_revision.wrapping_add(1);
      }
     }
    }
@@ -926,20 +926,20 @@ impl LiveUi{
   if self.read_inflight||self.profile.as_ref().is_none_or(|p|p.role!="device"){return}
   if self.read_local_needed{self.read_local_needed=false;self.launch_read(ReadKind::Local,ctx);return;}
   if self.offline||quota_wait()>0||Instant::now()<self.next_read{return}
-  if let Some(kind)=self.full_request.take(){self.launch_read(kind,ctx);return}
+  if self.full_request.is_some(){if !self.full_auto_bootstrap||lane_wait(RequestClass::Bootstrap)==0{if let Some(kind)=self.full_request.take(){self.launch_read(kind,ctx);return}}}
   if !auto_enabled()&&!self.manual_read{return}
   if self.manual_read&&(self.manual_edits||self.busy){return}
-  if !self.manual_read&&auto_wait()>0{return}
+  let regular_allowed=self.manual_read||lane_wait(RequestClass::Regular)==0;
   let now=Instant::now();let due=auto_enabled()&&now>=self.next_refresh;
   if auto_enabled()&&now>=self.next_catalog_check{self.next_catalog_check=now+Duration::from_secs(3600);self.catalog_refresh=true;}
   if due{self.next_refresh=now+Duration::from_secs(self.sync_period());self.report_refresh=true;}
   if auto_enabled()&&now>=self.next_archive_read{self.next_archive_read=now+Duration::from_secs(900);self.read_trash_due=true;self.read_audit_due=true;}
   let owner=self.web_owner_uid().is_some();
   let products=self.catalog_refresh;let reports=self.report_refresh;let trash=self.read_trash_due;let audit=owner&&(self.read_audit_due||self.audit_more);
-  if products||reports||trash||audit{self.read_trash_due=false;self.read_audit_due=false;self.launch_read(ReadKind::Data{products,reports,trash,audit},ctx);return}
-  if owner&&now>=self.next_log_read{self.launch_read(ReadKind::Logs,ctx);return;}
+  if regular_allowed&&(products||reports||trash||audit){self.read_trash_due=false;self.read_audit_due=false;self.launch_read(ReadKind::Data{products,reports,trash,audit},ctx);return}
+  if regular_allowed&&owner&&now>=self.next_log_read{self.launch_read(ReadKind::Logs,ctx);return;}
   self.manual_read=false;if !auto_enabled(){return}
-  if now>=self.next_image_read&&!self.full_running&&self.full_plan.is_none(){let reconcile=self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username)&&crate::full_sync::reconciliation_due(&p.username));if !self.full_auto_due&&!reconcile{self.next_image_read=now+Duration::from_secs(300);return}let enabled=!reconcile&&self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username));if enabled{self.launch_read(ReadKind::FullAuto,ctx);}else{self.full_auto_bootstrap=true;self.full_running=true;self.full_cancel=Default::default();self.full_progress=Default::default();self.full_seen=0;self.full_status="Đang kiểm tra dung lượng đồng bộ tự động".into();self.web_revision=self.web_revision.wrapping_add(1);self.launch_read(ReadKind::FullPlan,ctx);}}
+  if now>=self.next_image_read&&!self.full_running&&self.full_plan.is_none(){let reconcile=self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username)&&crate::full_sync::reconciliation_due(&p.username));if !self.full_auto_due&&!reconcile{self.next_image_read=now+Duration::from_secs(300);return}let enabled=!reconcile&&self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username));if enabled{if regular_allowed{self.launch_read(ReadKind::FullAuto,ctx);}}else if lane_wait(RequestClass::Bootstrap)==0{self.full_auto_bootstrap=true;self.full_running=true;self.full_cancel=Default::default();self.full_progress=Default::default();self.full_seen=0;self.full_status="Đang kiểm tra dung lượng đồng bộ tự động".into();self.web_revision=self.web_revision.wrapping_add(1);self.launch_read(ReadKind::FullPlan,ctx);}}
  }
  fn start_local_save(&mut self,input:Input,ctx:&egui::Context)->R<()>{
   if self.local_save.is_some(){return Err("Đang lưu phiếu local".into())}
@@ -1293,9 +1293,9 @@ impl LiveUi{
   let now=Instant::now();if now>=self.next_telemetry{self.next_telemetry=now+Duration::from_secs(3600);self.usage_due=true;self.logs_due=true;}
   let device=self.profile.as_ref().is_some_and(|p|p.role=="device");
   if !device&&now>=self.next_catalog_check{self.next_catalog_check=now+Duration::from_secs(3600);self.catalog_refresh=true;}if !device&&now>=self.next_refresh{self.next_refresh=now+Duration::from_secs(self.sync_period());self.report_refresh=self.profile.as_ref().is_some_and(|p|p.read);self.audit_due=true;}ctx.request_repaint_after(self.next_refresh.saturating_duration_since(now));
-  if self.auto_sync&&self.edit_queue.iter().any(|(_,_,s,_)|matches!(s.as_str(),"PENDING"|"ERROR")){if now>=self.next_edit{self.next_edit=now+Duration::from_secs(120);self.send_background(Job::SyncEdits,ctx);return;}ctx.request_repaint_after(self.next_edit.saturating_duration_since(now));}
+  if self.auto_sync&&self.edit_queue.iter().any(|(_,_,s,_)|matches!(s.as_str(),"PENDING"|"ERROR")){if now>=self.next_edit&&lane_wait(RequestClass::Upload)==0{self.next_edit=now+Duration::from_secs(120);self.send_background(Job::SyncEdits,ctx);return;}ctx.request_repaint_after(self.next_edit.saturating_duration_since(now));}
   if self.auto_sync&&self.pending.iter().any(|p|matches!(p.status.as_str(),"PENDING"|"ERROR"))&&self.confirm.is_none(){
-   if Instant::now()>=self.next_sync{self.next_sync=Instant::now()+Duration::from_secs(120);self.send_background(Job::SyncPending,ctx);return;}else{ctx.request_repaint_after(self.next_sync.saturating_duration_since(Instant::now()));}
+   if Instant::now()>=self.next_sync&&lane_wait(RequestClass::Upload)==0{self.next_sync=Instant::now()+Duration::from_secs(120);self.send_background(Job::SyncPending,ctx);return;}else{ctx.request_repaint_after(self.next_sync.saturating_duration_since(Instant::now()));}
   }
   if auto_wait()>0{return}
   if !device&&self.catalog_refresh&&self.report_refresh&&self.profile.as_ref().is_some_and(|p|p.read){self.send(Job::PullBoth(self.product_cursor,self.report_cursor),ctx);return;}

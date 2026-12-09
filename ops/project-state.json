@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.7",
-    "candidate_ci": "E163_PENDING",
+    "candidate_ci": "E164_PENDING",
     "candidate_sha": null,
     "candidate_run": null,
     "previous_rust_release": {
@@ -144,7 +144,7 @@
     },
     "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
     "proposed_next_version": "2.2.7",
-    "governance_checkpoint": "PFD-001-E163",
+    "governance_checkpoint": "PFD-001-E164",
     "governance_decision_commit": "6e70b884d2248809618a655799ba602b19a300fc",
     "governance_guard": {
       "run": 48126485312,
@@ -159,7 +159,7 @@
     "sync_direction": "OWNER_APPROVED_ALL_FIRST_THEN_DELTA_AND_MISSING_IMAGES",
     "offline_reminder": "EDITABLE_NETWORK_ROLE_SELECTION_CANDIDATE",
     "pfd021_approval": "OWNER_APPROVED_IMPLEMENTATION_AND_RELEASE_SUBJECT_TO_GATES",
-    "pfd021_status": "CANDIDATE_WITH_SYNTHETIC_BENCHMARK_PENDING",
+    "pfd021_status": "CANDIDATE_DURABLE_IMAGE_QUEUE_AND_LANE_FAIRNESS",
     "pfd021_gateway_initial_ci": {
       "sha": "872fb3cbf78bb6b3f0b1fa67d37f4e725ee7b5a4",
       "run": 48207120668,
@@ -189,6 +189,35 @@
       "sha": "84e81be662cb06262165bdec4d7e3fce69ac6411",
       "run": 48211002875,
       "conclusion": "gateway_success_windows_pending_at_observation"
+    },
+    "pfd021_e163_ci": {
+      "sha": "3bebc997496faaceb8b5e7fab8f94711201554d4",
+      "run": 48211719701,
+      "conclusion": "success",
+      "artifact": 16241181516,
+      "synthetic": {
+        "selftest_median_ms": [
+          371.38,
+          253.87
+        ],
+        "webview_median_ms": [
+          959.42,
+          1066.55
+        ],
+        "selftest_cpu_ms": [
+          62.5,
+          46.88
+        ],
+        "webview_cpu_ms": [
+          78.12,
+          93.75
+        ],
+        "exe_bytes": [
+          16764416,
+          16636416
+        ]
+      },
+      "field": "NOT_ASSESSED"
     }
   },
   "change_control": {
@@ -200,7 +229,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout.",
-    "last_checkpoint": "PFD-001-E163"
+    "last_checkpoint": "PFD-001-E164"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
@@ -210,7 +239,7 @@
     "PFD-021 candidate source on branch only; exact final Windows CI and resource comparison incomplete; no deployment or release."
   ],
   "next_actions": [
-    "Verify E163 exact CI including synthetic comparison; complete approved-device field/operational benchmark and remaining measured release gates. No production deployment or publication until verified.",
+    "Verify new durable queue and lane scheduling, measure realistic synthetic 750/780 workload and investigate idle overhead. Keep release gates, no live publication yet.",
     "Complete standard networking cleanup, compliant reminder, incremental batch queue, bootstrap resume and delta reconciliation, scheduler budgets and measured full CI/release gates.",
     "Continue A2/A3 network cleanup and compliant reminder, A4/A6-A9 local-first batch client, scheduling and reconciliation; run exact CI, verify performance and all release gates before deployment/release.",
     "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",

@@ -31,7 +31,7 @@ fn batch_enabled(uid:&str)->bool{marker(uid).is_ok_and(|v|v.ends_with("-batch"))
 pub fn reconciliation_due(uid:&str)->bool{(root(uid).and_then(|dir|checked_meta(&dir.join("full-sync.enabled"))).ok().and_then(|m|m.modified().ok()).and_then(|t|t.elapsed().ok())).is_none_or(|age|age.as_secs()>=86400)}
 pub fn incomplete(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.enabled"),b"full-sync-v227-incomplete")}
 pub fn pin(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.pinned"),b"full-sync-v222")}
-pub fn enable(uid:&str,batch:bool)->R<()>{let days=crate::cache::Cache::open()?.report_days(uid)?;atomic(&root(uid)?.join("full-sync.enabled"),format!("full-sync-v227-{days}-{}",if batch{"batch"}else{"legacy"}).as_bytes())}
+pub fn enable(uid:&str,batch:bool)->R<()>{let days=crate::cache::Cache::open()?.report_days(uid)?;let dir=root(uid)?;atomic(&dir.join("delta-image-queue-v227.json"),b"{}")?;atomic(&dir.join("full-sync.enabled"),format!("full-sync-v227-{days}-{}",if batch{"batch"}else{"legacy"}).as_bytes())}
 pub fn pinned_dir(dir:&Path)->bool{dir.join("full-sync.pinned").is_file()||dir.join("full-sync.enabled").is_file()}
 fn local_sha(dir:&Path,im:&Value,strict:bool)->Option<String>{
  let hash=val(im,"sha256").to_lowercase();let size=im["size"].as_u64();
@@ -46,7 +46,10 @@ fn local_sha(dir:&Path,im:&Value,strict:bool)->Option<String>{
 }
 pub fn cached(uid:&str,im:&Value)->R<Option<Vec<u8>>>{let dir=root(uid)?;let Some(sha)=local_sha(&dir,im,false)else{return Ok(None)};let p=hash_path(&dir,&sha)?;let b=fs::read(p).map_err(err)?;if format!("{:x}",Sha256::digest(&b))!=sha{return Ok(None)}Ok(Some(b))}
 pub fn save(uid:&str,im:&Value,bytes:&[u8],modified:Option<u64>)->R<()>{
- let dir=root(uid)?;let sha=format!("{:x}",Sha256::digest(bytes));let expected=val(im,"sha256").to_lowercase();
+ let sha=format!("{:x}",Sha256::digest(bytes));save_verified(uid,im,bytes,modified,&sha)
+}
+fn save_verified(uid:&str,im:&Value,bytes:&[u8],modified:Option<u64>,sha:&str)->R<()>{
+ let dir=root(uid)?;let expected=val(im,"sha256").to_lowercase();
  if valid_hash(&expected)&&sha!=expected{return Err("SHA-256 ảnh không khớp".into())}
  if bytes.len()>40*1024*1024||im["size"].as_u64().is_some_and(|n|n!=bytes.len() as u64){return Err("Dung lượng ảnh thay đổi hoặc vượt giới hạn".into())}
  let p=hash_path(&dir,&sha)?;if !valid_file(&p,&sha,Some(bytes.len() as u64)){if fs2::available_space(&dir).map_err(err)?<(bytes.len() as u64).saturating_add(64*1024*1024){return Err("Không đủ dung lượng ổ đĩa để lưu ảnh".into())}atomic(&p,bytes)?;}
@@ -147,31 +150,65 @@ fn download_batch_inner(c:&Client,id:&crate::device::Identity,uid:&str,images:&[
   let result=(||->R<()>{use base64::Engine;
    let text=data.as_str().filter(|s|s.len()<=55*1024*1024).ok_or("Dữ liệu ảnh không hợp lệ")?;
    let raw=base64::engine::general_purpose::STANDARD.decode(text).map_err(err)?;
-   if r["size"].as_u64()!=Some(raw.len() as u64)||format!("{:x}",Sha256::digest(&raw))!=val(r,"sha256").to_lowercase(){return Err("Hash hoặc dung lượng ảnh sai".into())}
-   save(uid,im,&raw,r["modified"].as_u64())
+   let sha=format!("{:x}",Sha256::digest(&raw));
+   if r["size"].as_u64()!=Some(raw.len() as u64)||sha!=val(r,"sha256").to_lowercase()||r["modified"].as_u64().is_none(){return Err("Hash, phiên bản hoặc dung lượng ảnh sai".into())}
+   save_verified(uid,im,&raw,r["modified"].as_u64(),&sha)
   })();
   if result.is_ok(){count+=1}else{failed=true}
  }
  if failed{return Err("Một số ảnh chưa tải được; giữ ảnh đã xác minh, thử lại để tiếp tục".into())}Ok((count,deferred))
 }
 
-pub fn auto_batch(c:&Client,id:&crate::device::Identity,uid:&str)->R<bool>{
- if !enabled(uid){return Ok(false)}let dir=root(uid)?;let (_,_,reports)=crate::cache::Cache::open()?.report_snapshot(uid)?;
- let trash=crate::local_store::Archive::open()?.trash(uid)?;let mut pending=BTreeMap::<String,Value>::new();
- // Durable report/trash cache is the source of truth. Rebuild only missing
- // references; never clear downloaded image files or existing report cursors.
- for im in reports.values().flat_map(|r|r["_images"].as_array().into_iter().flatten()).chain(trash.as_ref().into_iter().flat_map(|t|t["rows"].as_array().into_iter().flatten()).flat_map(|r|r["images"].as_array().into_iter().flatten())){
-  let fid=val(im,"file_id");if !valid_id(fid){return Err("Phiếu có tham chiếu ảnh không hợp lệ; cần đối soát".into())}if local_sha(&dir,im,false).is_some(){continue}if let Some(old)=pending.get(fid){let a=val(old,"sha256");let b=val(im,"sha256");if !a.is_empty()&&!b.is_empty()&&a!=b{return Err("Metadata ảnh xung đột; cần đối soát".into())}if !a.is_empty(){continue}}pending.insert(fid.to_owned(),im.clone());
+// A derived queue keyed by the durable report cursor, range and trash version.
+// It can be rebuilt from SQLite at any point; it never replaces the outbox
+// or the authoritative report/trash cache.
+const QUEUE_LIMIT:u64=16*1024*1024;
+#[derive(serde::Serialize,serde::Deserialize)]
+struct ImageQueue{schema:u8,report_cursor:u64,days:u32,trash_version:String,after:String,pending:BTreeMap<String,Value>}
+impl ImageQueue{
+ fn load(p:&Path,cursor:u64,days:u32,version:&str)->Option<Self>{
+  let m=checked_meta(p).ok()?;if !m.is_file()||m.len()>QUEUE_LIMIT{return None}
+  let q:Self=serde_json::from_slice(&fs::read(p).ok()?).ok()?;
+  if q.schema!=1||q.report_cursor!=cursor||q.days!=days||q.trash_version!=version||version.is_empty()||q.pending.iter().any(|(id,v)|!valid_id(id)||id!=val(v,"file_id")){return None}Some(q)
  }
- if pending.is_empty(){return Ok(false)}
- // Rotate the durable scan position so unavailable images do not starve later
- // images. A lost receipt still leaves the original reference in the cache.
- let cursor_path=dir.join("delta-image-cursor");let after=checked_meta(&cursor_path).ok().filter(|m|m.is_file()&&m.len()<=200).and_then(|_|fs::read_to_string(&cursor_path).ok()).filter(|s|valid_id(s)).unwrap_or_default();
- let n=if batch_enabled(uid){10}else{3};
- let selected=pending.iter().filter(|(k,_)|k.as_str()>after.as_str()).chain(pending.iter().filter(|(k,_)|k.as_str()<=after.as_str())).take(n).map(|(k,v)|(k.clone(),v.clone())).collect::<Vec<_>>();
- let more=pending.len()>selected.len();let images=selected.iter().map(|(_,v)|v.clone()).collect::<Vec<_>>();
- if let Some((key,_))=selected.last(){atomic(&cursor_path,key.as_bytes())?}
- if batch_enabled(uid){let (_,deferred)=download_batch_inner(c,id,uid,&images,true)?;Ok(more||deferred)}else{for im in &images{download(c,id,uid,im)?;}Ok(more)}
+ fn save(&self,p:&Path)->R<()>{let bytes=serde_json::to_vec(self).map_err(err)?;if bytes.len() as u64>QUEUE_LIMIT{return Err("Hàng đợi ảnh vượt giới hạn; giữ dữ liệu local".into())}atomic(p,&bytes)}
+ fn select(&self,n:usize)->Vec<Value>{self.pending.iter().filter(|(k,_)|k.as_str()>self.after.as_str()).chain(self.pending.iter().filter(|(k,_)|k.as_str()<=self.after.as_str())).take(n).map(|(_,v)|v.clone()).collect()}
+ fn build<'a>(dir:&Path,cursor:u64,days:u32,version:&str,images:impl Iterator<Item=&'a Value>)->R<Self>{
+  let mut refs=BTreeMap::<String,Value>::new();
+  for im in images{
+   let fid=val(im,"file_id");if !valid_id(fid){return Err("Phiếu có tham chiếu ảnh không hợp lệ; cần đối soát".into())}
+   let hash=val(im,"sha256");if !hash.is_empty()&&!valid_hash(hash){return Err("Hash ảnh không hợp lệ; cần đối soát".into())}
+   if let Some(old)=refs.get(fid){let a=val(old,"sha256");if !a.is_empty()&&!hash.is_empty()&&!a.eq_ignore_ascii_case(hash){return Err("Metadata ảnh xung đột; cần đối soát".into())}if !a.is_empty(){continue}}
+   refs.insert(fid.to_owned(),im.clone());
+  }
+  refs.retain(|_,im|local_sha(dir,im,false).is_none());
+  Ok(Self{schema:1,report_cursor:cursor,days,trash_version:version.into(),after:String::new(),pending:refs})
+ }
+}
+pub fn auto_batch(c:&Client,id:&crate::device::Identity,uid:&str)->R<bool>{
+ if !enabled(uid){return Ok(false)}let dir=root(uid)?;
+ let cache=crate::cache::Cache::open()?;let (cursor,complete)=cache.position(uid,1)?;if !complete{return Ok(true)}
+ let days=cache.report_days(uid)?;
+ let trash=crate::local_store::Archive::open()?.trash(uid)?;
+ let version=trash.as_ref().and_then(|v|v["version"].as_str()).unwrap_or("");
+ let p=dir.join("delta-image-queue-v227.json");
+ let mut q=if let Some(q)=ImageQueue::load(&p,cursor,days,version){q}else{
+  let (actual,complete,reports)=cache.report_snapshot(uid)?;
+  if cursor!=actual||!complete{return Ok(true)}
+  let images=reports.values().flat_map(|r|r["_images"].as_array().into_iter().flatten()).chain(trash.as_ref().into_iter().flat_map(|t|t["rows"].as_array().into_iter().flatten()).flat_map(|r|r["images"].as_array().into_iter().flatten()));
+  let q=ImageQueue::build(&dir,cursor,days,version,images)?;q.save(&p)?;q
+ };
+ if q.pending.is_empty(){return Ok(false)}
+ let use_batch=batch_enabled(uid);
+ let selected=q.select(if use_batch{10}else{3});
+ // Always advance and persist the scan position even on a partially failed
+ // batch. This prevents a bad reference from starving other valid images.
+ q.after=val(selected.last().ok_or("Hàng đợi ảnh không hợp lệ")?,"file_id").to_owned();q.save(&p)?;
+ let result=if use_batch{download_batch_inner(c,id,uid,&selected,true).map(|_|())}else{let mut result=Ok(());for im in &selected{if let Err(e)=download(c,id,uid,im){result=Err(e);break}}result};
+ // On restart after a crash, the verified image file is checked again before
+ // any network call. Never acknowledge a failed or corrupt image as complete.
+ for im in &selected{if local_sha(&dir,im,true).is_some(){q.pending.remove(val(im,"file_id"));}}
+ q.save(&p)?;result?;Ok(!q.pending.is_empty())
 }
 #[cfg(test)]mod tests{use super::*;
  #[test]fn excludes_verified_and_duplicate_images(){let d=tempfile::tempdir().unwrap();let bytes=b"abc";let sha=format!("{:x}",Sha256::digest(bytes));fs::write(hash_path(d.path(),&sha).unwrap(),bytes).unwrap();
@@ -181,3 +218,5 @@ pub fn auto_batch(c:&Client,id:&crate::device::Identity,uid:&str)->R<bool>{
 }
 
 #[cfg(test)]mod pfd227_batch_tests{use super::*;#[test]fn batches_respect_bytes_count_and_large_single(){let images=(0..12).map(|i|json!({"file_id":format!("a{i}"),"size":1})).chain([json!({"file_id":"large","size":5_000_000}),json!({"file_id":"b","size":2_100_000}),json!({"file_id":"c","size":2_100_000})]).collect::<Vec<_>>();let b=batches(&images).unwrap();assert_eq!(b.iter().map(Vec::len).collect::<Vec<_>>(),vec![10,2,1,1,1]);assert!(batches(&[json!({"size":IMAGE_HARD_MAX+1})]).is_err());}}
+
+#[cfg(test)]mod queue_v227_tests{use super::*;#[test]fn queue_restart_fairness_and_rebuild(){let d=tempfile::tempdir().unwrap();let path=d.path().join("queue.json");let images=(0..780).map(|i|json!({"file_id":format!("f{i:04}"),"sha256":""})).collect::<Vec<_>>();let mut q=ImageQueue::build(d.path(),750,0,"v1",images.iter()).unwrap();assert_eq!(q.pending.len(),780);let first=q.select(10);q.after=val(first.last().unwrap(),"file_id").into();q.pending.remove("f0000");q.save(&path).unwrap();let q=ImageQueue::load(&path,750,0,"v1").unwrap();assert_eq!(q.pending.len(),779);assert_eq!(val(&q.select(10)[0],"file_id"),"f0010");assert!(ImageQueue::load(&path,751,0,"v1").is_none());assert!(ImageQueue::load(&path,750,30,"v1").is_none());assert!(ImageQueue::load(&path,750,0,"v2").is_none());}#[test]fn conflict_detected_even_if_first_hash_is_local(){let d=tempfile::tempdir().unwrap();let sha=format!("{:x}",Sha256::digest(b"abc"));fs::write(hash_path(d.path(),&sha).unwrap(),b"abc").unwrap();let ims=[json!({"file_id":"a","sha256":sha}),json!({"file_id":"a","sha256":"0".repeat(64)})];assert!(ImageQueue::build(d.path(),1,0,"v",ims.iter()).is_err());}}
