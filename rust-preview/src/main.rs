@@ -12,7 +12,6 @@ mod secure;
 mod selftest;
 mod diagnostics;
 mod storage;
-mod network;
 mod network_check;
 mod device;
 mod device_admin;
@@ -36,10 +35,6 @@ fn main() -> eframe::Result<()> {
   let Some(output)=args.get(2)else{std::process::exit(1)};let p=std::path::Path::new(output);
   let result=if args[1]=="--tray-eframe-test"{tray::eframe_lifecycle_test(p)}else{tray::lifecycle_test(p)};
   if let Err(e)=result{if !p.exists(){let _=std::fs::write(p,serde_json::to_vec_pretty(&serde_json::json!({"ok":false,"error":e,"live_writes":false})).unwrap_or_default());}std::process::exit(1)}return Ok(())
- }
- if args.get(1).and_then(|x|x.to_str())==Some("--network-check"){
-  let result=args.get(2).ok_or("Thiếu thư mục kiểm tra".to_owned()).and_then(|p|network_check::run(std::path::Path::new(p)));
-  if !matches!(result,Ok(true)){std::process::exit(1)}return Ok(())
  }
  #[cfg(all(windows,feature="webview"))]
  if args.get(1).and_then(|x|x.to_str())==Some("--webview-self-test"){let Some(p)=args.get(2)else{std::process::exit(1)};if let Err(e)=webview::run(false,Some(std::path::PathBuf::from(p))){eprintln!("{e}");std::process::exit(1)}return Ok(())}
@@ -79,9 +74,7 @@ fn configure_style(ctx:&egui::Context){  let mut fonts=egui::FontDefinitions::de
 #[cfg(test)]mod ui_evidence;
 fn probe()->Result<String,String>{
  let r=network_check::gateway()?;
- let e=&r["connection"];
- let route=if e["route"]=="wifi_ipv4"{format!("Wi-Fi IPv4 | {} kết nối TCP đã xác minh",e["verified_new_tcp_dials"].as_u64().unwrap_or(0))}else{"Mạng mặc định".into()};
- Ok(format!("Gateway {} | {} ms | {}",r["gateway_version"].as_str().unwrap_or("?"),r["elapsed_ms"].as_u64().unwrap_or(0),route))
+ Ok(format!("Gateway {} | {} ms | Mạng Windows",r["gateway_version"].as_str().unwrap_or("?"),r["elapsed_ms"].as_u64().unwrap_or(0)))
 }
 struct App{tray:Option<tray::Tray>,tray_status:String,hidden:bool,allow_close:bool,exit_confirm:bool,autostart:bool,owner:device_admin::Panel,live:live::LiveUi,dark:bool,tab:bool,legacy:Option<Result<migration::LegacyState,String>>,legacy_rx:Option<mpsc::Receiver<Result<migration::LegacyState,String>>>,probe_status:String,probe_rx:Option<mpsc::Receiver<Result<String,String>>>,release:Option<updater::Release>,update_status:String,update_rx:Option<mpsc::Receiver<Result<Option<updater::Release>,String>>>,update_confirm:bool,install_rx:Option<mpsc::Receiver<Result<(),String>>>,resource_rx:Option<mpsc::Receiver<Result<serde_json::Value,String>>>,resources:Option<Result<serde_json::Value,String>>,move_rx:Option<mpsc::Receiver<Result<std::path::PathBuf,String>>>,move_target:Option<std::path::PathBuf>,move_status:String,was_logged_in:bool}
 impl eframe::App for App{
@@ -119,12 +112,6 @@ impl eframe::App for App{
      if ui.checkbox(&mut enabled,"Tự khởi động cùng Windows (chạy dưới khay hệ thống)").changed(){match tray::set_autostart(enabled){Ok(())=>{self.autostart=enabled;self.tray_status="Đã lưu cài đặt khởi động.".into();},Err(e)=>self.tray_status=e}}
      ui.label("Nút X ẩn cửa sổ; nhấp đúp icon để mở lại; chuột phải → Thoát phần mềm.");ui.label(&self.tray_status);
     });design::panel(ui,|ui|{ui.strong("Google Drive / Google Sheet");ui.label("Kết nối Internet thông thường");
-     let mut prefer=network::preferred();
-     let can_change=self.live.network_change_allowed()&&self.probe_rx.is_none()&&self.update_rx.is_none()&&self.install_rx.is_none();
-     if ui.add_enabled(can_change,egui::Checkbox::new(&mut prefer,"Ưu tiên Wi-Fi khi kết nối đồng thời mạng dây")).changed(){
-      self.probe_status=match network::set_preferred(prefer){Ok(())=>{self.live.network_changed(ctx);if prefer{"Đã bật ưu tiên Wi-Fi cho kết nối mới".into()}else{"Đã chọn mạng mặc định của máy".into()}},Err(e)=>e};
-     }
-     ui.label("Chỉ bật với Wi-Fi và Internet được IT cho phép. Nếu Windows có proxy/PAC hoặc tự dò proxy, dùng mạng mặc định để giữ chính sách. Không đổi cấu hình Windows.");
     if ui.add_enabled(self.probe_rx.is_none(),egui::Button::new("Kiểm tra Gateway")).clicked(){let (tx,rx)=mpsc::channel();self.probe_rx=Some(rx);self.probe_status="Đang kiểm tra".into();let ctx=ctx.clone();std::thread::spawn(move||{let _=tx.send(probe());ctx.request_repaint();});}
     ui.label(&self.probe_status);if ui.button("Mở thư mục Google Drive").clicked(){let _=diagnostics::open_url("https://drive.google.com/drive/folders/16jDCy5_Z1X5cKJyNPR1rn_ZqbExQSAeC");}});
     self.live.settings_session(ui,ctx);ui.separator();design::heading(ui,"box","Dữ liệu trên máy");

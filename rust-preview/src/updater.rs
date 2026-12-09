@@ -27,11 +27,10 @@ fn parse(v:&Value,current:&str)->R<Option<Release>>{
  let size=a["size"].as_u64().filter(|n|*n>0&&*n<=MAX).ok_or("Kích thước gói không hợp lệ")?;
  Ok(Some(Release{tag:tag.into(),notes:v["body"].as_str().unwrap_or("").chars().take(20000).collect(),url,digest,size}))
 }
-fn client()->R<crate::network::Managed>{
- let route=crate::network::route_now()?;
+fn client()->R<reqwest::blocking::Client>{
  let builder=reqwest::blocking::Client::builder().user_agent("PickfaceDamage1291-Rust").connect_timeout(Duration::from_secs(8)).timeout(Duration::from_secs(120))
  .redirect(reqwest::redirect::Policy::custom(|a|{if a.previous().len()<5&&a.url().scheme()=="https"&&a.url().port().is_none()&&a.url().username().is_empty()&&a.url().password().is_none()&&matches!(a.url().host_str(),Some("github.com"|"api.github.com"|"release-assets.githubusercontent.com"|"objects.githubusercontent.com")){a.follow()}else{a.stop()}}));
- crate::network::build(builder,&route)
+ builder.build().map_err(|_|"Không tạo được HTTP client".into())
 }
 pub fn check()->R<Option<Release>>{
  crate::diagnostics::meter("github_api_requests",1);

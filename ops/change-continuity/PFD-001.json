@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E156",
+  "last_checkpoint": "PFD-001-E157",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2372,6 +2372,28 @@
         "rust-preview/src/full_sync.rs",
         "apps-script/GoogleGateway/FullSyncV222.gs"
       ]
+    },
+    {
+      "id": "PFD-001-E157",
+      "date_vn": "2026-12-09",
+      "topic": "Retire private Rust network transport and UI",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Removed legacy Rust adapter enumeration, relay/CONNECT, custom proxy and preference controls, route CLI diagnostic and direct unused dependencies from active source. Old stored preference ignored without data mutation.",
+        "Business/device/read workers reuse normal OS HTTPS client with original trust restrictions and bounded idle pool; GitHub updater remains separately restricted. Minimal Gateway HTTPS test retained.",
+        "E156 and E157 candidate source need exact Windows and Gateway validation. Reminder, incremental batch/queue, scheduler and field measurement remain open; no production release."
+      ],
+      "next_action": "Complete compliant Office reminder, incremental batch queue, persisted bootstrap/resume, delta reconciliation and scheduler budgets; verify exact Windows CI, regression and benchmark before deployment or publication.",
+      "evidence": [
+        "rust-preview/src/live.rs",
+        "rust-preview/src/network.rs",
+        "rust-preview/src/network_check.rs",
+        "rust-preview/src/webview.rs",
+        "rust-preview/ui/runtime-shell.html",
+        "rust-preview/Cargo.toml"
+      ]
     }
   ],
   "resume": {
@@ -2416,7 +2438,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Complete standard networking cleanup, compliant reminder, incremental batch queue, bootstrap resume and delta reconciliation, scheduler budgets and measured full CI/release gates."
+      "Complete compliant Office reminder, incremental batch queue, persisted bootstrap/resume, delta reconciliation and scheduler budgets; verify exact Windows CI, regression and benchmark before deployment or publication."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
