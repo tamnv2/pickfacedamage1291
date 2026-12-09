@@ -25,9 +25,13 @@ fn valid_file(p:&Path,sha:&str,size:Option<u64>)->bool{
  format!("{:x}",h.finalize())==sha.to_lowercase()
 }
 fn atomic(p:&Path,bytes:&[u8])->R<()>{if p.exists(){checked_meta(p)?;}let tmp=p.with_extension(format!("tmp-{}",uuid::Uuid::new_v4().simple()));let result=(||{let mut f=fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(err)?;f.write_all(bytes).map_err(err)?;f.sync_all().map_err(err)?;drop(f);crate::secure::replace(&tmp,p)})();if result.is_err(){let _=fs::remove_file(&tmp);}result}
-pub fn enabled(uid:&str)->bool{let check=(||->R<bool>{let days=crate::cache::Cache::open()?.report_days(uid)?;let p=root(uid)?.join("full-sync.enabled");let m=checked_meta(&p)?;if !m.is_file()||m.len()>100{return Ok(false)}let value=fs::read_to_string(p).map_err(err)?;Ok(value==format!("full-sync-v223-{days}")||(days==0&&value=="full-sync-v222"))})();check.unwrap_or(false)}
+fn marker(uid:&str)->R<String>{let p=root(uid)?.join("full-sync.enabled");let m=checked_meta(&p)?;if !m.is_file()||m.len()>100{return Err("Dấu đồng bộ không hợp lệ".into())}fs::read_to_string(p).map_err(err)}
+pub fn enabled(uid:&str)->bool{let Ok(days)=crate::cache::Cache::open().and_then(|c|c.report_days(uid))else{return false};marker(uid).is_ok_and(|v|v==format!("full-sync-v227-{days}-batch")||v==format!("full-sync-v227-{days}-legacy"))}
+fn batch_enabled(uid:&str)->bool{marker(uid).is_ok_and(|v|v.ends_with("-batch"))}
+pub fn reconciliation_due(uid:&str)->bool{(root(uid).and_then(|dir|checked_meta(&dir.join("full-sync.enabled"))).ok().and_then(|m|m.modified().ok()).and_then(|t|t.elapsed().ok())).is_none_or(|age|age.as_secs()>=86400)}
+pub fn incomplete(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.enabled"),b"full-sync-v227-incomplete")}
 pub fn pin(uid:&str)->R<()>{atomic(&root(uid)?.join("full-sync.pinned"),b"full-sync-v222")}
-pub fn enable(uid:&str)->R<()>{let days=crate::cache::Cache::open()?.report_days(uid)?;atomic(&root(uid)?.join("full-sync.enabled"),format!("full-sync-v223-{days}").as_bytes())}
+pub fn enable(uid:&str,batch:bool)->R<()>{let days=crate::cache::Cache::open()?.report_days(uid)?;atomic(&root(uid)?.join("full-sync.enabled"),format!("full-sync-v227-{days}-{}",if batch{"batch"}else{"legacy"}).as_bytes())}
 pub fn pinned_dir(dir:&Path)->bool{dir.join("full-sync.pinned").is_file()||dir.join("full-sync.enabled").is_file()}
 fn local_sha(dir:&Path,im:&Value,strict:bool)->Option<String>{
  let hash=val(im,"sha256").to_lowercase();let size=im["size"].as_u64();
@@ -106,37 +110,38 @@ pub fn batches(images:&[Value])->R<Vec<Vec<Value>>>{
  if !batch.is_empty(){out.push(batch)}
  Ok(out)
 }
-pub fn download_batch(c:&Client,id:&crate::device::Identity,uid:&str,images:&[Value])->R<u64>{
+pub fn download_batch(c:&Client,id:&crate::device::Identity,uid:&str,images:&[Value])->R<u64>{download_batch_inner(c,id,uid,images,false).map(|(n,_)|n)}
+fn download_batch_inner(c:&Client,id:&crate::device::Identity,uid:&str,images:&[Value],delta:bool)->R<(u64,bool)>{
  let dir=root(uid)?;let mut pending=BTreeMap::<String,&Value>::new();let mut items=Vec::new();let mut bytes=0u64;
  for im in images{
   if local_sha(&dir,im,true).is_some(){continue}
-  let fid=val(im,"file_id");let size=im["size"].as_u64().filter(|n|*n>0&&*n<=IMAGE_HARD_MAX).ok_or("Dung lượng ảnh không hợp lệ")?;
+  let fid=val(im,"file_id");let size=im["size"].as_u64().filter(|n|*n>0&&*n<=IMAGE_HARD_MAX);if !delta&&size.is_none(){return Err("Dung lượng ảnh không hợp lệ".into())}
   if !valid_id(fid)||pending.insert(fid.to_owned(),im).is_some(){return Err("ID ảnh không hợp lệ hoặc trùng".into())}
-  bytes=bytes.checked_add(size).ok_or("Dung lượng ảnh quá lớn")?;
+  bytes=bytes.checked_add(size.unwrap_or(0)).ok_or("Dung lượng ảnh quá lớn")?;
   items.push(json!({"file_id":fid,"size":size,"modified":im["modified"],"sha256":im["sha256"]}));
  }
- if pending.is_empty(){return Ok(0)}
- if pending.len()>10||pending.len()>1&&bytes>BATCH_TARGET{return Err("Lô ảnh vượt giới hạn".into())}
- if fs2::available_space(&dir).map_err(err)?<bytes.saturating_add(64*1024*1024){return Err("Không đủ dung lượng trống".into())}
- let mut response=crate::live::post(c,id.envelope("get_images_batch_v227",json!({"items":items})))?;
+ if pending.is_empty(){return Ok((0,false))}
+ if pending.len()>10||!delta&&pending.len()>1&&bytes>BATCH_TARGET{return Err("Lô ảnh vượt giới hạn".into())}
+ if fs2::available_space(&dir).map_err(err)?<(if delta{IMAGE_HARD_MAX}else{bytes}).saturating_add(64*1024*1024){return Err("Không đủ dung lượng trống".into())}
+ let mut response=crate::live::post(c,id.envelope("get_images_batch_v227",json!({"items":items,"delta":delta})))?;
  if response["schema"]!=1{return Err("Schema lô ảnh không hợp lệ".into())}
  let results=response["items"].as_array().ok_or("Thiếu kết quả lô ảnh")?;
  if results.len()!=pending.len(){return Err("Thiếu kết quả lô ảnh".into())}
- let mut seen=BTreeSet::new();let mut received=0u64;
+ let mut seen=BTreeSet::new();let mut received=0u64;let mut successes=0u64;
  for r in results{
   let fid=val(r,"file_id");let im=pending.get(fid).ok_or("ID ảnh phản hồi sai")?;
   if !seen.insert(fid.to_owned()){return Err("ID ảnh phản hồi trùng".into())}
   if r["status"]=="ok"{
-   let size=r["size"].as_u64().filter(|n|Some(*n)==im["size"].as_u64()).ok_or("Dung lượng ảnh phản hồi sai")?;
+   let size=r["size"].as_u64().filter(|n|*n>0&&*n<=IMAGE_HARD_MAX&&im["size"].as_u64().is_none_or(|v|v==*n)).ok_or("Dung lượng ảnh phản hồi sai")?;successes+=1;
    received=received.checked_add(size).ok_or("Dung lượng ảnh phản hồi sai")?;
    if im["modified"].as_u64().is_some_and(|n|r["modified"].as_u64()!=Some(n))||!valid_hash(val(r,"sha256")){return Err("Metadata ảnh phản hồi sai".into())}
   }
  }
- if response["original_bytes"].as_u64()!=Some(received)||received>bytes{return Err("Tổng dung lượng phản hồi sai".into())}
+ if response["original_bytes"].as_u64()!=Some(received)||(!delta&&received>bytes)||(delta&&received>BATCH_TARGET&&successes!=1){return Err("Tổng dung lượng phản hồi sai".into())}
  // Commit each successful image independently; a later retry preflight skips it.
- let mut count=0u64;let mut failed=false;
+ let mut count=0u64;let mut failed=false;let mut deferred=false;
  for r in response["items"].as_array_mut().unwrap(){
-  if r["status"]!="ok"{failed=true;continue}
+  if delta&&r["status"]=="deferred"{deferred=true;continue}if r["status"]!="ok"{failed=true;continue}
   let fid=val(r,"file_id").to_owned();let im=pending[&fid];
   let data=std::mem::take(&mut r["data_base64"]);
   let result=(||->R<()>{use base64::Engine;
@@ -147,16 +152,26 @@ pub fn download_batch(c:&Client,id:&crate::device::Identity,uid:&str,images:&[Va
   })();
   if result.is_ok(){count+=1}else{failed=true}
  }
- if failed{return Err("Một số ảnh chưa tải được; giữ ảnh đã xác minh, thử lại để tiếp tục".into())}Ok(count)
+ if failed{return Err("Một số ảnh chưa tải được; giữ ảnh đã xác minh, thử lại để tiếp tục".into())}Ok((count,deferred))
 }
 
 pub fn auto_batch(c:&Client,id:&crate::device::Identity,uid:&str)->R<bool>{
  if !enabled(uid){return Ok(false)}let dir=root(uid)?;let (_,_,reports)=crate::cache::Cache::open()?.report_snapshot(uid)?;
- let trash=crate::local_store::Archive::open()?.trash(uid)?;let mut pending=Vec::new();let mut seen=BTreeSet::new();
+ let trash=crate::local_store::Archive::open()?.trash(uid)?;let mut pending=BTreeMap::<String,Value>::new();
+ // Durable report/trash cache is the source of truth. Rebuild only missing
+ // references; never clear downloaded image files or existing report cursors.
  for im in reports.values().flat_map(|r|r["_images"].as_array().into_iter().flatten()).chain(trash.as_ref().into_iter().flat_map(|t|t["rows"].as_array().into_iter().flatten()).flat_map(|r|r["images"].as_array().into_iter().flatten())){
-  let fid=val(im,"file_id");if !valid_id(fid)||!seen.insert(fid.to_owned())||local_sha(&dir,im,false).is_some(){continue}pending.push(im.clone());if pending.len()>3{break}
+  let fid=val(im,"file_id");if !valid_id(fid){return Err("Phiếu có tham chiếu ảnh không hợp lệ; cần đối soát".into())}if local_sha(&dir,im,false).is_some(){continue}if let Some(old)=pending.get(fid){let a=val(old,"sha256");let b=val(im,"sha256");if !a.is_empty()&&!b.is_empty()&&a!=b{return Err("Metadata ảnh xung đột; cần đối soát".into())}if !a.is_empty(){continue}}pending.insert(fid.to_owned(),im.clone());
  }
- let more=pending.len()>3;for im in pending.iter().take(3){download(c,id,uid,im)?;}Ok(more)
+ if pending.is_empty(){return Ok(false)}
+ // Rotate the durable scan position so unavailable images do not starve later
+ // images. A lost receipt still leaves the original reference in the cache.
+ let cursor_path=dir.join("delta-image-cursor");let after=checked_meta(&cursor_path).ok().filter(|m|m.is_file()&&m.len()<=200).and_then(|_|fs::read_to_string(&cursor_path).ok()).filter(|s|valid_id(s)).unwrap_or_default();
+ let n=if batch_enabled(uid){10}else{3};
+ let selected=pending.iter().filter(|(k,_)|k.as_str()>after.as_str()).chain(pending.iter().filter(|(k,_)|k.as_str()<=after.as_str())).take(n).map(|(k,v)|(k.clone(),v.clone())).collect::<Vec<_>>();
+ let more=pending.len()>selected.len();let images=selected.iter().map(|(_,v)|v.clone()).collect::<Vec<_>>();
+ if let Some((key,_))=selected.last(){atomic(&cursor_path,key.as_bytes())?}
+ if batch_enabled(uid){let (_,deferred)=download_batch_inner(c,id,uid,&images,true)?;Ok(more||deferred)}else{for im in &images{download(c,id,uid,im)?;}Ok(more)}
 }
 #[cfg(test)]mod tests{use super::*;
  #[test]fn excludes_verified_and_duplicate_images(){let d=tempfile::tempdir().unwrap();let bytes=b"abc";let sha=format!("{:x}",Sha256::digest(bytes));fs::write(hash_path(d.path(),&sha).unwrap(),bytes).unwrap();

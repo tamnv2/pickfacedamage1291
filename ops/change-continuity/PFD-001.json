@@ -6,7 +6,7 @@
   "pr": 32,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E160",
+  "last_checkpoint": "PFD-001-E161",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2454,6 +2454,26 @@
         "rust-preview/src/webview.rs",
         "rust-preview/ui/runtime.js"
       ]
+    },
+    {
+      "id": "PFD-001-E161",
+      "date_vn": "2026-12-09",
+      "topic": "Incremental bounded image batch, durable scan position and completion reconciliation",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Incremental report/trash references remain durable in SQLite; missing images batched with server-resolved sizes, bounded total, deferred entries and isolated oversized image. Rotating durable scan position avoids starvation; per-image commit/retry remains.",
+        "Completion marker v227 only after fresh preflight verifies no source misses, remaining image/data/log deltas or changed owner access; previous markers trigger one migration reconciliation with existing local cache and cursors preserved. Periodic reconciliation every 24h, checked only on scheduled image tick.",
+        "E161 exact CI pending. Scheduler and physical/comparative Windows measurements remain release blockers."
+      ],
+      "next_action": "Verify exact candidate; finish distinct adaptive scheduler budgets and comparative same-device Windows benchmark; no deployment/release until mandatory gates pass.",
+      "evidence": [
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "tools/device-v210.test.mjs",
+        "rust-preview/src/full_sync.rs",
+        "rust-preview/src/live.rs"
+      ]
     }
   ],
   "resume": {
@@ -2499,7 +2519,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Finish durable delta image reconciliation/bootstrap resume and distinct budgets; exact candidate Windows/Gateway CI and comparative Windows benchmark before release."
+      "Verify exact candidate; finish distinct adaptive scheduler budgets and comparative same-device Windows benchmark; no deployment/release until mandatory gates pass."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"

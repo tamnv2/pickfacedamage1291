@@ -237,3 +237,16 @@ test('PFD021 batch is bounded, scoped, version/hash checked, and returns partial
  assert.equal(r.items[2].error_code,'IMAGE_METADATA_CHANGED');assert.equal(r.items[3].error_code,'IMAGE_HASH_CHANGED');assert.equal(r.items[4].error_code,'IMAGE_METADATA_CHANGED');
  f.set(f.a,'revoked');assert.throws(()=>run([item('good')]),/DEVICE_REVOKED/);
 });
+
+test('PFD021 incremental batch resolves unknown size server side, defers over budget and isolates oversized image',()=>{
+ const f=fake();f.run(f.a,'enroll');f.elevate();f.set(f.a,'approved');
+ const seen=[];f.c.CFG={IMAGE_FOLDER_ID:'fixture-root'};
+ const size=id=>id==='large'?5000000:2100000;
+ f.c.DriveApp={getFileById:id=>({id,getSize:()=>size(id),getLastUpdated:()=>new Date(123),getBlob:()=>{seen.push(id);return {getBytes:()=>Buffer.alloc(size(id),1),getContentType:()=> 'image/jpeg'}}})};
+ f.c.assertHasParent_=(file,root)=>{assert.equal(root,'fixture-root');if(file.id==='outside')throw Error('outside')};
+ f.c.sha256BytesV140_=b=>crypto.createHash('sha256').update(b).digest('hex');f.c.Utilities.base64Encode=b=>Buffer.from(b).toString('base64');
+ const run=ids=>f.run(f.a,'get_images_batch_v227',{delta:true,items:ids.map(file_id=>({file_id}))});
+ const a=run(['a','b','outside']);assert.equal(a.original_bytes,2100000);assert.equal(a.items[0].status,'ok');assert.equal(a.items[1].status,'deferred');assert.equal(a.items[2].status,'error');assert.deepEqual(seen,['a']);
+ const b=run(['large','a']);assert.equal(b.original_bytes,5000000);assert.equal(b.items[0].status,'ok');assert.equal(b.items[1].status,'deferred');assert.deepEqual(seen,['a','large']);
+ assert.throws(()=>f.run(f.a,'get_images_batch_v227',{items:[{file_id:'a'}]}),/IMAGE_BATCH_INVALID/);
+});

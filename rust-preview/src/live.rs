@@ -270,7 +270,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    let check=||if cancel.load(Ordering::Relaxed){Err("Đã dừng đồng bộ; các dữ liệu đã tải được giữ lại".to_owned())}else{Ok(())};
    check()?;let plan=crate::full_sync::preflight(c,&id,uid)?;
    if plan.total>approved.total||plan.meta["missing_remote"].as_u64().unwrap_or(0)>approved.meta["missing_remote"].as_u64().unwrap_or(0)||plan.meta["owner"]!=approved.meta["owner"]{out.full_plan=Some(plan);return Ok(out)}
-   plan.check_disk()?;crate::full_sync::pin(uid)?;
+   plan.check_disk()?;crate::full_sync::pin(uid)?;crate::full_sync::incomplete(uid)?;
    let owner=plan.meta["owner"]==true;
    let(mut products,mut reports,mut trash,mut audit)=(true,true,true,owner);
    for _ in 0..1000{
@@ -296,8 +296,11 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
     }
    }else{for im in &plan.missing{check()?;if crate::full_sync::download(c,&id,uid,im)?{downloaded+=1}progress.fetch_add(1,Ordering::Relaxed);}}
    check()?;
-   let remote_missing=plan.meta["missing_remote"].as_u64().unwrap_or(0);
-   crate::full_sync::enable(uid)?;
+   // Verify source again after committing pages and image bodies; no success marker for a missing/changed source or a new delta.
+   let final_plan=crate::full_sync::preflight(c,&id,uid)?;check()?;
+   let remote_missing=final_plan.meta["missing_remote"].as_u64().unwrap_or(1);
+   if remote_missing>0||!final_plan.missing.is_empty()||final_plan.meta["data_count"].as_u64().unwrap_or(1)>0||final_plan.meta["log_count"].as_u64().unwrap_or(1)>0||final_plan.meta["owner"]!=plan.meta["owner"]{return Err(format!("Đồng bộ chưa hoàn tất: {remote_missing} ảnh nguồn thiếu hoặc có dữ liệu thay đổi; đã giữ dữ liệu local"))}
+   crate::full_sync::enable(uid,final_plan.meta["image_batch_v227"]==true)?;
    out.snapshot=Some(crate::cache::Cache::open()?.snapshot(uid,true)?);
    out.trash=crate::local_store::Archive::open()?.trash(uid)?;
    out.audit_changed|=owner;out.log_changed|=owner;out.full_finished=Some(json!({"downloaded":downloaded,"missing_remote":remote_missing,"total":plan.meta["images_total"]}));
@@ -902,7 +905,7 @@ impl LiveUi{
   if products||reports||trash||audit{self.read_trash_due=false;self.read_audit_due=false;self.launch_read(ReadKind::Data{products,reports,trash,audit},ctx);return}
   if owner&&now>=self.next_log_read{self.launch_read(ReadKind::Logs,ctx);return;}
   self.manual_read=false;if !auto_enabled(){return}
-  if self.full_auto_due&&now>=self.next_image_read&&!self.full_running&&self.full_plan.is_none(){let enabled=self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username));if enabled{self.launch_read(ReadKind::FullAuto,ctx);}else{self.full_auto_bootstrap=true;self.full_running=true;self.full_cancel=Default::default();self.full_progress=Default::default();self.full_seen=0;self.full_status="Đang kiểm tra dung lượng đồng bộ tự động".into();self.web_revision=self.web_revision.wrapping_add(1);self.launch_read(ReadKind::FullPlan,ctx);}}
+  if now>=self.next_image_read&&!self.full_running&&self.full_plan.is_none(){let reconcile=self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username)&&crate::full_sync::reconciliation_due(&p.username));if !self.full_auto_due&&!reconcile{self.next_image_read=now+Duration::from_secs(300);return}let enabled=!reconcile&&self.profile.as_ref().is_some_and(|p|crate::full_sync::enabled(&p.username));if enabled{self.launch_read(ReadKind::FullAuto,ctx);}else{self.full_auto_bootstrap=true;self.full_running=true;self.full_cancel=Default::default();self.full_progress=Default::default();self.full_seen=0;self.full_status="Đang kiểm tra dung lượng đồng bộ tự động".into();self.web_revision=self.web_revision.wrapping_add(1);self.launch_read(ReadKind::FullPlan,ctx);}}
  }
  fn start_local_save(&mut self,input:Input,ctx:&egui::Context)->R<()>{
   if self.local_save.is_some(){return Err("Đang lưu phiếu local".into())}

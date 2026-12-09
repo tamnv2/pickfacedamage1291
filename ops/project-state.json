@@ -66,7 +66,7 @@
       "publish-v214": "success"
     },
     "candidate_version": "2.2.7",
-    "candidate_ci": "E160_PENDING",
+    "candidate_ci": "E161_PENDING",
     "candidate_sha": null,
     "candidate_run": null,
     "previous_rust_release": {
@@ -144,7 +144,7 @@
     },
     "cloud_inventory": "NOT_VERIFIED_READ_ONLY_INVENTORY_PENDING",
     "proposed_next_version": "2.2.7",
-    "governance_checkpoint": "PFD-001-E160",
+    "governance_checkpoint": "PFD-001-E161",
     "governance_decision_commit": "6e70b884d2248809618a655799ba602b19a300fc",
     "governance_guard": {
       "run": 48126485312,
@@ -159,7 +159,7 @@
     "sync_direction": "OWNER_APPROVED_ALL_FIRST_THEN_DELTA_AND_MISSING_IMAGES",
     "offline_reminder": "EDITABLE_NETWORK_ROLE_SELECTION_CANDIDATE",
     "pfd021_approval": "OWNER_APPROVED_IMPLEMENTATION_AND_RELEASE_SUBJECT_TO_GATES",
-    "pfd021_status": "CANDIDATE_OFFLINE_RETRY_AND_REMINDER_UNVERIFIED",
+    "pfd021_status": "CANDIDATE_DELTA_BATCH_RECONCILIATION_UNVERIFIED",
     "pfd021_gateway_initial_ci": {
       "sha": "872fb3cbf78bb6b3f0b1fa67d37f4e725ee7b5a4",
       "run": 48207120668,
@@ -190,7 +190,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout.",
-    "last_checkpoint": "PFD-001-E160"
+    "last_checkpoint": "PFD-001-E161"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
@@ -200,7 +200,7 @@
     "PFD-021 candidate source on branch only; exact final Windows CI and resource comparison incomplete; no deployment or release."
   ],
   "next_actions": [
-    "Finish durable delta image reconciliation/bootstrap resume and distinct budgets; exact candidate Windows/Gateway CI and comparative Windows benchmark before release.",
+    "Verify exact candidate; finish distinct adaptive scheduler budgets and comparative same-device Windows benchmark; no deployment/release until mandatory gates pass.",
     "Complete standard networking cleanup, compliant reminder, incremental batch queue, bootstrap resume and delta reconciliation, scheduler budgets and measured full CI/release gates.",
     "Continue A2/A3 network cleanup and compliant reminder, A4/A6-A9 local-first batch client, scheduling and reconciliation; run exact CI, verify performance and all release gates before deployment/release.",
     "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",

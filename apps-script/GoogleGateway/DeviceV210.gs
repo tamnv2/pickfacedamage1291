@@ -348,20 +348,20 @@ function deviceV210Dispatch_(request){
  // PFD-021: one request, bounded original-byte budget. Device dispatch verifies
  // the fixed resources and the credential before reaching this read-only helper.
  function pfd227GetImagesBatch_(auth,p){
-  const items=p.items,normalLimit=4000000,hardLimit=40*1024*1024;
+  const items=p.items,normalLimit=4000000,hardLimit=40*1024*1024,delta=p.delta===true;
   if(!Array.isArray(items)||items.length<1||items.length>10)throw Error('IMAGE_BATCH_INVALID');
   const seen=new Set();
   let planned=0;
   for(const x of items){
    if(!x||typeof x.file_id!=='string'||!/^[A-Za-z0-9_-]{1,200}$/.test(x.file_id)||seen.has(x.file_id)||
-      !Number.isSafeInteger(x.size)||x.size<1||x.size>hardLimit||
+      (!(delta&&x.size==null)&&(!Number.isSafeInteger(x.size)||x.size<1||x.size>hardLimit))||
       (x.modified!=null&&(!Number.isSafeInteger(x.modified)||x.modified<0))||
       (x.sha256!=null&&x.sha256!==''&&(typeof x.sha256!=='string'||!/^[0-9a-f]{64}$/i.test(x.sha256))))throw Error('IMAGE_BATCH_INVALID');
-   seen.add(x.file_id);planned+=x.size;
+   seen.add(x.file_id);planned+=x.size||0;
   }
   const limit=items.length===1?hardLimit:normalLimit;
   if(planned>limit)throw Error('IMAGE_BATCH_TOO_LARGE');
-  let used=0;
+  let used=0,served=0;
   const results=[];
   for(const x of items){
    // A device revoked while the batch is running cannot read the remaining files.
@@ -371,10 +371,10 @@ function deviceV210Dispatch_(request){
     const file=DriveApp.getFileById(x.file_id);
     assertHasParent_(file,CFG.IMAGE_FOLDER_ID,'Ảnh hư hỏng');
     const size=file.getSize(),modified=file.getLastUpdated().getTime();
-    if(!Number.isSafeInteger(size)||size<1||size>hardLimit||size!==x.size||(x.modified!=null&&modified!==x.modified)){
+    if(!Number.isSafeInteger(size)||size<1||size>hardLimit||(x.size!=null&&size!==x.size)||(x.modified!=null&&modified!==x.modified)){
      result.error_code='IMAGE_METADATA_CHANGED';
-    }else if(size>limit-used){
-     result.error_code='IMAGE_BATCH_BYTE_LIMIT';
+    }else if(size>limit-used&&!(delta&&served===0&&used===0)){
+     result=delta?{file_id:x.file_id,status:'deferred'}:{file_id:x.file_id,status:'error',error_code:'IMAGE_BATCH_BYTE_LIMIT'};
     }else{
      const blob=file.getBlob(),bytes=blob.getBytes();
      // Recheck metadata and exact bytes after reading; never trust client sizes.
@@ -387,7 +387,7 @@ function deviceV210Dispatch_(request){
        result.error_code='IMAGE_HASH_CHANGED';
       }else{
        deviceV210AssertApproved_(auth);
-       used+=size;
+       used+=size;served++;
        result={file_id:x.file_id,status:'ok',size,modified,sha256,mime_type:blob.getContentType()||'application/octet-stream',data_base64:Utilities.base64Encode(bytes)};
       }
      }
