@@ -313,6 +313,7 @@ function deviceV210Dispatch_(request){
  if(op==='owner_trash_purge')return pfd214OwnerPurge_(d,p);
  if(op==='local_sync_v218')return pfd218LocalSync_(d,p);
  if(op==='full_sync_preflight_v222')return pfd222Preflight_(d,p);
+ if(op==='report_snapshot_v227')return pfd227ReportSnapshot_(d,p);
  if(op==='log_page_v218')return pfd218LogPage_(d,p);
  if(op==='usage_snapshot_v218')return pfd218UsageUpsert_(d,p);
  if(op==='audit_view_v217')return withGatewayLockV2_(()=>{const auth=deviceV210Auth_(d);deviceV210AssertApproved_(auth);deviceV213RequireHistory_(deviceV210Read_(d.device_id));return pfd217AuditView_(p);});

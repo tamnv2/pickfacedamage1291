@@ -250,7 +250,7 @@ fn parse_page(v:&Value,after:u64)->R<Page>{
 enum ReadKind{Local,Data{products:bool,reports:bool,trash:bool,audit:bool},Logs,FullPlan,FullExecute(crate::full_sync::Plan,std::sync::Arc<std::sync::atomic::AtomicBool>,std::sync::Arc<std::sync::atomic::AtomicU64>),FullAuto}
 struct ReadRequest{uid:String,kind:ReadKind,owner:bool,automatic:bool}
 #[derive(Default)]
-struct ReadUpdate{products:Option<(u64,Page)>,reports:Option<(u64,Page)>,snapshot:Option<crate::cache::Snapshot>,trash:Option<Value>,audit_changed:bool,audit_more:bool,log_changed:bool,log_more:bool,owner:Option<bool>,full_plan:Option<crate::full_sync::Plan>,full_finished:Option<Value>,image_more:bool}
+struct ReadUpdate{products:Option<(u64,Page)>,reports:Option<(u64,Page)>,snapshot:Option<crate::cache::Snapshot>,trash:Option<Value>,audit_changed:bool,audit_more:bool,log_changed:bool,log_more:bool,owner:Option<bool>,full_plan:Option<crate::full_sync::Plan>,full_finished:Option<Value>,image_more:bool,reconciled:bool}
 fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
  let uid=&request.uid;let mut archive=crate::local_store::Archive::open()?;let mut out=ReadUpdate::default();
  if matches!(&request.kind,ReadKind::Local){
@@ -334,6 +334,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    let final_plan=crate::full_sync::preflight(c,&id,uid)?;check()?;
    let remote_missing=final_plan.meta["missing_remote"].as_u64().unwrap_or(1);
    if remote_missing>0||!final_plan.missing.is_empty()||final_plan.meta["data_count"].as_u64().unwrap_or(1)>0||final_plan.meta["log_count"].as_u64().unwrap_or(1)>0||final_plan.meta["owner"]!=plan.meta["owner"]{return Err(format!("Đồng bộ chưa hoàn tất: {remote_missing} ảnh nguồn thiếu hoặc có dữ liệu thay đổi; đã giữ dữ liệu local"))}
+   out.reconciled=crate::full_sync::reconcile_source(c,&id,uid,&final_plan.meta["report_state"],cancel)?;
    crate::full_sync::enable(uid,final_plan.meta["image_batch_v227"]==true)?;
    out.snapshot=Some(crate::cache::Cache::open()?.snapshot(uid,true)?);
    out.trash=crate::local_store::Archive::open()?.trash(uid)?;
@@ -890,7 +891,7 @@ impl LiveUi{
       if req.owner&&u.owner==Some(false){crate::device::set_ever_owner(false);crate::device::clear_owner_lease();self.archive_revision=self.archive_revision.wrapping_add(1);self.log_revision=self.log_revision.wrapping_add(1);dirty=true;}
       if let Some(s)=u.snapshot.take(){
        if s.product_cursor>=self.product_cursor{dirty|=self.products!=s.products||self.product_more==s.products_complete;self.products=s.products;self.product_cursor=s.product_cursor;self.product_more=!s.products_complete;}
-       if s.report_cursor>=self.report_cursor{dirty|=self.reports!=s.reports||self.report_more==s.reports_complete;self.reports=s.reports;self.report_cursor=s.report_cursor;self.report_more=!s.reports_complete;self.report_loaded=s.reports_complete;}
+       if s.report_cursor>=self.report_cursor||u.reconciled{dirty|=self.reports!=s.reports||self.report_more==s.reports_complete;self.reports=s.reports;self.report_cursor=s.report_cursor;self.report_more=!s.reports_complete;self.report_loaded=s.reports_complete;}
       }
       for (is_product,part) in [(true,u.products),(false,u.reports)]{
        if let Some((after,page))=part{

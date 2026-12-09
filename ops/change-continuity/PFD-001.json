@@ -6,7 +6,7 @@
   "pr": 32,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E165",
+  "last_checkpoint": "PFD-001-E166",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2546,6 +2546,25 @@
         "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48214317247",
         "rust-preview/src/full_sync.rs"
       ]
+    },
+    {
+      "id": "PFD-001-E166",
+      "date_vn": "2026-12-09",
+      "topic": "Scoped authoritative report digest and transactional cache repair",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "Added opt-in report source digest and bounded version/digest-bound snapshot pages on existing fixed Gateway; existing C# and older client contract unchanged. Source mismatches, duplicate IDs, invalid counters, changed source or permissions fail closed.",
+        "Client verifies complete snapshot digest/count, atomically repairs only in-scope report cache and cursor while retaining outbox, product cache, other users and original images. Added source-reset and cross-language canonical tests. E166 CI pending, no production mutation."
+      ],
+      "next_action": "Verify E166 source-digest parity, cache repair, snapshot permissions and build; compare 750/780 fixture and operational performance; no production deployment before mandatory gates.",
+      "evidence": [
+        "apps-script/GoogleGateway/FullSyncV222.gs",
+        "rust-preview/src/cache.rs",
+        "rust-preview/src/full_sync.rs",
+        "tools/full-sync-v222.test.mjs"
+      ]
     }
   ],
   "resume": {
@@ -2591,7 +2610,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Verify E165 build fix and durable queue, then source reconciliation and realistic synthetic 750/780 workload."
+      "Verify E166 source-digest parity, cache repair, snapshot permissions and build; compare 750/780 fixture and operational performance; no production deployment before mandatory gates."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"

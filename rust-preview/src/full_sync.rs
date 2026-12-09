@@ -76,14 +76,14 @@ impl Plan{
   let total=image_bytes.checked_add(data_bytes).and_then(|n|n.checked_add(log_bytes)).ok_or("Dung lượng quá lớn")?;
   let id=uuid::Uuid::new_v4().simple().to_string();
   let remote_missing=manifest["missing_images"].as_u64().ok_or("Thiếu trạng thái ảnh nguồn")?;
-  let meta=json!({"id":id,"data":data,"data_count":data_count,"data_bytes":data_bytes,"images_total":images.len(),"images_missing":missing.len(),"images_skipped":skipped,"image_bytes":image_bytes,"missing_remote":remote_missing,"log_count":log_count,"log_bytes":log_bytes,"total":total,"network_estimate":data_bytes.saturating_add(log_bytes.saturating_mul(2)).saturating_add(image_bytes.saturating_mul(4).saturating_add(2)/3),"owner":manifest["ever_owner"]==true,"image_batch_v227":manifest["image_batch_v227"]==true});
+  let meta=json!({"id":id,"data":data,"data_count":data_count,"data_bytes":data_bytes,"images_total":images.len(),"images_missing":missing.len(),"images_skipped":skipped,"image_bytes":image_bytes,"missing_remote":remote_missing,"log_count":log_count,"log_bytes":log_bytes,"total":total,"network_estimate":data_bytes.saturating_add(log_bytes.saturating_mul(2)).saturating_add(image_bytes.saturating_mul(4).saturating_add(2)/3),"owner":manifest["ever_owner"]==true,"image_batch_v227":manifest["image_batch_v227"]==true,"report_state":manifest["report_state"]});
   Ok(Self{id,missing,meta,total})
  }
  pub fn check_disk(&self)->R<()>{let reserve=64*1024*1024u64;let needed=self.total.saturating_mul(2).saturating_add(reserve);for g in ["cache","archive","image-cache"]{let p=crate::storage::group_dir(g)?;if fs2::available_space(&p).map_err(err)?<needed{return Err(format!("Không đủ dung lượng trống: {}",p.display()))}}Ok(())}
 }
 pub fn preflight(c:&Client,id:&crate::device::Identity,uid:&str)->R<Plan>{
  let cache=crate::cache::Cache::open()?;let days=cache.report_days(uid)?;let a=crate::local_store::Archive::open()?;
- let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"include_owner":crate::device::ever_owner(),"report_days":days,"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"report_known":cache.report_known(uid,cache.position(uid,1)?.0)?,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
+ let v=crate::live::post(c,id.envelope("full_sync_preflight_v222",json!({"include_owner":crate::device::ever_owner(),"verify_source_v227":true,"report_days":days,"products_after":cache.position(uid,0)?.0,"reports_after":cache.position(uid,1)?.0,"report_known":cache.report_known(uid,cache.position(uid,1)?.0)?,"trash_version":a.trash(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned)),"audit":if crate::device::ever_owner(){a.audit_cursor(uid)?}else{Value::Null},"usage_version":a.usage(uid)?.and_then(|x|x["version"].as_str().map(str::to_owned))})))?;
  if days!=0&&v["report_days"].as_u64()!=Some(u64::from(days)){return Err("Gateway chưa hỗ trợ phạm vi đồng bộ".into())}
  let known=if v["ever_owner"]==true{a.log_versions(uid)?}else{BTreeMap::new()};Plan::build(&root(uid)?,&v,&known)
 }
@@ -220,3 +220,27 @@ pub fn auto_batch(c:&Client,id:&crate::device::Identity,uid:&str)->R<bool>{
 #[cfg(test)]mod pfd227_batch_tests{use super::*;#[test]fn batches_respect_bytes_count_and_large_single(){let images=(0..12).map(|i|json!({"file_id":format!("a{i}"),"size":1})).chain([json!({"file_id":"large","size":5_000_000}),json!({"file_id":"b","size":2_100_000}),json!({"file_id":"c","size":2_100_000})]).collect::<Vec<_>>();let b=batches(&images).unwrap();assert_eq!(b.iter().map(Vec::len).collect::<Vec<_>>(),vec![10,2,1,1,1]);assert!(batches(&[json!({"size":IMAGE_HARD_MAX+1})]).is_err());}}
 
 #[cfg(test)]mod queue_v227_tests{use super::*;#[test]fn queue_restart_fairness_and_rebuild(){let d=tempfile::tempdir().unwrap();let path=d.path().join("queue.json");let images=(0..780).map(|i|json!({"file_id":format!("f{i:04}"),"sha256":""})).collect::<Vec<_>>();let mut q=ImageQueue::build(d.path(),750,0,"v1",images.iter()).unwrap();assert_eq!(q.pending.len(),780);let first=q.select(10);q.after=val(first.last().unwrap(),"file_id").into();q.pending.remove("f0000");q.save(&path).unwrap();let q=ImageQueue::load(&path,750,0,"v1").unwrap();assert_eq!(q.pending.len(),779);assert_eq!(val(&q.select(10)[0],"file_id"),"f0010");assert!(ImageQueue::load(&path,751,0,"v1").is_none());assert!(ImageQueue::load(&path,750,30,"v1").is_none());assert!(ImageQueue::load(&path,750,0,"v2").is_none());}#[test]fn conflict_detected_even_if_first_hash_is_local(){let d=tempfile::tempdir().unwrap();let sha=format!("{:x}",Sha256::digest(b"abc"));fs::write(hash_path(d.path(),&sha).unwrap(),b"abc").unwrap();let ims=[json!({"file_id":"a","sha256":sha}),json!({"file_id":"a","sha256":"0".repeat(64)})];assert!(ImageQueue::build(d.path(),1,0,"v",ims.iter()).is_err());}}
+
+pub fn reconcile_source(c:&Client,id:&crate::device::Identity,uid:&str,state:&Value,cancel:&std::sync::atomic::AtomicBool)->R<bool>{
+ if state.is_null(){return Ok(false)} // Older approved Gateway compatibility.
+ let mut cache=crate::cache::Cache::open()?;let days=cache.report_days(uid)?;
+ let cursor=state["cursor"].as_u64().ok_or("Cursor nguồn không hợp lệ")?;
+ let count=state["count"].as_u64().filter(|n|*n<=200_000).ok_or("Số phiếu nguồn vượt giới hạn đối soát")?;
+ let hash=state["digest"].as_str().filter(|s|valid_hash(s)).ok_or("Hash nguồn không hợp lệ")?;
+ if state["schema"]!=1||state["days"].as_u64()!=Some(u64::from(days)){return Err("Phạm vi đối soát đã thay đổi".into())}
+ let (local,complete,rows)=cache.report_snapshot(uid)?;
+ if complete&&local==cursor&&rows.len() as u64==count&&crate::cache::report_digest(&rows)?==hash{return Ok(false)}
+ drop(rows);let mut collected=Vec::new();let mut offset=0u64;let mut bytes=0u64;
+ loop{
+  if cancel.load(std::sync::atomic::Ordering::Relaxed){return Err("Đã dừng đối soát".into())}
+  let v=crate::live::post(c,id.envelope("report_snapshot_v227",json!({"report_days":days,"expected_cursor":cursor,"expected_digest":hash,"offset":offset})))?;
+  if v["state"]!=*state||v["offset"].as_u64()!=Some(offset){return Err("Nguồn đã thay đổi; đối soát lại".into())}
+  let page=v["rows"].as_array().filter(|a|a.len()<=150).ok_or("Trang đối soát không hợp lệ")?;
+  let next=offset+page.len() as u64;let more=v["has_more"]==true;
+  if next>count||v["next_offset"].as_u64()!=Some(next)||more!=(next<count)||more&&page.is_empty(){return Err("Cursor trang đối soát không hợp lệ".into())}
+  bytes=bytes.saturating_add(serde_json::to_vec(page).map_err(err)?.len() as u64);if bytes>128*1024*1024{return Err("Ảnh chụp nguồn vượt giới hạn local".into())}
+  collected.extend(page.iter().cloned());offset=next;if !more{break}
+ }
+ if cancel.load(std::sync::atomic::Ordering::Relaxed){return Err("Đã dừng đối soát".into())}
+ cache.reconcile_reports(uid,local,days,state,&collected)?;Ok(true)
+}
