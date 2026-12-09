@@ -6,7 +6,7 @@
   "pr": 32,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E167",
+  "last_checkpoint": "PFD-001-E168",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2586,6 +2586,25 @@
         "rust-preview/src/webview.rs",
         "rust-preview/ui/runtime.js"
       ]
+    },
+    {
+      "id": "PFD-001-E168",
+      "date_vn": "2026-12-09",
+      "topic": "Adaptive request pacing, classified connection errors and durable bootstrap phase receipt",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "E165 and E166 Gateway/Windows CI completed success. E167 synthetic Gateway benchmark passed: 780 to 117 requests (-85%), fixed resource checks 1560 to 117, blob reads unchanged 780, metadata method calls 780 to 3120, mock JSON bytes nearly unchanged, in-memory time 1162 to 1507 ms due additional integrity work; no live quota or field claim.",
+        "Added bounded 1–5s automatic pacing from observed latency, transfer bytes and errors; manual priority remains, quota cooldown jitter, distinct finite transfer timeouts. Certificate/redirect failures do not count as Wi-Fi network faults.",
+        "Persist bootstrap phase and summary independently of data cursors and verified images, with safe refresh after restart; record pause/error. E168 exact verification pending; no production deployment."
+      ],
+      "next_action": "Verify exact E168 CI; actual approved Windows device operational benchmark remains mandatory and unavailable in current environment. Prepare release workflow and do not merge/deploy/publish until release gate evidence is complete.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48215169462",
+        "rust-preview/src/live.rs",
+        "rust-preview/src/full_sync.rs"
+      ]
     }
   ],
   "resume": {
@@ -2631,7 +2650,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Verify E167 exact CI and usage comparison, inspect actual benchmark numbers and any regressions, complete field/operational gate before official release."
+      "Verify exact E168 CI; actual approved Windows device operational benchmark remains mandatory and unavailable in current environment. Prepare release workflow and do not merge/deploy/publish until release gate evidence is complete."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"

@@ -244,3 +244,15 @@ pub fn reconcile_source(c:&Client,id:&crate::device::Identity,uid:&str,state:&Va
  if cancel.load(std::sync::atomic::Ordering::Relaxed){return Err("Đã dừng đối soát".into())}
  cache.reconcile_reports(uid,local,days,state,&collected)?;Ok(true)
 }
+
+// Phase receipt is independent of verified files and SQLite cursors. After
+// interruption the plan is refreshed, never reusing stale source metadata.
+pub fn bootstrap_phase(uid:&str,phase:&str,plan:Option<&Plan>)->R<()>{
+ if !matches!(phase,"planning"|"metadata"|"data"|"logs"|"images"|"reconcile"|"complete"|"paused"|"error"){return Err("Trạng thái bootstrap không hợp lệ".into())}
+ let dir=root(uid)?;let p=dir.join("bootstrap-v227.json");let days=crate::cache::Cache::open()?.report_days(uid)?;
+ let prior=checked_meta(&p).ok().filter(|m|m.is_file()&&m.len()<=8192).and_then(|_|fs::read(&p).ok()).and_then(|b|serde_json::from_slice::<Value>(&b).ok()).filter(|v|v["days"].as_u64()==Some(u64::from(days))).unwrap_or_else(||json!({}));
+ let previous=if matches!(phase,"paused"|"error"){prior["phase"].clone()}else{Value::Null};
+ let summary=if let Some(plan)=plan{json!({"missing":plan.meta["images_missing"],"image_bytes":plan.meta["image_bytes"],"missing_remote":plan.meta["missing_remote"],"data_bytes":plan.meta["data_bytes"]})}else{prior["plan"].clone()};
+ let v=json!({"schema":1,"days":days,"phase":phase,"previous_phase":previous,"updated_at":chrono::Utc::now().to_rfc3339(),"plan":summary});
+ atomic(&p,&serde_json::to_vec(&v).map_err(err)?)
+}

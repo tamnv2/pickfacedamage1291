@@ -53,10 +53,12 @@ impl AutoBudget{
  #[cfg(test)]fn wait(&mut self,now:Instant)->u64{self.wait_limit(now,120)}
  #[cfg(test)]fn reserve(&mut self,now:Instant)->bool{if self.wait(now)>0{return false}self.calls.push_back(now);true}
 }
-#[derive(Default)]struct Scheduler{regular:AutoBudget,bootstrap:AutoBudget,upload:AutoBudget,total:AutoBudget,inflight:u8,last:Option<Instant>}
+#[derive(Default)]struct Scheduler{regular:AutoBudget,bootstrap:AutoBudget,upload:AutoBudget,total:AutoBudget,inflight:u8,last:Option<Instant>,pace_ms:u64}
 impl Scheduler{
  fn lane(&mut self,c:RequestClass)->Option<(&mut AutoBudget,usize)>{match c{RequestClass::Manual=>None,RequestClass::Regular=>Some((&mut self.regular,120)),RequestClass::Bootstrap=>Some((&mut self.bootstrap,360)),RequestClass::Upload=>Some((&mut self.upload,240))}}
  fn wait(&mut self,c:RequestClass,t:Instant)->u64{let Some((b,cap))=self.lane(c)else{return 0};let lane=b.wait_limit(t,cap);lane.max(self.total.wait_limit(t,600))}
+ fn spacing(&self,c:RequestClass)->Duration{Duration::from_millis(if c==RequestClass::Manual{250}else{self.pace_ms.clamp(1000,5000)})}
+ fn observe(&mut self,elapsed:Duration,wire_bytes:u64,ok:bool){let current=self.pace_ms.clamp(1000,5000);let target=if ok{1000+(elapsed.as_millis().saturating_sub(1000)/4).min(3000)as u64+(wire_bytes/4_000_000).min(2)*500}else{current.saturating_add(1000).min(5000)};self.pace_ms=((current*3+target.clamp(1000,5000))/4).clamp(1000,5000);}
  fn reserve(&mut self,c:RequestClass,t:Instant){if let Some((b,_))=self.lane(c){b.calls.push_back(t);self.total.calls.push_back(t)}self.inflight+=1;self.last=Some(t);}
 }
 static SCHEDULER:OnceLock<Mutex<Scheduler>>=OnceLock::new();
@@ -65,8 +67,9 @@ fn scheduler()->&'static Mutex<Scheduler>{SCHEDULER.get_or_init(||Mutex::new(Sch
 fn lane_wait(c:RequestClass)->u64{scheduler().lock().map(|mut b|b.wait(c,Instant::now())).unwrap_or(60)}
 fn auto_wait()->u64{lane_wait(if automatic_job(){request_class()}else{RequestClass::Regular})}
 fn network_gate()->R<()>{if automatic_job()&&!auto_enabled(){return Err("SYNC_PAUSED: Tự đồng bộ đã tắt".into())}let sec=quota_wait();if sec>0{return Err(format!("QUOTA_BACKOFF: Thử lại sau {sec} giây"))}if automatic_job(){let wait=auto_wait();if wait>0{return Err(format!("AUTO_COOLDOWN: Thử lại sau {wait} giây"))}}Ok(())}
-struct RequestPermit;
-impl Drop for RequestPermit{fn drop(&mut self){if let Ok(mut s)=scheduler().lock(){s.inflight=s.inflight.saturating_sub(1);}}}
+struct RequestPermit{started:Option<Instant>,wire_bytes:u64,ok:bool}
+impl RequestPermit{fn start(&mut self,bytes:u64){self.started=Some(Instant::now());self.wire_bytes=bytes;}fn received(&mut self,n:u64){self.wire_bytes=self.wire_bytes.saturating_add(n);}fn success(&mut self){self.ok=true;}}
+impl Drop for RequestPermit{fn drop(&mut self){if let Ok(mut s)=scheduler().lock(){s.inflight=s.inflight.saturating_sub(1);if let Some(start)=self.started{s.observe(start.elapsed(),self.wire_bytes,self.ok);}}}}
 struct PriorityWait(bool);
 impl Drop for PriorityWait{fn drop(&mut self){if self.0{PRIORITY_WAIT.fetch_sub(1,Ordering::AcqRel);}}}
 fn request_gate()->R<RequestPermit>{
@@ -75,30 +78,37 @@ fn request_gate()->R<RequestPermit>{
  loop{network_gate()?;let now=Instant::now();{
   let mut s=scheduler().lock().map_err(|_|"Khóa hạn mức lỗi")?;
   if s.wait(c,now)>0{return Err("AUTO_COOLDOWN: Đã đạt hạn mức đồng bộ".into())}
-  let spacing=if c==RequestClass::Manual{Duration::from_millis(250)}else{Duration::from_secs(1)};
-  if s.inflight<2&&(priority||PRIORITY_WAIT.load(Ordering::Acquire)==0)&&s.last.is_none_or(|t|now.saturating_duration_since(t)>=spacing){s.reserve(c,now);return Ok(RequestPermit)}
+  let spacing=s.spacing(c);
+  if s.inflight<2&&(priority||PRIORITY_WAIT.load(Ordering::Acquire)==0)&&s.last.is_none_or(|t|now.saturating_duration_since(t)>=spacing){s.reserve(c,now);return Ok(RequestPermit{started:None,wire_bytes:0,ok:false})}
  }
  if started.elapsed()>=Duration::from_secs(90){return Err("Gateway đang bận; giữ dữ liệu và thử lại".into())}
  std::thread::sleep(Duration::from_millis(100));
  }
 }
-fn quota_hit(retry:u64)->String{if let Ok(mut q)=quota().lock(){q.hit(Instant::now(),retry);}format!("QUOTA_BACKOFF: Tạm dừng yêu cầu {} giây",quota_wait())}
+fn quota_hit(retry:u64)->String{if let Ok(mut q)=quota().lock(){let now=Instant::now();let fresh=q.remaining(now)==0;q.hit(now,retry);if fresh{if let Some(t)=q.until{let jitter=u64::from(uuid::Uuid::new_v4().as_bytes()[0]%16);q.until=Some(t+Duration::from_secs(jitter));}}}format!("QUOTA_BACKOFF: Tạm dừng yêu cầu {} giây",quota_wait())}
 fn quota_success(){if let Ok(mut q)=quota().lock(){q.success(Instant::now());}}
 fn response_retry(r:&reqwest::blocking::Response)->u64{r.headers().get("retry-after").and_then(|x|x.to_str().ok()).and_then(|s|s.parse::<u64>().ok().or_else(||chrono::DateTime::parse_from_rfc2822(s).ok().map(|d|(d.timestamp()-chrono::Utc::now().timestamp()).max(0) as u64))).unwrap_or(0)}
 #[cfg(test)]mod pfd224_tests{use super::*;#[test]fn quota_exponential_and_retry_after(){let n=Instant::now();let mut b=QuotaBackoff::default();b.hit(n,120);assert_eq!(b.remaining(n),121);b.hit(n,0);assert_eq!(b.strikes,1);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),121);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),241);b.success(n+Duration::from_secs(841));assert_eq!(b.strikes,0);assert!(quota_text("Service invoked too many times for one day"));assert!(quota_text("RESOURCE_EXHAUSTED"));assert!(!quota_text("DEVICE_INVALID"));}#[test]fn budget_is_rolling_and_never_reserves_past_limit(){let n=Instant::now();let mut b=AutoBudget::default();for _ in 0..120{assert!(b.reserve(n))}assert!(!b.reserve(n));assert_eq!(b.wait(n),3600);assert!(b.reserve(n+Duration::from_secs(3600)));assert_eq!(b.calls.len(),1);}}
 
 pub(crate) fn post(c:&Client,body:Value)->R<Value>{
- let _permit=request_gate()?;
+ let mut permit=request_gate()?;
  let body=crate::device::wrap(body)?;
  let limit=if body["action"]=="get_image"||body["operation"]=="get_image"||body["operation"]=="get_images_batch_v227"{80*1024*1024u64}else{16*1024*1024u64};
  let raw=serde_json::to_vec(&body).map_err(|_|"Không tạo được request")?;
  crate::diagnostics::meter("apps_script_requests",1);crate::diagnostics::meter("apps_script_upload_bytes",raw.len() as u64);
  let transfer=crate::diagnostics::TransferGuard::new(body["operation"].as_str().or_else(||body["action"].as_str()).unwrap_or("gateway"),raw.len() as u64);let len=raw.len() as u64;
- let r=c.post(gateway()?).header("Content-Type","application/json").body(reqwest::blocking::Body::sized(transfer.reader(raw),len)).send().map_err(|_|"NETWORK_UNAVAILABLE: Gateway chưa phản hồi")?;
+ let op=body["operation"].as_str().or_else(||body["action"].as_str()).unwrap_or("");
+ let timeout=if matches!(op,"get_image"|"get_images_batch_v227"|"rust_create_report_v2"|"rust_edit_report_v2"|"sync_report"){180}else if matches!(op,"full_sync_preflight_v222"|"report_snapshot_v227"|"log_page_v218"|"upload_log"){90}else{35};
+ permit.start(len);
+ let r=c.post(gateway()?).timeout(Duration::from_secs(timeout)).header("Content-Type","application/json").body(reqwest::blocking::Body::sized(transfer.reader(raw),len)).send().map_err(|e|{
+  // Never suggest changing Wi-Fi for a certificate, redirect or request error.
+  let kind=e.to_string().to_ascii_lowercase();
+  if e.is_redirect()||["certificate","tls","ssl","invalid peer"].iter().any(|x|kind.contains(x)){"Gateway từ chối kết nối bảo mật"}else if e.is_timeout()||e.is_connect()||e.is_body(){"NETWORK_UNAVAILABLE: Gateway chưa phản hồi"}else{"Gateway không thể gửi yêu cầu"}
+ })?;
  if !r.status().is_success(){let status=r.status().as_u16();let retry=response_retry(&r);if status==429||status==503||retry>0{return Err(quota_hit(retry))}if status==403{let body=r.text().unwrap_or_default();if quota_text(&body){return Err(quota_hit(0))}}return Err(format!("Gateway HTTP {status}"));}
- transfer.response(r.content_length());let mut bytes=Vec::new();use std::io::Read;let mut reader=r.take(limit+1);let mut buf=[0u8;65536];loop{let n=reader.read(&mut buf).map_err(|_|"NETWORK_UNAVAILABLE: Không đọc được phản hồi Gateway")?;if n==0{break}transfer.received(n as u64);bytes.extend_from_slice(&buf[..n]);}crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=match serde_json::from_slice(&bytes){Ok(v)=>v,Err(_)=>{if quota_text(&String::from_utf8_lossy(&bytes)){return Err(quota_hit(0))}return Err("Gateway không trả JSON hợp lệ".into())}};
+ transfer.response(r.content_length());let mut bytes=Vec::new();use std::io::Read;let mut reader=r.take(limit+1);let mut buf=[0u8;65536];loop{let n=reader.read(&mut buf).map_err(|_|"NETWORK_UNAVAILABLE: Không đọc được phản hồi Gateway")?;if n==0{break}transfer.received(n as u64);permit.received(n as u64);bytes.extend_from_slice(&buf[..n]);}crate::diagnostics::meter("apps_script_download_bytes",bytes.len() as u64);if bytes.len() as u64>limit{return Err("Phản hồi Gateway vượt giới hạn".into())}let j:Value=match serde_json::from_slice(&bytes){Ok(v)=>v,Err(_)=>{if quota_text(&String::from_utf8_lossy(&bytes)){return Err(quota_hit(0))}return Err("Gateway không trả JSON hợp lệ".into())}};
  if !enabled(&j,"ok"){let e=j["error"].as_str().unwrap_or("");if quota_text(e){return Err(quota_hit(j["retry_after"].as_u64().unwrap_or(0)))}for code in ["DEVICE_REVOKED","DEVICE_INVALID","DEVICE_PENDING"]{if e.contains(code){if body["action"]=="device_v210"{if let Ok(id)=crate::device::identity(){if body["device"]["device_id"]==id.id{id.forget_approval();}}}return Err(format!("AUTH_REVOKED: {code}"))}}for code in ["OWNER_REQUIRED","OWNER_EXPIRED","OWNER_DENIED","OWNER_INVALID","OWNER_CLOCK_INVALID","OWNER_HISTORY_REQUIRED","DEVICE_REGISTRY_FULL","DEVICE_OPERATION_DENIED"]{if e.contains(code){return Err(code.into())}}return Err("Gateway từ chối yêu cầu hoặc phiên đã hết hạn.".into());}
- quota_success();Ok(j)
+ permit.success();quota_success();Ok(j)
 }
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct Profile{username:String,role:String,read:bool,entry:bool,import:bool,sync:bool,display:String,email:String}
@@ -297,14 +307,14 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    let v=post(c,id.envelope("log_page_v218",json!({"since":prior["since"],"cursor":prior["cursor"],"known":archive.log_versions(uid)?})))?;
    out.log_changed=archive.apply_logs(uid,&prior,&v)?;out.log_more=v["has_more"]==true||v["restart"]==true;
   }
-  ReadKind::FullPlan=>{out.full_plan=Some(crate::full_sync::preflight(c,&id,uid)?);}
+  ReadKind::FullPlan=>{crate::full_sync::bootstrap_phase(uid,"planning",None)?;let plan=crate::full_sync::preflight(c,&id,uid)?;crate::full_sync::bootstrap_phase(uid,"metadata",Some(&plan))?;out.full_plan=Some(plan);}
   ReadKind::FullAuto=>{out.image_more=crate::full_sync::auto_batch(c,&id,uid)?;}
   ReadKind::FullExecute(approved,cancel,progress)=>{
    use std::sync::atomic::Ordering;
    let check=||if cancel.load(Ordering::Relaxed){Err("Đã dừng đồng bộ; các dữ liệu đã tải được giữ lại".to_owned())}else{Ok(())};
    check()?;let plan=if request.automatic{approved.clone()}else{crate::full_sync::preflight(c,&id,uid)?};
    if plan.total>approved.total||plan.meta["missing_remote"].as_u64().unwrap_or(0)>approved.meta["missing_remote"].as_u64().unwrap_or(0)||plan.meta["owner"]!=approved.meta["owner"]{out.full_plan=Some(plan);return Ok(out)}
-   plan.check_disk()?;crate::full_sync::pin(uid)?;crate::full_sync::incomplete(uid)?;
+   plan.check_disk()?;crate::full_sync::pin(uid)?;crate::full_sync::incomplete(uid)?;crate::full_sync::bootstrap_phase(uid,"data",Some(&plan))?;
    let owner=plan.meta["owner"]==true;
    let(mut products,mut reports,mut trash,mut audit)=(true,true,true,owner);
    for _ in 0..1000{
@@ -318,11 +328,11 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    }
    if products||reports||trash||audit{return Err("Chưa tải hết dữ liệu; thử lại để tiếp tục".into())}
    if owner{
-    let mut more=true;
+    crate::full_sync::bootstrap_phase(uid,"logs",None)?;let mut more=true;
     for _ in 0..1000{check()?;if !more{break}let req=ReadRequest{uid:uid.clone(),owner:true,automatic:request.automatic,kind:ReadKind::Logs};let u=read_one(Some(c),&req)?;more=u.log_more;out.log_changed|=u.log_changed;}
     if more{return Err("Chưa tải hết nhật ký; thử lại để tiếp tục".into())}
    }
-   let mut downloaded=0u64;
+   crate::full_sync::bootstrap_phase(uid,"images",None)?;let mut downloaded=0u64;
    if plan.meta["image_batch_v227"]==true{
     for batch in crate::full_sync::batches(&plan.missing)?{check()?;
      let count=crate::full_sync::download_batch(c,&id,uid,&batch)?;
@@ -331,11 +341,11 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
    }else{for im in &plan.missing{check()?;if crate::full_sync::download(c,&id,uid,im)?{downloaded+=1}progress.fetch_add(1,Ordering::Relaxed);}}
    check()?;
    // Verify source again after committing pages and image bodies; no success marker for a missing/changed source or a new delta.
-   let final_plan=crate::full_sync::preflight(c,&id,uid)?;check()?;
+   crate::full_sync::bootstrap_phase(uid,"reconcile",None)?;let final_plan=crate::full_sync::preflight(c,&id,uid)?;check()?;
    let remote_missing=final_plan.meta["missing_remote"].as_u64().unwrap_or(1);
    if remote_missing>0||!final_plan.missing.is_empty()||final_plan.meta["data_count"].as_u64().unwrap_or(1)>0||final_plan.meta["log_count"].as_u64().unwrap_or(1)>0||final_plan.meta["owner"]!=plan.meta["owner"]{return Err(format!("Đồng bộ chưa hoàn tất: {remote_missing} ảnh nguồn thiếu hoặc có dữ liệu thay đổi; đã giữ dữ liệu local"))}
    out.reconciled=crate::full_sync::reconcile_source(c,&id,uid,&final_plan.meta["report_state"],cancel)?;
-   crate::full_sync::enable(uid,final_plan.meta["image_batch_v227"]==true)?;
+   crate::full_sync::enable(uid,final_plan.meta["image_batch_v227"]==true)?;crate::full_sync::bootstrap_phase(uid,"complete",Some(&final_plan))?;
    out.snapshot=Some(crate::cache::Cache::open()?.snapshot(uid,true)?);
    out.trash=crate::local_store::Archive::open()?.trash(uid)?;
    out.audit_changed|=owner;out.log_changed|=owner;out.full_finished=Some(json!({"downloaded":downloaded,"missing_remote":remote_missing,"total":plan.meta["images_total"]}));
@@ -351,6 +361,7 @@ fn read_worker(rx:mpsc::Receiver<ReadRequest>,tx:mpsc::Sender<(ReadRequest,R<Rea
    if client_result.as_ref().is_none_or(|v|v.is_err()){client_result=Some(client());}
    match client_result.as_ref(){Some(Ok(c))=>read_one(Some(c),&req),_=>Err("NETWORK_UNAVAILABLE: Không thể tạo kết nối nền".into())}
   };
+  if result.is_err()&&matches!(&req.kind,ReadKind::FullPlan|ReadKind::FullExecute(..)){let paused=matches!(&req.kind,ReadKind::FullExecute(_,cancel,_) if cancel.load(Ordering::Relaxed));let _=crate::full_sync::bootstrap_phase(&req.uid,if paused{"paused"}else{"error"},None);}
   if tx.send((req,result)).is_err(){break}ctx.request_repaint();
  }
 }
@@ -1572,3 +1583,5 @@ fn reconnect_delay(failures:u32,background:bool,jitter:u64)->u64{let cap=if back
 #[cfg(test)]mod pfd227_reconnect_tests{use super::*;#[test]fn bounded_backoff(){assert_eq!(reconnect_delay(1,false,0),60);assert_eq!(reconnect_delay(2,false,0),120);assert_eq!(reconnect_delay(3,false,15),255);assert_eq!(reconnect_delay(100,false,15),300);assert_eq!(reconnect_delay(100,true,15),900);}}
 
 #[cfg(test)]mod pfd227_scheduler_tests{use super::*;#[test]fn independent_rolling_lanes_and_total_budget(){let t=Instant::now();let mut s=Scheduler::default();for _ in 0..120{s.reserve(RequestClass::Regular,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Regular,t),3600);assert_eq!(s.wait(RequestClass::Bootstrap,t),0);assert_eq!(s.wait(RequestClass::Upload,t),0);for _ in 0..360{s.reserve(RequestClass::Bootstrap,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Bootstrap,t),3600);for _ in 0..120{s.reserve(RequestClass::Upload,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Upload,t),3600);assert_eq!(s.wait(RequestClass::Manual,t),0);assert_eq!(s.wait(RequestClass::Upload,t+Duration::from_secs(3600)),0);}}
+
+#[cfg(test)]mod adaptive_pacing_tests{use super::*;#[test]fn increases_for_slow_large_transfers_and_recovers_with_success(){let mut s=Scheduler::default();assert_eq!(s.spacing(RequestClass::Bootstrap),Duration::from_secs(1));for _ in 0..12{s.observe(Duration::from_secs(20),12_000_000,true)}assert!(s.spacing(RequestClass::Bootstrap)>Duration::from_secs(3));for _ in 0..20{s.observe(Duration::from_secs(2),0,false)}assert!(s.spacing(RequestClass::Regular)<=Duration::from_secs(5));assert_eq!(s.spacing(RequestClass::Manual),Duration::from_millis(250));for _ in 0..40{s.observe(Duration::from_millis(300),2000,true)}assert!(s.spacing(RequestClass::Regular)<=Duration::from_millis(1010));}}
