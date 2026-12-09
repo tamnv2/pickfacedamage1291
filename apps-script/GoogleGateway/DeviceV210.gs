@@ -360,7 +360,7 @@ function deviceV210Dispatch_(request){
    seen.add(x.file_id);planned+=x.size||0;
   }
   const limit=items.length===1?hardLimit:normalLimit;
-  if(planned>limit)throw Error('IMAGE_BATCH_TOO_LARGE');
+  if(!delta&&planned>limit)throw Error('IMAGE_BATCH_TOO_LARGE');
   let used=0,served=0;
   const results=[];
   for(const x of items){

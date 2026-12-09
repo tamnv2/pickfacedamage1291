@@ -29,10 +29,13 @@ pub(crate) fn client()->R<Client>{
 
 use std::sync::{Mutex,OnceLock,atomic::{AtomicBool,Ordering}};
 static AUTO_DOWNLOAD:AtomicBool=AtomicBool::new(true);
-thread_local!{static AUTO_JOB:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+#[derive(Clone,Copy,PartialEq,Eq)]enum RequestClass{Manual,Regular,Bootstrap,Upload}
+thread_local!{static REQUEST_CLASS:std::cell::Cell<RequestClass>=const{std::cell::Cell::new(RequestClass::Manual)};}
 fn auto_enabled()->bool{AUTO_DOWNLOAD.load(Ordering::Acquire)}
-fn automatic_context(on:bool){AUTO_JOB.with(|v|v.set(on));}
-fn automatic_job()->bool{AUTO_JOB.with(|v|v.get())}
+fn automatic_context(on:bool){set_request_class(if on{RequestClass::Regular}else{RequestClass::Manual})}
+fn set_request_class(c:RequestClass){REQUEST_CLASS.with(|v|v.set(c));}
+fn request_class()->RequestClass{REQUEST_CLASS.with(|v|v.get())}
+fn automatic_job()->bool{request_class()!=RequestClass::Manual}
 fn auto_pref_load()->bool{crate::storage::path("auto-sync-v224.json").ok().and_then(|p|std::fs::read(p).ok()).and_then(|v|serde_json::from_slice::<bool>(&v).ok()).unwrap_or(true)}
 fn auto_pref_save(on:bool)->R<()>{use std::io::Write;let p=crate::storage::path("auto-sync-v224.json")?;let tmp=p.with_extension(format!("{}.tmp",uuid::Uuid::new_v4().simple()));let result=(||->R<()>{let mut f=std::fs::OpenOptions::new().create_new(true).write(true).open(&tmp).map_err(|e|e.to_string())?;f.write_all(if on{b"true"}else{b"false"}).map_err(|e|e.to_string())?;f.sync_all().map_err(|e|e.to_string())?;drop(f);crate::secure::replace(&tmp,&p)})();if result.is_err(){let _=std::fs::remove_file(&tmp);}result}
 #[derive(Default)]struct QuotaBackoff{until:Option<Instant>,strikes:u32}
@@ -41,20 +44,51 @@ static QUOTA:OnceLock<Mutex<QuotaBackoff>>=OnceLock::new();
 fn quota()->&'static Mutex<QuotaBackoff>{QUOTA.get_or_init(||Mutex::new(QuotaBackoff::default()))}
 fn quota_wait()->u64{quota().lock().map(|q|q.remaining(Instant::now())).unwrap_or(60)}
 fn quota_text(s:&str)->bool{let s=s.to_ascii_lowercase();["quota","rate limit","rate_limit","ratelimit","too many requests","too_many_requests","resource_exhausted","service invoked too many","limit exceeded","daily limit","too many times","429"].iter().any(|v|s.contains(v))}
+// Per-device candidate safety limits; retain the regular background allowance,
+// reserve an independent bootstrap and upload allowance, and cap total
+// automatic requests. Manual requests still share pacing/in-flight limits.
 #[derive(Default)]struct AutoBudget{calls:std::collections::VecDeque<Instant>}
-impl AutoBudget{fn wait(&mut self,now:Instant)->u64{while self.calls.front().is_some_and(|t|now.saturating_duration_since(*t)>=Duration::from_secs(3600)){self.calls.pop_front();}if self.calls.len()>=120{3600u64.saturating_sub(now.saturating_duration_since(*self.calls.front().unwrap()).as_secs()).max(1)}else{0}}fn reserve(&mut self,now:Instant)->bool{if self.wait(now)>0{return false}self.calls.push_back(now);true}}
-static AUTO_BUDGET:OnceLock<Mutex<AutoBudget>>=OnceLock::new();
-fn auto_budget()->&'static Mutex<AutoBudget>{AUTO_BUDGET.get_or_init(||Mutex::new(AutoBudget::default()))}
-fn auto_wait()->u64{auto_budget().lock().map(|mut b|b.wait(Instant::now())).unwrap_or(60)}
+impl AutoBudget{
+ fn wait_limit(&mut self,now:Instant,limit:usize)->u64{while self.calls.front().is_some_and(|t|now.saturating_duration_since(*t)>=Duration::from_secs(3600)){self.calls.pop_front();}if self.calls.len()>=limit{3600u64.saturating_sub(now.saturating_duration_since(*self.calls.front().unwrap()).as_secs()).max(1)}else{0}}
+ #[cfg(test)]fn wait(&mut self,now:Instant)->u64{self.wait_limit(now,120)}
+ #[cfg(test)]fn reserve(&mut self,now:Instant)->bool{if self.wait(now)>0{return false}self.calls.push_back(now);true}
+}
+#[derive(Default)]struct Scheduler{regular:AutoBudget,bootstrap:AutoBudget,upload:AutoBudget,total:AutoBudget,inflight:u8,last:Option<Instant>}
+impl Scheduler{
+ fn lane(&mut self,c:RequestClass)->Option<(&mut AutoBudget,usize)>{match c{RequestClass::Manual=>None,RequestClass::Regular=>Some((&mut self.regular,120)),RequestClass::Bootstrap=>Some((&mut self.bootstrap,360)),RequestClass::Upload=>Some((&mut self.upload,240))}}
+ fn wait(&mut self,c:RequestClass,t:Instant)->u64{let Some((b,cap))=self.lane(c)else{return 0};let lane=b.wait_limit(t,cap);lane.max(self.total.wait_limit(t,600))}
+ fn reserve(&mut self,c:RequestClass,t:Instant){if let Some((b,_))=self.lane(c){b.calls.push_back(t);self.total.calls.push_back(t)}self.inflight+=1;self.last=Some(t);}
+}
+static SCHEDULER:OnceLock<Mutex<Scheduler>>=OnceLock::new();
+static PRIORITY_WAIT:std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);
+fn scheduler()->&'static Mutex<Scheduler>{SCHEDULER.get_or_init(||Mutex::new(Scheduler::default()))}
+fn lane_wait(c:RequestClass)->u64{scheduler().lock().map(|mut b|b.wait(c,Instant::now())).unwrap_or(60)}
+fn auto_wait()->u64{lane_wait(if automatic_job(){request_class()}else{RequestClass::Regular})}
 fn network_gate()->R<()>{if automatic_job()&&!auto_enabled(){return Err("SYNC_PAUSED: Tự đồng bộ đã tắt".into())}let sec=quota_wait();if sec>0{return Err(format!("QUOTA_BACKOFF: Thử lại sau {sec} giây"))}if automatic_job(){let wait=auto_wait();if wait>0{return Err(format!("AUTO_COOLDOWN: Thử lại sau {wait} giây"))}}Ok(())}
-fn request_gate()->R<()>{network_gate()?;if automatic_job(){loop{network_gate()?;let wait={let mut b=auto_budget().lock().map_err(|_|"Khóa hạn mức lỗi")?;let now=Instant::now();if b.calls.back().is_none_or(|t|now.saturating_duration_since(*t)>=Duration::from_secs(1)){if !b.reserve(now){return Err("AUTO_COOLDOWN: Đã đạt giới hạn đồng bộ tự động".into())}Duration::ZERO}else{Duration::from_millis(100)}};if wait.is_zero(){break}std::thread::sleep(wait);}}Ok(())}
+struct RequestPermit;
+impl Drop for RequestPermit{fn drop(&mut self){if let Ok(mut s)=scheduler().lock(){s.inflight=s.inflight.saturating_sub(1);}}}
+struct PriorityWait(bool);
+impl Drop for PriorityWait{fn drop(&mut self){if self.0{PRIORITY_WAIT.fetch_sub(1,Ordering::AcqRel);}}}
+fn request_gate()->R<RequestPermit>{
+ let c=request_class();let priority=matches!(c,RequestClass::Manual|RequestClass::Upload);
+ if priority{PRIORITY_WAIT.fetch_add(1,Ordering::AcqRel);}let _waiting=PriorityWait(priority);let started=Instant::now();
+ loop{network_gate()?;let now=Instant::now();{
+  let mut s=scheduler().lock().map_err(|_|"Khóa hạn mức lỗi")?;
+  if s.wait(c,now)>0{return Err("AUTO_COOLDOWN: Đã đạt hạn mức đồng bộ".into())}
+  let spacing=if c==RequestClass::Manual{Duration::from_millis(250)}else{Duration::from_secs(1)};
+  if s.inflight<2&&(priority||PRIORITY_WAIT.load(Ordering::Acquire)==0)&&s.last.is_none_or(|t|now.saturating_duration_since(t)>=spacing){s.reserve(c,now);return Ok(RequestPermit)}
+ }
+ if started.elapsed()>=Duration::from_secs(90){return Err("Gateway đang bận; giữ dữ liệu và thử lại".into())}
+ std::thread::sleep(Duration::from_millis(100));
+ }
+}
 fn quota_hit(retry:u64)->String{if let Ok(mut q)=quota().lock(){q.hit(Instant::now(),retry);}format!("QUOTA_BACKOFF: Tạm dừng yêu cầu {} giây",quota_wait())}
 fn quota_success(){if let Ok(mut q)=quota().lock(){q.success(Instant::now());}}
 fn response_retry(r:&reqwest::blocking::Response)->u64{r.headers().get("retry-after").and_then(|x|x.to_str().ok()).and_then(|s|s.parse::<u64>().ok().or_else(||chrono::DateTime::parse_from_rfc2822(s).ok().map(|d|(d.timestamp()-chrono::Utc::now().timestamp()).max(0) as u64))).unwrap_or(0)}
 #[cfg(test)]mod pfd224_tests{use super::*;#[test]fn quota_exponential_and_retry_after(){let n=Instant::now();let mut b=QuotaBackoff::default();b.hit(n,120);assert_eq!(b.remaining(n),121);b.hit(n,0);assert_eq!(b.strikes,1);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),121);let n=n+Duration::from_secs(121);b.hit(n,0);assert_eq!(b.remaining(n),241);b.success(n+Duration::from_secs(841));assert_eq!(b.strikes,0);assert!(quota_text("Service invoked too many times for one day"));assert!(quota_text("RESOURCE_EXHAUSTED"));assert!(!quota_text("DEVICE_INVALID"));}#[test]fn budget_is_rolling_and_never_reserves_past_limit(){let n=Instant::now();let mut b=AutoBudget::default();for _ in 0..120{assert!(b.reserve(n))}assert!(!b.reserve(n));assert_eq!(b.wait(n),3600);assert!(b.reserve(n+Duration::from_secs(3600)));assert_eq!(b.calls.len(),1);}}
 
 pub(crate) fn post(c:&Client,body:Value)->R<Value>{
- request_gate()?;
+ let _permit=request_gate()?;
  let body=crate::device::wrap(body)?;
  let limit=if body["action"]=="get_image"||body["operation"]=="get_image"||body["operation"]=="get_images_batch_v227"{80*1024*1024u64}else{16*1024*1024u64};
  let raw=serde_json::to_vec(&body).map_err(|_|"Không tạo được request")?;
@@ -81,7 +115,7 @@ fn device_profile(id:&str)->Profile{Profile{username:id.into(),role:"device".int
 fn business(p:&Profile)->bool{p.role.eq_ignore_ascii_case("admin")||p.role=="device"}
 fn visible(s:&Session)->Profile{let mut p=s.profile.clone();if s.offline{p.import=false;}p}
 fn direct_profile(c:&Client,uid:&str,token:&str,user:&str)->R<Profile>{
- request_gate()?;
+ let _permit=request_gate()?;
  if uid.is_empty()||!uid.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'-'||c==b'_'){return Err("UID không hợp lệ".into());}
  crate::diagnostics::meter("firebase_rtdb_reads",1);
  let r=c.get(format!("{RTDB}/users/{uid}.json")).query(&[("auth",token)]).send().map_err(|_|"Không đọc được Firebase trực tiếp")?;
@@ -106,7 +140,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
   return Ok(())
  }
  if s.offline||s.expires.saturating_duration_since(now)<=Duration::from_secs(90){
-  request_gate()?;crate::diagnostics::meter("firebase_auth_requests",1);
+  let _permit=request_gate()?;crate::diagnostics::meter("firebase_auth_requests",1);
   let response=c.post("https://securetoken.googleapis.com/v1/token").query(&[("key",firebase_key()?)])
    .form(&[("grant_type","refresh_token"),("refresh_token",s.refresh.as_str())]).send().map_err(|_|"Không làm mới được phiên Firebase")?;
   if !response.status().is_success(){if response.status().as_u16()==429||response.status().as_u16()==503||response_retry(&response)>0{return Err(quota_hit(response_retry(&response)))}return Err(if matches!(response.status().as_u16(),400|401|403){"AUTH_REVOKED: Phiên đã hết hạn hoặc bị thu hồi"}else{"Firebase chưa làm mới được phiên"}.into());}
@@ -114,7 +148,7 @@ fn fresh(c:&Client,s:&mut Session,check_profile:bool)->R<()>{
   if string(&j,"user_id")!=s.uid{return Err("UID phiên mới không khớp".into());}
   let token=string(&j,"id_token");let refresh=string(&j,"refresh_token");
   if token.is_empty()||refresh.is_empty(){return Err("Thiếu thông tin phiên mới".into());}
-  let p=direct_profile(c,&s.uid,&token,&s.profile.username)?;
+  drop(_permit);let p=direct_profile(c,&s.uid,&token,&s.profile.username)?;
   let expires=j["expires_in"].as_u64().or_else(||j["expires_in"].as_str().and_then(|x|x.parse().ok())).unwrap_or(3600).clamp(60,3600);
   s.token=token;s.refresh=refresh;s.profile=p;s.expires=Instant::now()+Duration::from_secs(expires.saturating_sub(30));s.last_verified=Instant::now();s.offline=false;if s.remember{let _=save_session(s);}
  }else if check_profile&&s.last_verified.elapsed()>=Duration::from_secs(30*60){
@@ -311,7 +345,7 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
 fn read_worker(rx:mpsc::Receiver<ReadRequest>,tx:mpsc::Sender<(ReadRequest,R<ReadUpdate>)>,ctx:egui::Context){
  let mut client_result:Option<R<Client>>=None;
  while let Ok(req)=rx.recv(){
-  automatic_context(req.automatic);
+  automatic_context(req.automatic);if req.automatic&&matches!(&req.kind,ReadKind::FullPlan|ReadKind::FullExecute(..)){set_request_class(RequestClass::Bootstrap);}
   let result=if matches!(&req.kind,ReadKind::Local){read_one(None,&req)}else{
    if client_result.as_ref().is_none_or(|v|v.is_err()){client_result=Some(client());}
    match client_result.as_ref(){Some(Ok(c))=>read_one(Some(c),&req),_=>Err("NETWORK_UNAVAILABLE: Không thể tạo kết nối nền".into())}
@@ -390,7 +424,7 @@ fn run_worker(rx:mpsc::Receiver<Job>,tx:mpsc::Sender<Event>,ctx:egui::Context){
  let mut gas:R<Client>=Err("Chưa tạo HTTP client".into());
  let mut direct:R<Client>=Err("Chưa tạo HTTP client".into());
  while let Ok(job)=rx.recv(){
-  let (job,is_auto)=match job{Job::Automatic(j)=>(*j,true),j=>(j,false)};automatic_context(is_auto);
+  let (job,is_auto)=match job{Job::Automatic(j)=>(*j,true),j=>(j,false)};automatic_context(is_auto);if is_auto&&matches!(&job,Job::SyncPending|Job::SyncEdits){set_request_class(RequestClass::Upload);}
   let local_only=matches!(&job,Job::DeviceOpenLocal|Job::LoginCached|Job::QueueList|Job::Save(..)|Job::EditList|Job::ArchiveEdit(..)|Job::ReadLocalSku|Job::MigrateLegacy|Job::OpenLogs|Job::Logs(false))||session.as_ref().is_some_and(|s|s.profile.role=="device"&&(matches!(&job,Job::Edit(..))||s.offline&&matches!(&job,Job::ViewImage(..)|Job::SaveImage(..)|Job::PrepareExport(..)|Job::Export(..))));
   if !local_only&&(gas.is_err()||direct.is_err()){gas=client();direct=gas.clone();}
   let started=Instant::now();let operation=match &job{Job::Login(..)=>"LOGIN",Job::LoginCached=>"OFFLINE_LOGIN",Job::Logout=>"LOGOUT",Job::Save(..)=>"SAVE_LOCAL",Job::SyncPending|Job::Send(..)=>"SYNC_REPORT",Job::Pull(..)=>"PULL_CHANGES",Job::Edit(..)|Job::SyncEdits|Job::RetryEdit(..)=>"EDIT_REPORT",Job::PrepareExport(..)|Job::Export(..)=>"EXPORT",Job::Import(..)|Job::CommitCatalog(..)=>"SKU_IMPORT",_=>"OPERATION"};let prior_uid=session.as_ref().map(|s|s.uid.clone());
@@ -1255,7 +1289,7 @@ impl LiveUi{
   if self.load_edits{self.load_edits=false;self.send_background(Job::EditList,ctx);return;}
   if self.offline{let now=Instant::now();if auto_enabled()&&quota_wait()==0&&auto_wait()==0&&now>=self.next_device{self.next_device=now+Duration::from_secs(self.sync_period());self.send_background(Job::Reconnect,ctx);}let wake=self.next_device.saturating_duration_since(now).max(Duration::from_secs(1)).min(Duration::from_secs(self.sync_period()));ctx.request_repaint_after(wake);return;}
   if quota_wait()>0{return}if self.manual_edits{self.manual_edits=false;if self.edit_queue.iter().any(|(_,_,s,_)|matches!(s.as_str(),"PENDING"|"ERROR")){self.send(Job::SyncEdits,ctx);return;}}
-  if !auto_enabled()||auto_wait()>0{return}
+  if !auto_enabled(){return}
   let now=Instant::now();if now>=self.next_telemetry{self.next_telemetry=now+Duration::from_secs(3600);self.usage_due=true;self.logs_due=true;}
   let device=self.profile.as_ref().is_some_and(|p|p.role=="device");
   if !device&&now>=self.next_catalog_check{self.next_catalog_check=now+Duration::from_secs(3600);self.catalog_refresh=true;}if !device&&now>=self.next_refresh{self.next_refresh=now+Duration::from_secs(self.sync_period());self.report_refresh=self.profile.as_ref().is_some_and(|p|p.read);self.audit_due=true;}ctx.request_repaint_after(self.next_refresh.saturating_duration_since(now));
@@ -1263,6 +1297,7 @@ impl LiveUi{
   if self.auto_sync&&self.pending.iter().any(|p|matches!(p.status.as_str(),"PENDING"|"ERROR"))&&self.confirm.is_none(){
    if Instant::now()>=self.next_sync{self.next_sync=Instant::now()+Duration::from_secs(120);self.send_background(Job::SyncPending,ctx);return;}else{ctx.request_repaint_after(self.next_sync.saturating_duration_since(Instant::now()));}
   }
+  if auto_wait()>0{return}
   if !device&&self.catalog_refresh&&self.report_refresh&&self.profile.as_ref().is_some_and(|p|p.read){self.send(Job::PullBoth(self.product_cursor,self.report_cursor),ctx);return;}
   if !device&&self.catalog_refresh{self.send(Job::Pull(true,self.product_cursor),ctx);return;}
   if !device&&self.report_refresh&&self.profile.as_ref().is_some_and(|p|p.read){self.send(Job::Pull(false,self.report_cursor),ctx);return;}
@@ -1533,3 +1568,5 @@ impl LiveUi{
 
 fn reconnect_delay(failures:u32,background:bool,jitter:u64)->u64{let cap=if background{900}else{300};let exponential=60u64.saturating_mul(1u64<<failures.saturating_sub(1).min(4));exponential.saturating_add(jitter.min(15)).min(cap)}
 #[cfg(test)]mod pfd227_reconnect_tests{use super::*;#[test]fn bounded_backoff(){assert_eq!(reconnect_delay(1,false,0),60);assert_eq!(reconnect_delay(2,false,0),120);assert_eq!(reconnect_delay(3,false,15),255);assert_eq!(reconnect_delay(100,false,15),300);assert_eq!(reconnect_delay(100,true,15),900);}}
+
+#[cfg(test)]mod pfd227_scheduler_tests{use super::*;#[test]fn independent_rolling_lanes_and_total_budget(){let t=Instant::now();let mut s=Scheduler::default();for _ in 0..120{s.reserve(RequestClass::Regular,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Regular,t),3600);assert_eq!(s.wait(RequestClass::Bootstrap,t),0);assert_eq!(s.wait(RequestClass::Upload,t),0);for _ in 0..360{s.reserve(RequestClass::Bootstrap,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Bootstrap,t),3600);for _ in 0..120{s.reserve(RequestClass::Upload,t);s.inflight=0}assert_eq!(s.wait(RequestClass::Upload,t),3600);assert_eq!(s.wait(RequestClass::Manual,t),0);assert_eq!(s.wait(RequestClass::Upload,t+Duration::from_secs(3600)),0);}}
