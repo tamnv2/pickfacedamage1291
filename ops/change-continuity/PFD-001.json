@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E155",
+  "last_checkpoint": "PFD-001-E156",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2351,6 +2351,27 @@
         "tools/device-v210.test.mjs",
         "GitHub Actions memory guard 48204350665"
       ]
+    },
+    {
+      "id": "PFD-001-E156",
+      "date_vn": "2026-12-09",
+      "topic": "Integrate bounded preflight image batch and sync cadence",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "E155 Gateway synthetic CI run 48207120668 success, including memory guard. No production deployment.",
+        "Rust preflight execution uses batch only when Gateway explicitly advertises support; legacy single-image fallback retained. New code enforces count/bytes/hash/version/ID and independent cache commits. Default data range all already exists. Delta polling active/tray cadence 5/15 minutes.",
+        "Version 2.2.7 is candidate source only. Windows and Gateway CI pending; network cleanup, reminder, incremental image queue, full scheduler and benchmark remain incomplete."
+      ],
+      "next_action": "Complete standard networking cleanup, compliant reminder, incremental batch queue, bootstrap resume and delta reconciliation, scheduler budgets and measured full CI/release gates.",
+      "evidence": [
+        "E155 872fb3cbf78bb6b3f0b1fa67d37f4e725ee7b5a4",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/48207120668",
+        "rust-preview/src/live.rs",
+        "rust-preview/src/full_sync.rs",
+        "apps-script/GoogleGateway/FullSyncV222.gs"
+      ]
     }
   ],
   "resume": {
@@ -2395,7 +2416,7 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "Continue A2/A3 network cleanup and compliant reminder, A4/A6-A9 local-first batch client, scheduling and reconciliation; run exact CI, verify performance and all release gates before deployment/release."
+      "Complete standard networking cleanup, compliant reminder, incremental batch queue, bootstrap resume and delta reconciliation, scheduler budgets and measured full CI/release gates."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"

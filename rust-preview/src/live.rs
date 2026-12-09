@@ -51,7 +51,7 @@ fn response_retry(r:&reqwest::blocking::Response)->u64{r.headers().get("retry-af
 pub(crate) fn post(c:&Client,body:Value)->R<Value>{
  request_gate()?;
  let body=crate::device::wrap(body)?;
- let limit=if body["action"]=="get_image"||body["operation"]=="get_image"{80*1024*1024u64}else{16*1024*1024u64};
+ let limit=if body["action"]=="get_image"||body["operation"]=="get_image"||body["operation"]=="get_images_batch_v227"{80*1024*1024u64}else{16*1024*1024u64};
  let raw=serde_json::to_vec(&body).map_err(|_|"Không tạo được request")?;
  crate::diagnostics::meter("apps_script_requests",1);crate::diagnostics::meter("apps_script_upload_bytes",raw.len() as u64);
  let transfer=crate::diagnostics::TransferGuard::new(body["operation"].as_str().or_else(||body["action"].as_str()).unwrap_or("gateway"),raw.len() as u64);let len=raw.len() as u64;
@@ -284,7 +284,12 @@ fn read_one(c:Option<&Client>,request:&ReadRequest)->R<ReadUpdate>{
     if more{return Err("Chưa tải hết nhật ký; thử lại để tiếp tục".into())}
    }
    let mut downloaded=0u64;
-   for im in &plan.missing{check()?;if crate::full_sync::download(c,&id,uid,im)?{downloaded+=1}progress.fetch_add(1,Ordering::Relaxed);}
+   if plan.meta["image_batch_v227"]==true{
+    for batch in crate::full_sync::batches(&plan.missing)?{check()?;
+     let count=crate::full_sync::download_batch(c,&id,uid,&batch)?;
+     downloaded+=count;progress.fetch_add(batch.len() as u64,Ordering::Relaxed);
+    }
+   }else{for im in &plan.missing{check()?;if crate::full_sync::download(c,&id,uid,im)?{downloaded+=1}progress.fetch_add(1,Ordering::Relaxed);}}
    check()?;
    let remote_missing=plan.meta["missing_remote"].as_u64().unwrap_or(0);
    crate::full_sync::enable(uid)?;
@@ -835,7 +840,7 @@ impl LiveUi{
   let automatic=!matches!(&kind,ReadKind::Local)&&!self.manual_read&&(!matches!(&kind,ReadKind::FullPlan|ReadKind::FullExecute(..))||self.full_auto_bootstrap);let req=ReadRequest{uid:p.username.clone(),owner:self.web_owner_uid().is_some(),kind,automatic};
   if self.read_worker.as_ref().unwrap().0.send(req).is_ok(){self.read_inflight=true;self.web_revision=self.web_revision.wrapping_add(1);}else{self.read_worker=None;self.next_read=Instant::now()+Duration::from_secs(30);}
  }
- fn sync_period(&self)->u64{let base=if !self.background{120}else if self.hidden_since.elapsed()<Duration::from_secs(1800){300}else{900};(base*(1+u64::from(self.idle_cycles.min(4)))).min(1800)}
+ fn sync_period(&self)->u64{if self.background{900}else{300}}
  fn request_read(&mut self,products:bool,reports:bool,trash:bool,audit:bool,logs:bool){
   if !auto_enabled()&&!self.manual_read{self.catalog_refresh=false;self.report_refresh=false;self.read_trash_due=false;self.read_audit_due=false;self.audit_more=false;self.log_more=false;self.next_log_read=Instant::now()+Duration::from_secs(3600);}self.manual_read=true;self.catalog_refresh|=products;self.report_refresh|=reports;self.read_trash_due|=trash;self.read_audit_due|=audit;
   if logs{self.next_log_read=Instant::now();}self.next_read=Instant::now();

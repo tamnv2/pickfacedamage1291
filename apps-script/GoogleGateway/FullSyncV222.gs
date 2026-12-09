@@ -48,5 +48,5 @@ function pfd222Preflight_(d,p){
  for(const ref of snapshot.refs.values()){const m=metadata.get(ref.file_id);if(!m){missing.push(ref.file_id);continue;}images.push({...ref,size:m.size,modified:m.modified});}
  const logs=[];if(snapshot.owner){for(const [id,m] of pfd222FolderMeta_(CFG.LOG_FOLDER_ID)){if(m.mime_type==='text/plain'&&m.size<=8*1024*1024)logs.push({id,size:m.size,modified:m.modified});}}
  deviceV210AssertApproved_(auth);if(snapshot.owner)deviceV213RequireHistory_(deviceV210Read_(d.device_id));
- return {schema:1,report_days:reportDays,ever_owner:snapshot.owner,data:snapshot.data,images,missing_images:missing.length+snapshot.invalid,logs};
+ return {schema:1,image_batch_v227:true,report_days:reportDays,ever_owner:snapshot.owner,data:snapshot.data,images,missing_images:missing.length+snapshot.invalid,logs};
 }

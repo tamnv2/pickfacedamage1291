@@ -69,7 +69,7 @@ impl Plan{
   let total=image_bytes.checked_add(data_bytes).and_then(|n|n.checked_add(log_bytes)).ok_or("Dung lượng quá lớn")?;
   let id=uuid::Uuid::new_v4().simple().to_string();
   let remote_missing=manifest["missing_images"].as_u64().ok_or("Thiếu trạng thái ảnh nguồn")?;
-  let meta=json!({"id":id,"data":data,"data_count":data_count,"data_bytes":data_bytes,"images_total":images.len(),"images_missing":missing.len(),"images_skipped":skipped,"image_bytes":image_bytes,"missing_remote":remote_missing,"log_count":log_count,"log_bytes":log_bytes,"total":total,"network_estimate":data_bytes.saturating_add(log_bytes.saturating_mul(2)).saturating_add(image_bytes.saturating_mul(4).saturating_add(2)/3),"owner":manifest["ever_owner"]==true});
+  let meta=json!({"id":id,"data":data,"data_count":data_count,"data_bytes":data_bytes,"images_total":images.len(),"images_missing":missing.len(),"images_skipped":skipped,"image_bytes":image_bytes,"missing_remote":remote_missing,"log_count":log_count,"log_bytes":log_bytes,"total":total,"network_estimate":data_bytes.saturating_add(log_bytes.saturating_mul(2)).saturating_add(image_bytes.saturating_mul(4).saturating_add(2)/3),"owner":manifest["ever_owner"]==true,"image_batch_v227":manifest["image_batch_v227"]==true});
   Ok(Self{id,missing,meta,total})
  }
  pub fn check_disk(&self)->R<()>{let reserve=64*1024*1024u64;let needed=self.total.saturating_mul(2).saturating_add(reserve);for g in ["cache","archive","image-cache"]{let p=crate::storage::group_dir(g)?;if fs2::available_space(&p).map_err(err)?<needed{return Err(format!("Không đủ dung lượng trống: {}",p.display()))}}Ok(())}
@@ -92,6 +92,64 @@ pub fn download(c:&Client,id:&crate::device::Identity,uid:&str,im:&Value)->R<boo
  use base64::Engine;let b=base64::engine::general_purpose::STANDARD.decode(text).map_err(err)?;
  save(uid,im,&b,modified)?;Ok(true)
 }
+
+const BATCH_TARGET:u64=4_000_000;
+const IMAGE_HARD_MAX:u64=40*1024*1024;
+pub fn batches(images:&[Value])->R<Vec<Vec<Value>>>{
+ let mut out=Vec::new();let mut batch=Vec::new();let mut total=0u64;
+ for im in images{
+  let size=im["size"].as_u64().filter(|n|*n>0&&*n<=IMAGE_HARD_MAX).ok_or("Dung lượng ảnh không hợp lệ")?;
+  if !batch.is_empty()&&(batch.len()==10||total.saturating_add(size)>BATCH_TARGET){out.push(std::mem::take(&mut batch));total=0;}
+  batch.push(im.clone());total+=size;
+  if size>BATCH_TARGET{out.push(std::mem::take(&mut batch));total=0;}
+ }
+ if !batch.is_empty(){out.push(batch)}
+ Ok(out)
+}
+pub fn download_batch(c:&Client,id:&crate::device::Identity,uid:&str,images:&[Value])->R<u64>{
+ let dir=root(uid)?;let mut pending=BTreeMap::<String,&Value>::new();let mut items=Vec::new();let mut bytes=0u64;
+ for im in images{
+  if local_sha(&dir,im,true).is_some(){continue}
+  let fid=val(im,"file_id");let size=im["size"].as_u64().filter(|n|*n>0&&*n<=IMAGE_HARD_MAX).ok_or("Dung lượng ảnh không hợp lệ")?;
+  if !valid_id(fid)||pending.insert(fid.to_owned(),im).is_some(){return Err("ID ảnh không hợp lệ hoặc trùng".into())}
+  bytes=bytes.checked_add(size).ok_or("Dung lượng ảnh quá lớn")?;
+  items.push(json!({"file_id":fid,"size":size,"modified":im["modified"],"sha256":im["sha256"]}));
+ }
+ if pending.is_empty(){return Ok(0)}
+ if pending.len()>10||pending.len()>1&&bytes>BATCH_TARGET{return Err("Lô ảnh vượt giới hạn".into())}
+ if fs2::available_space(&dir).map_err(err)?<bytes.saturating_add(64*1024*1024){return Err("Không đủ dung lượng trống".into())}
+ let mut response=crate::live::post(c,id.envelope("get_images_batch_v227",json!({"items":items})))?;
+ if response["schema"]!=1{return Err("Schema lô ảnh không hợp lệ".into())}
+ let results=response["items"].as_array().ok_or("Thiếu kết quả lô ảnh")?;
+ if results.len()!=pending.len(){return Err("Thiếu kết quả lô ảnh".into())}
+ let mut seen=BTreeSet::new();let mut received=0u64;
+ for r in results{
+  let fid=val(r,"file_id");let im=pending.get(fid).ok_or("ID ảnh phản hồi sai")?;
+  if !seen.insert(fid.to_owned()){return Err("ID ảnh phản hồi trùng".into())}
+  if r["status"]=="ok"{
+   let size=r["size"].as_u64().filter(|n|Some(*n)==im["size"].as_u64()).ok_or("Dung lượng ảnh phản hồi sai")?;
+   received=received.checked_add(size).ok_or("Dung lượng ảnh phản hồi sai")?;
+   if im["modified"].as_u64().is_some_and(|n|r["modified"].as_u64()!=Some(n))||!valid_hash(val(r,"sha256")){return Err("Metadata ảnh phản hồi sai".into())}
+  }
+ }
+ if response["original_bytes"].as_u64()!=Some(received)||received>bytes{return Err("Tổng dung lượng phản hồi sai".into())}
+ // Commit each successful image independently; a later retry preflight skips it.
+ let mut count=0u64;let mut failed=false;
+ for r in response["items"].as_array_mut().unwrap(){
+  if r["status"]!="ok"{failed=true;continue}
+  let fid=val(r,"file_id").to_owned();let im=pending[&fid];
+  let data=std::mem::take(&mut r["data_base64"]);
+  let result=(||->R<()>{use base64::Engine;
+   let text=data.as_str().filter(|s|s.len()<=55*1024*1024).ok_or("Dữ liệu ảnh không hợp lệ")?;
+   let raw=base64::engine::general_purpose::STANDARD.decode(text).map_err(err)?;
+   if r["size"].as_u64()!=Some(raw.len() as u64)||format!("{:x}",Sha256::digest(&raw))!=val(r,"sha256").to_lowercase(){return Err("Hash hoặc dung lượng ảnh sai".into())}
+   save(uid,im,&raw,r["modified"].as_u64())
+  })();
+  if result.is_ok(){count+=1}else{failed=true}
+ }
+ if failed{return Err("Một số ảnh chưa tải được; giữ ảnh đã xác minh, thử lại để tiếp tục".into())}Ok(count)
+}
+
 pub fn auto_batch(c:&Client,id:&crate::device::Identity,uid:&str)->R<bool>{
  if !enabled(uid){return Ok(false)}let dir=root(uid)?;let (_,_,reports)=crate::cache::Cache::open()?.report_snapshot(uid)?;
  let trash=crate::local_store::Archive::open()?.trash(uid)?;let mut pending=Vec::new();let mut seen=BTreeSet::new();
@@ -106,3 +164,5 @@ pub fn auto_batch(c:&Client,id:&crate::device::Identity,uid:&str)->R<bool>{
  let p=Plan::build(d.path(),&manifest,&BTreeMap::new()).unwrap();assert_eq!(p.meta["images_missing"],1);assert_eq!(p.total,45);fs::write(hash_path(d.path(),&sha).unwrap(),b"bad").unwrap();let p=Plan::build(d.path(),&manifest,&BTreeMap::new()).unwrap();assert_eq!(p.meta["images_missing"],2);assert_eq!(p.total,48);}
  #[test]fn legacy_mapping_checks_version_and_bytes(){let d=tempfile::tempdir().unwrap();let sha=format!("{:x}",Sha256::digest(b"abc"));fs::write(hash_path(d.path(),&sha).unwrap(),b"abc").unwrap();fs::write(map_path(d.path(),"a").unwrap(),json!({"sha256":sha,"size":3,"modified":12}).to_string()).unwrap();assert!(local_sha(d.path(),&json!({"file_id":"a","size":3,"modified":12}),true).is_some());assert!(local_sha(d.path(),&json!({"file_id":"a","size":3,"modified":13}),true).is_none());}
 }
+
+#[cfg(test)]mod pfd227_batch_tests{use super::*;#[test]fn batches_respect_bytes_count_and_large_single(){let images=(0..12).map(|i|json!({"file_id":format!("a{i}"),"size":1})).chain([json!({"file_id":"large","size":5_000_000}),json!({"file_id":"b","size":2_100_000}),json!({"file_id":"c","size":2_100_000})]).collect::<Vec<_>>();let b=batches(&images).unwrap();assert_eq!(b.iter().map(Vec::len).collect::<Vec<_>>(),vec![10,2,1,1,1]);assert!(batches(&[json!({"size":IMAGE_HARD_MAX+1})]).is_err());}}
