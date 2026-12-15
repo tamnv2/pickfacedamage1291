@@ -16,7 +16,7 @@
     "docs_a": "DONE_COMMITTED_AND_READBACK_STRUCTURE_VALIDATED",
     "cloud_run_b": "CANCELLED_OWNER_2026_12_09_HISTORY_RETAINED",
     "usage_dashboard_c": "CANCELLED_CLOUD_RUN_DASHBOARD",
-    "deploy": "GAS_V38_UNCHANGED_LIVE_VERIFIED_V225",
+    "deploy": "GAS_V39_TRASH_MAINTENANCE_HOTFIX_DEPLOYED_AND_LIVE_READONLY_VERIFIED",
     "ci": "V225_CANDIDATE_AND_PUBLISH_PASS",
     "runtime": "V225_WINDOWS_NATIVE_DOM_TRAY_SELFTEST_AND_GATEWAY_READONLY_PASS",
     "field": "NOT_ASSESSED_V225",
@@ -162,10 +162,23 @@
     "pfd021_status": "SOURCE_IMPLEMENTATION_PENDING",
     "trash_maintenance_hotfix": {
       "branch": "hotfix/pfd-gas-trash-maintenance",
-      "status": "SOURCE_CANDIDATE_CI_DEPLOY_PENDING",
+      "status": "DEPLOYED_RUNTIME_READONLY_VERIFIED",
       "base": "033e865d018575666e438accf331fc09617ebb7d",
       "related_draft_pr": 32,
-      "client_change": false
+      "client_change": false,
+      "pr": 33,
+      "source_sha": "20c649319a5e78bd9c3800850d5afc0edb0a91dd",
+      "merge_sha": "cc3c54a24dfa9bbf49bd304b1ba2b4f76c01955d",
+      "ci_run": 49603213305,
+      "ci_tests": 77,
+      "ci_pass": 77,
+      "additional_synthetic_tests": 8,
+      "deploy_run": 49603598402,
+      "previous_gas_version": 38,
+      "gas_version": 39,
+      "scheduled_execution": "NOT_YET_OBSERVED",
+      "field": "NOT_ASSESSED",
+      "owner_pass": "NOT_ASSESSED"
     }
   },
   "change_control": {
@@ -177,7 +190,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout.",
-    "last_checkpoint": "PFD-001-E169"
+    "last_checkpoint": "PFD-001-E170"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
@@ -186,7 +199,7 @@
     "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
   ],
   "next_actions": [
-    "Verify E169 Gateway-only tests and scoped deploy; reconcile with PFD-021.",
+    "Verify first scheduled E170 maintenance execution; reconcile E170 Gateway-only hotfix into PFD-021 draft before future release.",
     "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",
     "Measure comparable before/after resource and request metrics; exact CI and regression/security tests, then authorized release if gates pass.",
     "Reconcile image references and scoped logs metadata; verify cloud inventory read-only if authorized access available; no deletion or permission changes.",

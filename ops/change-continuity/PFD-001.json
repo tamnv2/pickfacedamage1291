@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E169",
+  "last_checkpoint": "PFD-001-E170",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2349,6 +2349,27 @@
         "apps-script/GoogleGateway/SkuSourceV214.gs",
         "tools/trash-maintenance-hotfix.test.mjs"
       ]
+    },
+    {
+      "id": "PFD-001-E170",
+      "date_vn": "2026-12-16",
+      "topic": "Isolated Gateway hotfix deployed and verified",
+      "kind": "STATUS",
+      "status": "RUNTIME_VERIFIED",
+      "owner_approval": true,
+      "facts": [
+        "PR #33 merged at cc3c54a24dfa9bbf49bd304b1ba2b4f76c01955d; candidate 20c649319a5e78bd9c3800850d5afc0edb0a91dd, run 49603213305 success: 77/77 tests, no failures or skips.",
+        "Eight additional exact-source mock checks passed (ICT window and daily duplicate suppression, bounded retries and sanitized logging, cooperative budget, interrupted receipt, no SKU purge, shared image check, out-of-scope image denial, not-due/restored denial); no live purge or test data writes.",
+        "Production run 49603598402 success: @38 target and source baseline verified, pushed exact source readback PASS, existing deployment now @39, live Gateway 1.4.12 capability and invalid-device/OWNER denial PASS, GitHub-only updater metadata PASS. No rollback needed.",
+        "No EXE or API contract change, no infrastructure, access or actual retention change. Existing hourly trigger unchanged; the handler only runs 03:00–04:59 ICT, one normal run, at most one later hourly retry. 180s budget is cooperative, not a hard runtime cap. Scheduled execution and live purge outcome not yet observed; exact original server failure cause unverified.",
+        "Draft PR #32 not merged or deployed; reconcile this hotfix into v2.2.7 candidate before its release, do not overwrite @39 with stale source."
+      ],
+      "next_action": "Check the first scheduled execution receipt and reconcile the separate hotfix with PFD-021 PR #32 without bypassing release gates.",
+      "evidence": [
+        "https://github.com/tamnv2/pickfacedamage1291/pull/33",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/49603213305",
+        "https://github.com/tamnv2/pickfacedamage1291/actions/runs/49603598402"
+      ]
     }
   ],
   "resume": {
@@ -2390,11 +2411,11 @@
       "PFD-017 v2.2.3 official Rust release, exact candidate CI PASS, Gateway @37 live read-only verification PASS, exact artifact and release digest verified.",
       "PFD-018 v2.2.4 official Rust release, exact candidate CI PASS, Gateway @38 live read-only verification PASS, exact artifact byte readback and digest verified.",
       "PFD-019 v2.2.5 official Rust release, indefinite ordinary offline approval, exact candidate CI and publication PASS; existing Gateway @38 live verified.",
-      "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
+      "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained.",
+      "E170 Gateway-only maintenance hotfix merged and deployed @39; exact-source CI 77/77 PASS and production read-only verification PASS, no EXE release."
     ],
     "in_progress": [
-      "PFD-021 approved; source implementation pending; handover",
-      "E169 isolated maintenance hotfix; CI/deploy pending."
+      "PFD-021 approved; source implementation pending; handover"
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
@@ -2406,6 +2427,7 @@
       "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
     ],
     "next_actions": [
+      "Observe next scheduled trash maintenance; reconcile E170 hotfix in PFD-021 draft and preserve @39 baseline.",
       "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",
       "Measure comparable before/after resource and request metrics; exact CI and regression/security tests, then authorized release if gates pass.",
       "Reconcile image references and scoped logs metadata; verify cloud inventory read-only if authorized access available; no deletion or permission changes.",
