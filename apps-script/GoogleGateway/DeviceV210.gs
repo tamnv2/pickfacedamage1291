@@ -273,8 +273,8 @@ function pfd214PurgeOne_(auth,id,version,now,automatic){
  const ids=new Set();
  for(const link of raw.slice(9,14)){if(!link)continue;const file=extractDriveFileId_(String(link));if(!file)throw Error('TRASH_IMAGE_LINK_INVALID');ids.add(file);}
  if(ids.size){
-  const other=sheet.getRange(2,1,sheet.getLastRow()-1,REPORT_HEADERS_V140.length).getValues();
-  for(const v of other){if(String(v[0])===id)continue;for(const link of v.slice(9,14)){if(ids.has(extractDriveFileId_(String(link||''))))throw Error('TRASH_IMAGE_SHARED');}}
+  const other=sheet.getRange(2,10,sheet.getLastRow()-1,5).getValues();
+  for(let i=0;i<other.length;i++){if(i+2===row)continue;for(const link of other[i]){if(ids.has(extractDriveFileId_(String(link||''))))throw Error('TRASH_IMAGE_SHARED');}}
   for(const file of ids){const state=inspectImageFileV1410_(file);if(state.exists&&!state.in_scope)throw Error('TRASH_IMAGE_SCOPE_DENIED');}
  }
  // Prevent restoration of an incomplete purge. Retries can finish the same version.
@@ -288,15 +288,60 @@ function pfd214OwnerPurge_(d,p){
 }
 // Server-only scheduled handler. No device dispatch. Install a time trigger only
 // after the new Gateway has passed deployment validation; never run against fixtures/live rows in CI.
+// Existing hourly trigger; normal daily maintenance at 03:00–04:59 ICT.
+// One later hourly retry at most; never start a new purge after the soft budget.
+const PFD_TRASH_DAILY_RECEIPT='PFD_TRASH_DAILY_RECEIPT_V1';
 function pfdV214TrashMaintenance(){
- return withGatewayLockV2_(()=>{verifyFixedResources_();ensureReportHeadersV140_();
-  const sheet=getDataSheet_(),last=sheet.getLastRow(),now=Date.now();
-  if(last<2)return {processed:0};
-  const due=sheet.getRange(2,1,last-1,REPORT_HEADERS_V140.length).getValues().filter(v=>v[21]===true&&String(v[4])!=='__DELETED__'&&Number.isFinite(Date.parse(String(v[30]||'')))&&Date.parse(String(v[30]))<=now).sort((a,b)=>Date.parse(String(a[30]))-Date.parse(String(b[30]))).slice(0,5);
+ const started=Date.now(),local=new Date(started+7*3600000),hour=local.getUTCHours(),day=local.toISOString().slice(0,10),slot=Math.floor(started/3600000);
+ if(hour<3||hour>=5)return {processed:0,failed:0,skipped:true};
+ const props=deviceV210Props_(),deadline=started+180000;
+ let claim=null,processed=0,failed=0,skipped=0,deferred=0,stage='CLAIM';
+ try{
+  claim=withGatewayLockV2_(()=>{
+   const prev=JSON.parse(props.getProperty(PFD_TRASH_DAILY_RECEIPT)||'null');
+   if(prev&&prev.day===day&&(prev.status==='OK'||prev.attempts>=2||prev.slot>=slot))return null;
+   const cur={day,slot,attempts:prev&&prev.day===day?prev.attempts+1:1,status:'RUNNING'};
+   props.setProperty(PFD_TRASH_DAILY_RECEIPT,JSON.stringify(cur));return cur;
+  });
+  if(!claim)return {processed:0,failed:0,skipped:true};
+  stage='SCAN';
+  const due=withGatewayLockV2_(()=>{
+   verifyFixedResources_();ensureReportHeadersV140_();
+   const sheet=getDataSheet_(),last=sheet.getLastRow();
+   if(last<2)return [];
+   const candidates=[];
+   sheet.getRange(2,22,last-1,10).getValues().forEach((v,i)=>{const expiry=Date.parse(String(v[9]||''));if(v[0]===true&&Number.isFinite(expiry)&&expiry<=started)candidates.push({row:i+2,expiry});});
+   candidates.sort((a,b)=>a.expiry-b.expiry);
+   const selected=[];
+   for(const item of candidates){
+    if(selected.length>=5)break;
+    if(Date.now()>=deadline){deferred++;break;}
+    const v=sheet.getRange(item.row,1,1,18).getValues()[0];
+    if(String(v[4])!=='__DELETED__')selected.push({id:String(v[0]),version:Math.max(1,Number(v[17]||1))});
+   }
+   return selected;
+  });
+  stage='PURGE';
   const auth={uid:'server',device_id:'server',profile:{username:'server',role:'admin'}};
-  let processed=0,failed=0;for(const v of due){try{const r=pfd214PurgeOne_(auth,String(v[0]),Math.max(1,Number(v[17]||1)),now,true);if(r.deleted===true||r.already_deleted===true)processed++;else failed++;}catch(_){failed++;}}
-  return {processed,failed};
- });
+  for(let i=0;i<due.length;i++){
+   if(Date.now()>=deadline){deferred+=due.length-i;break;}
+   try{
+    const v=due[i],r=withGatewayLockV2_(()=>pfd214PurgeOne_(auth,v.id,v.version,Date.now(),true));
+    if(r.deleted===true||r.already_deleted===true)processed++;
+    else if(r.conflict===true&&['NOT_CURRENT_TRASH','NOT_DUE'].includes(r.reason))skipped++;
+    else failed++;
+   }catch(_){failed++;console.warn('PFD_TRASH_PURGE_ITEM_FAILED');}
+  }
+ }catch(_){failed++;console.warn('PFD_TRASH_'+stage+'_FAILED');}
+ const result={processed,failed,skipped,deferred};
+ if(claim){
+  try{withGatewayLockV2_(()=>{
+   const cur=JSON.parse(props.getProperty(PFD_TRASH_DAILY_RECEIPT)||'null');
+   if(cur&&cur.day===claim.day&&cur.slot===claim.slot)props.setProperty(PFD_TRASH_DAILY_RECEIPT,JSON.stringify({...claim,status:failed||deferred?'RETRY':'OK',...result,elapsed_ms:Date.now()-started}));
+  });}catch(_){result.failed++;console.warn('PFD_TRASH_RECEIPT_FAILED');}
+ }
+ console.log(JSON.stringify({event:'PFD_TRASH_MAINTENANCE',...result,elapsed_ms:Date.now()-started}));
+ return result;
 }
 function deviceV210Dispatch_(request){
  const op=String(request.operation||''),p=request.payload||{},credential=request.device;

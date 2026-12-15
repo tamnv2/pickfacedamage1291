@@ -134,10 +134,10 @@ function pfdV214SkuMaintenance(force){
   return withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token){const meta={...pfd214SkuMeta_(),status,attempt_schema:PFD214_SOURCE_SCHEMA,last_attempt_at:new Date().toISOString()};props.setProperty(PFD214_SKU_META,JSON.stringify(meta));pfd223SkuReceipt_(force,started,status,null,null);if(status!=='SKU_SOURCE_HTTP_401'&&status!=='SKU_SOURCE_HTTP_403'&&status!=='SKU_SOURCE_KEY_MISSING')props.setProperty(PFD214_SKU_DUE,String(Date.now()+5*60*1000));return meta;}return {status:'SKU_SOURCE_LEASE_EXPIRED'};});
  }finally{withGatewayLockV2_(()=>{const cur=JSON.parse(props.getProperty(PFD214_SKU_LEASE)||'{}');if(cur.token===token)props.deleteProperty(PFD214_SKU_LEASE);});}
 }
-// Optional independent time trigger and approved-client fallback share due checks.
-function pfd214TrashIfDue_(){const props=PropertiesService.getScriptProperties(),now=Date.now();if(Number(props.getProperty(PFD214_TRASH_DUE)||0)>now)return {processed:0,skipped:true};const claimed=withGatewayLockV2_(()=>{if(Number(props.getProperty(PFD214_TRASH_DUE)||0)>now)return false;props.setProperty(PFD214_TRASH_DUE,String(now+PFD214_INTERVAL_MS));return true;});return claimed?pfdV214TrashMaintenance():{processed:0,skipped:true};}
+// Server-only scheduled maintenance; no client purge fallback.
+function pfd214TrashIfDue_(){const props=PropertiesService.getScriptProperties();if(Number(props.getProperty(PFD214_TRASH_DUE)||0)>Date.now())return {processed:0,skipped:true};return pfdV214TrashMaintenance();}
 function pfdV214Maintenance(){let sku={status:'SKU_SOURCE_FAILED'},trash={processed:0,failed:0};try{sku=pfdV214SkuMaintenance(false);}catch(_){}try{trash=pfd214TrashIfDue_();}catch(_){trash.failed=1;}return {sku_status:sku.status,trash_processed:trash.processed||0,trash_failed:trash.failed||0};}
-function pfd214ApprovedProductMaintenance_(auth,p,force){deviceV210AssertApproved_(auth);if(!Number.isSafeInteger(p.products_after)||p.products_after<0)throw Error('SKU_CURSOR_INVALID');try{pfdV214SkuMaintenance(force===true);}catch(_){}try{pfd214TrashIfDue_();}catch(_){}return withGatewayLockV2_(()=>rustSyncPagesV2_(auth,p));}
+function pfd214ApprovedProductMaintenance_(auth,p,force){deviceV210AssertApproved_(auth);if(!Number.isSafeInteger(p.products_after)||p.products_after<0)throw Error('SKU_CURSOR_INVALID');try{pfdV214SkuMaintenance(force===true);}catch(_){}return withGatewayLockV2_(()=>rustSyncPagesV2_(auth,p));}
 // Anonymous health exposes a boolean only, never source or business data.
 function pfd214SkuReady_(){const meta=pfd214SkuMeta_();return meta.valid===true&&meta.status==='OK'&&meta.source_schema===PFD214_SOURCE_SCHEMA&&typeof meta.last_successful_fetch_at==='string';}
 
