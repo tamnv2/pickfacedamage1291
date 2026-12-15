@@ -195,3 +195,7 @@ OWNER explicitly approves all recommendations from the live data/usage review an
 - Preserve UI/business/OWNER/DPAPI/TLS, C# compatibility, Excel/BBBG, local offline rules, GitHub-only binary update, no forced rollout. Exact CI, security/regression and measured before/after evidence; actual field/OWNER acceptance separately labeled. No release if mandatory gates unmet. No deletion or permission changes without separate approval.
 
 Status: OWNER_APPROVED / SOURCE_IMPLEMENTATION_PENDING / RELEASE_NOT_PUBLISHED.
+
+
+## 2026-12-16 — E169 Gateway trash maintenance hotfix
+OWNER approves isolated GAS/service-only fix following scheduled server failure. Preserve retention and scope safeguards; daily off-hours, bounded work and retry, no purge in client SKU sync. No EXE release unless necessary. PFD-021 draft remains subject to its release gates. No manual live purge or permission changes.

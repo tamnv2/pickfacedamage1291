@@ -3,7 +3,7 @@
   "project_key": "pickface-damage-1291",
   "timezone": "Asia/Ho_Chi_Minh",
   "repository": "tamnv2/pickfacedamage1291",
-  "updated_vn": "2026-12-09",
+  "updated_vn": "2026-12-16",
   "current_change": "PFD-001",
   "accepted_base": {
     "version": "v1.4.33",
@@ -159,7 +159,14 @@
     "sync_direction": "OWNER_APPROVED_ALL_FIRST_THEN_DELTA_AND_MISSING_IMAGES",
     "offline_reminder": "OWNER_APPROVED_30_60_90_120_MIN_USER_CONFIRMED_AUTHORIZED_WINDOWS_WIFI_ONLY",
     "pfd021_approval": "OWNER_APPROVED_IMPLEMENTATION_AND_RELEASE_SUBJECT_TO_GATES",
-    "pfd021_status": "SOURCE_IMPLEMENTATION_PENDING"
+    "pfd021_status": "SOURCE_IMPLEMENTATION_PENDING",
+    "trash_maintenance_hotfix": {
+      "branch": "hotfix/pfd-gas-trash-maintenance",
+      "status": "SOURCE_CANDIDATE_CI_DEPLOY_PENDING",
+      "base": "033e865d018575666e438accf331fc09617ebb7d",
+      "related_draft_pr": 32,
+      "client_change": false
+    }
   },
   "change_control": {
     "serial_order": [
@@ -170,7 +177,7 @@
     ],
     "must_finish_current_before_next": true,
     "release_boundary": "OWNER approved v2.2.7 implementation and official release after mandatory exact CI/security/business regression and measured performance gates; field and OWNER acceptance separately recorded. Do not publish withdrawn v2.2.6 or merge PR #31/#22. No forced rollout.",
-    "last_checkpoint": "PFD-001-E154"
+    "last_checkpoint": "PFD-001-E169"
   },
   "blockers": [
     "Cloud Run inventory and actual billing unverified; no scoped cloud access in this session.",
@@ -179,6 +186,7 @@
     "Draft v2.2.6 remains physically present; no release metadata mutation action available. Canonical prohibition and closed PR are recorded, not a provider-level publication lock."
   ],
   "next_actions": [
+    "Verify E169 Gateway-only tests and scoped deploy; reconcile with PFD-021.",
     "Implement approved PFD-021 v2.2.7 from clean main; remove obsolete network mechanisms, add compliant reminder, full-first/delta sync, bounded image batches, adaptive budgets, 5/15-minute checks, preserve data/security.",
     "Measure comparable before/after resource and request metrics; exact CI and regression/security tests, then authorized release if gates pass.",
     "Reconcile image references and scoped logs metadata; verify cloud inventory read-only if authorized access available; no deletion or permission changes.",

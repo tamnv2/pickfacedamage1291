@@ -6,7 +6,7 @@
   "pr": 30,
   "accepted_base": "v1.4.33; not independently field verified this turn",
   "deployment_gate": "Existing Apps Script only; no Cloud Run or network bypass. Explicit OWNER required for destructive or permission changes; withdrawn candidate cannot publish.",
-  "last_checkpoint": "PFD-001-E154",
+  "last_checkpoint": "PFD-001-E169",
   "entries": [
     {
       "id": "PFD-001-E001",
@@ -2329,6 +2329,26 @@
         "ops/project-state.json",
         "docs/handovers/HANDOVER_CURRENT.md"
       ]
+    },
+    {
+      "id": "PFD-001-E169",
+      "date_vn": "2026-12-16",
+      "topic": "OWNER-approved isolated Gateway trash maintenance hotfix",
+      "kind": "STATUS",
+      "status": "CODE_IN_PROGRESS",
+      "owner_approval": true,
+      "facts": [
+        "OWNER reported scheduled server error on 2026-12-14; exact production trace unavailable.",
+        "OWNER approves GAS-only fix, EXE update only if necessary; isolate from draft PR #32.",
+        "Preserve retention and deletion safeguards; isolate purge from SKU sync, narrow scans, lock per report, daily ICT window, soft budget, bounded retry and sanitized receipt. No live purge tests.",
+        "CI and deployment pending."
+      ],
+      "next_action": "Verify exact Gateway-only CI and scoped deployment; reconcile with future PFD-021 separately.",
+      "evidence": [
+        "apps-script/GoogleGateway/DeviceV210.gs",
+        "apps-script/GoogleGateway/SkuSourceV214.gs",
+        "tools/trash-maintenance-hotfix.test.mjs"
+      ]
     }
   ],
   "resume": {
@@ -2348,7 +2368,8 @@
       "PFD-019 unlimited ordinary offline use for approved devices, preserve OWNER authentication and online revocation.",
       "2026-12-09 definitive standard OS networking, existing Gateway, local-first, no Network Switch/Cloud Run; earlier contradictory approvals superseded.",
       "E153 OWNER approves offline reminder (30/60/90/120 minutes), user-confirmed approved Windows Wi-Fi connect, first full then delta sync.",
-      "E154 OWNER approved measured-usage recommendations and implementation/official v2.2.7 release subject to release gates."
+      "E154 OWNER approved measured-usage recommendations and implementation/official v2.2.7 release subject to release gates.",
+      "2026-12-16 OWNER approves isolated GAS-only trash maintenance fix and deploy subject to gates."
     ],
     "implemented": [
       "A: governance manifest/context/scope/state/decisions/continuity journal/structural guard committed and read back",
@@ -2372,7 +2393,8 @@
       "E151 governance commit/readback and memory guard PASS; PR #31/#22 closed, branches retained."
     ],
     "in_progress": [
-      "PFD-021 approved; source implementation pending; handover"
+      "PFD-021 approved; source implementation pending; handover",
+      "E169 isolated maintenance hotfix; CI/deploy pending."
     ],
     "pending_approval": [
       "Any destructive cloud cleanup or permission change; release/field acceptance per current gates"
